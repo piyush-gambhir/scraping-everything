@@ -1,0 +1,116 @@
+from bs4 import BeautifulSoup
+
+from utils.logger import setup_logger
+from utils.playwright._async.browser import launch_browser
+from utils.playwright._async.navigation import navigate_to_url
+from utils.playwright._async.html import get_html_content
+from utils.html import (
+    remove_irrelevant_tags,
+    remove_empty_tags,
+    remove_html_comments,
+    remove_hidden_elements,
+    remove_inline_styles_and_scripts,
+    normalize_whitespace,
+    remove_duplicate_attributes,
+    remove_irrelevant_attributes,
+)
+
+from helpers.website_captcha_check import website_captcha_check
+
+from models.response import ScriptResponseModel, ErrorResponse
+
+logger = setup_logger(__name__)
+
+
+async def scrape_html(url: str, clean: bool = False) -> ScriptResponseModel:
+    browser = None
+    context = None
+    page = None
+    playwright = None
+
+    try:
+        logger.info(f"Starting scrape for URL: {url}")
+
+        browser, playwright, context, page = await launch_browser(create_context=True)
+
+        await navigate_to_url(page=page, url=url, timeout=30000)
+
+        page_content = await get_html_content(page)
+        if not page_content:
+            logger.error(f"Failed to retrieve page content from {url}")
+            return ScriptResponseModel(
+                success=False,
+                error=[
+                    ErrorResponse(
+                        message="No content retrieved.",
+                        code="CONTENT_FETCH_ERROR",
+                        type="SCRAPE_ERROR",
+                        param=None,
+                    )
+                ],
+            ).to_dict()
+
+        page_content_soup = BeautifulSoup(page_content, "html.parser")
+
+        if website_captcha_check(page_content_soup):
+            logger.warning(f"CAPTCHA detected on {url}")
+            return ScriptResponseModel(
+                success=False,
+                error=[
+                    ErrorResponse(
+                        message="CAPTCHA detected on the page.",
+                        code="CAPTCHA_DETECTED",
+                        type="SCRAPE_ERROR",
+                        param=None,
+                    )
+                ],
+            ).to_dict()
+
+        if clean:
+            page_content_soup = remove_irrelevant_tags(page_content_soup)
+            page_content_soup = remove_empty_tags(page_content_soup)
+            page_content_soup = remove_html_comments(page_content_soup)
+            page_content_soup = remove_hidden_elements(page_content_soup)
+            page_content_soup = remove_inline_styles_and_scripts(page_content_soup)
+            page_content_soup = normalize_whitespace(page_content_soup)
+            page_content_soup = remove_duplicate_attributes(page_content_soup)
+            page_content_soup = remove_irrelevant_attributes(page_content_soup)
+
+        return ScriptResponseModel(
+            success=True,
+            message="HTML content successfully scraped and cleaned."
+            if clean
+            else "HTML content successfully scraped.",
+            data={"html": str(page_content_soup)},
+        ).to_dict()
+
+    except Exception as e:
+        logger.error(f"Unexpected error while scraping {url}: {str(e)}")
+        return ScriptResponseModel(
+            success=False,
+            error=[
+                ErrorResponse(
+                    message=str(e),
+                    code="UNHANDLED_ERROR",
+                    type="SCRAPE_ERROR",
+                    param=None,
+                )
+            ],
+        ).to_dict()
+
+    finally:
+        try:
+            if page:
+                await page.close()
+                logger.debug("Page closed")
+            if context:
+                await context.close()
+                logger.debug("Context closed")
+            if browser:
+                await browser.close()
+                logger.debug("Browser closed")
+            if playwright:
+                await playwright.stop()
+                logger.debug("Playwright stopped")
+        except Exception as cleanup_error:
+            logger.error(f"Error during cleanup: {str(cleanup_error)}")

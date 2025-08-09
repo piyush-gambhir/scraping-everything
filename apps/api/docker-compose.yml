@@ -1,0 +1,205 @@
+version: '3.8'
+
+networks:
+  scraping-network:
+    driver: bridge
+
+volumes:
+  redis-data:
+  postgres-data:
+  prometheus-data:
+  grafana-data:
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: scraping-postgres
+    environment:
+      POSTGRES_DB: scraping_db
+      POSTGRES_USER: scraping_user
+      POSTGRES_PASSWORD: scraping_pass
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - scraping-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scraping_user -d scraping_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Redis Cache & Queue
+  redis:
+    image: redis:7-alpine
+    container_name: scraping-redis
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - scraping-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Main Application
+  scraping-platform:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    container_name: scraping-app
+    environment:
+      # Database
+      DATABASE_URL: postgresql://scraping_user:scraping_pass@postgres:5432/scraping_db
+      
+      # Redis
+      REDIS_URL: redis://redis:6379
+      
+      # Application
+      APP_NAME: "Intelligent Web Scraping Platform"
+      DEBUG: "false"
+      LOG_LEVEL: INFO
+      API_HOST: 0.0.0.0
+      API_PORT: 8000
+      API_WORKERS: 4
+      
+      # Browser Configuration
+      HEADLESS_BROWSER: "true"
+      BROWSER_TIMEOUT: 30
+      MAX_CONCURRENT_BROWSERS: 3
+      
+      # Optimization
+      ENABLE_TOKEN_COMPRESSION: "true"
+      ENABLE_CACHING: "true"
+      CACHE_TTL: 3600
+      
+      # Monitoring
+      ENABLE_PROMETHEUS: "true"
+      PROMETHEUS_PORT: 9090
+      
+      # LLM Providers (empty for now - will be added later)
+      OPENAI_API_KEY: ""
+      ANTHROPIC_API_KEY: ""
+      GOOGLE_API_KEY: ""
+      
+      # Job Processing
+      JOB_WORKERS: 3
+    ports:
+      - "8000:8000"
+      - "9090:9090"  # Prometheus metrics
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - scraping-network
+    volumes:
+      - /dev/shm:/dev/shm  # Shared memory for browser
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '1.0'
+
+  # Prometheus Monitoring
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: scraping-prometheus
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks:
+      - scraping-network
+    restart: unless-stopped
+
+  # Grafana Dashboard
+  grafana:
+    image: grafana/grafana:latest
+    container_name: scraping-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./config/grafana/provisioning:/etc/grafana/provisioning
+      - ./config/grafana/dashboards:/var/lib/grafana/dashboards
+    networks:
+      - scraping-network
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+  # Redis Commander (Redis GUI)
+  redis-commander:
+    image: ghcr.io/joeferner/redis-commander:latest
+    container_name: scraping-redis-commander
+    ports:
+      - "8081:8081"
+    environment:
+      REDIS_HOSTS: local:redis:6379
+      HTTP_USER: admin
+      HTTP_PASSWORD: admin
+    networks:
+      - scraping-network
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  # PgAdmin (PostgreSQL GUI)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: scraping-pgadmin
+    ports:
+      - "8082:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    volumes:
+      - ./config/pgadmin_servers.json:/pgadmin4/servers.json
+    networks:
+      - scraping-network
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: scraping-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./config/nginx.conf:/etc/nginx/nginx.conf
+      - ./config/ssl:/etc/nginx/ssl
+    networks:
+      - scraping-network
+    depends_on:
+      - scraping-platform
+      - grafana
+    restart: unless-stopped

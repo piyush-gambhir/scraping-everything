@@ -1,0 +1,44 @@
+from playwright.sync_api import Page, TimeoutError
+from utils.logger import setup_logger
+
+logger = setup_logger(__name__)
+
+
+def navigate_to_url(
+    page: Page,
+    url: str,
+    wait_until: str = "networkidle",
+    timeout: int = 60000,
+    headers: dict = {},
+) -> bool:
+    """
+    Navigates the provided Page instance to the specified URL synchronously with enhanced error handling.
+
+    Args:
+        page (Page): The Playwright Page instance to use.
+        url (str): The URL to navigate to.
+        wait_until (str): The condition to wait for. Defaults to "networkidle".
+        timeout (int): The maximum time to wait for navigation, in milliseconds. Defaults to 60 seconds.
+
+    Returns:
+        bool: True if navigation was successful, False otherwise.
+    """
+    try:
+        logger.info(f"Navigating to URL: {url[:100]}...")
+        if headers:
+            page.set_extra_http_headers(headers)
+
+        # Attach event listeners for debugging
+        # page.on('request', lambda request: logger.debug(f'>> {request.method} {request.url}'))
+        # page.on('response', lambda response: logger.debug(f'<< {response.status} {response.url}'))
+        # page.on('console', lambda msg: logger.info(f'CONSOLE: {msg.text}'))
+        # page.on('pageerror', lambda err: logger.error(f'PAGE ERROR: {err}'))
+
+        # Navigate to the URL
+        page.goto(url, timeout=timeout, wait_until=wait_until)
+
+        logger.info(f"Successfully navigated to {url}")
+    except TimeoutError as te:
+        logger.error(f"TimeoutError while navigating to URL: {url}. Error: {str(te)}")
+    except Exception as e:
+        logger.error(f"Unexpected error navigating to URL: {url}. Error: {str(e)}")
