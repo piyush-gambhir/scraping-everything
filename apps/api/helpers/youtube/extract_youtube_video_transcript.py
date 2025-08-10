@@ -1,14 +1,24 @@
-from youtube_transcript_api import YouTubeTranscriptApi
+try:
+    from youtube_transcript_api import YouTubeTranscriptApi
+except ModuleNotFoundError as e:  # pragma: no cover - optional dep
+    raise ImportError(
+        "youtube-transcript-api is required for this helper. Install with 'pip install youtube-transcript-api'"
+    ) from e
 
 from utils.logger import setup_logger
 
-from scraping_platform.models.response import ScriptResponseModel, ErrorResponse
+from app.models.response import ScriptResponseModel, ErrorResponse
 
 logger = setup_logger(__name__)
 
 
-def get_youtube_video_id(url):
-    return url.split("v=")[1]
+def get_youtube_video_id(url: str) -> str:
+    if "v=" in url:
+        return url.split("v=")[1].split("&")[0]
+    # Fallback for youtu.be short URLs
+    if "youtu.be/" in url:
+        return url.split("youtu.be/")[1].split("?")[0]
+    return url
 
 
 async def get_transcript_youtube_transcript_api(video_url, languages=None):
@@ -39,7 +49,7 @@ async def get_transcript_youtube_transcript_api(video_url, languages=None):
         ).to_dict()
 
     except Exception as e:
-        logger.error(f"Error fetching transcript: {e}")
+        logger.error("Error fetching transcript: %s", e)
         return ScriptResponseModel(
             success=False,
             error=ErrorResponse(

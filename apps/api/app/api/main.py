@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.routes.health_check import router as health_check_router
 from app.api.routes.scrape.html import router as scrape_html_router
+from app.api.routes.platform import router as platform_router
 
 # youtube routes
 from app.api.routes.youtube.transcript import router as youtube_transcript_router
@@ -25,3 +26,4 @@ api_router.include_router(youtube_transcript_router, tags=["youtube"])
 api_router.include_router(youtube_video_router, tags=["youtube"])
 
 api_router.include_router(pdf_to_text_router, tags=["pdf"])
+api_router.include_router(platform_router)

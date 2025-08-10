@@ -2,7 +2,7 @@ import os
 from pytube import YouTube
 from pytube.exceptions import VideoUnavailable
 import yt_dlp
-from scraping_platform.models.response import ScriptResponseModel, ErrorResponse
+from app.models.response import ScriptResponseModel, ErrorResponse
 from utils.logger import setup_logger
 
 logger = setup_logger(__name__)

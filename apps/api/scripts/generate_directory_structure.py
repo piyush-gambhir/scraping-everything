@@ -2,17 +2,6 @@ import os
 
 
 def generate_directory_structure(directory, indent_level=0, ignore_list=None):
-    """
-    Recursively generates a string representing the directory structure.
-
-    Args:
-        directory (str): The directory to scan.
-        indent_level (int): The current indentation level.
-        ignore_list (list): List of directories or files to ignore.
-
-    Returns:
-        str: The formatted directory structure.
-    """
     if ignore_list is None:
         ignore_list = [
             "__pycache__",
@@ -51,9 +40,6 @@ def generate_directory_structure(directory, indent_level=0, ignore_list=None):
 
 
 def save_directory_structure_to_markdown(output_file):
-    """
-    Scans the current directory and writes the directory structure to a Markdown file.
-    """
     root_dir = "."
     directory_structure = "# Directory Structure\n\n```plaintext\n"
     directory_structure += generate_directory_structure(root_dir)

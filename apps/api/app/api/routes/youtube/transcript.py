@@ -3,12 +3,12 @@ from pydantic import BaseModel
 from typing import List, Optional
 
 from utils.logger import setup_logger
-from scraping_platform.models.response import APIResponseModel
+from app.models.response import APIResponseModel
 from helpers.youtube.extract_youtube_video_transcript import (
     get_transcript_youtube_transcript_api,
 )
 
-from app.utils.error_handling.exceptions import InternalServerError, ValidationError
+from utils.error_handling.exceptions import InternalServerError, ValidationError
 
 logger = setup_logger(__name__)
 

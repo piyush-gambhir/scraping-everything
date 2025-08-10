@@ -4,9 +4,9 @@ from fastapi.exceptions import RequestValidationError
 from contextlib import asynccontextmanager
 
 from app.api.main import api_router
-from app.core.config import settings
+from app.config import settings
 
-from app.utils.error_handling.handlers import (
+from utils.error_handling.handlers import (
     app_exception_handler,
     request_validation_exception_handler,
     unhandled_exception_handler,
@@ -27,10 +27,9 @@ def custom_generate_unique_id(route: APIRoute) -> str:
 
 
 app = FastAPI(
-    title=settings.PROJECT_NAME,
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    title=getattr(settings, "PROJECT_NAME", "Data Scraper"),
+    openapi_url=f"{getattr(settings, 'API_V1_STR', '/data-scraper/api/v1')}/openapi.json",
     generate_unique_id_function=custom_generate_unique_id,
-    # lifespan=lifespan,
 )
 
 app.include_router(api_router, prefix=settings.API_V1_STR)

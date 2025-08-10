@@ -3,8 +3,6 @@ from bs4 import BeautifulSoup
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from utils.logger import setup_logger
-
-
 from utils.csv import write_csv
 
 from helpers.youtube.extract_youtube_urls_from_soup import (
@@ -24,7 +22,7 @@ async def main():
     soup = BeautifulSoup(html_content, "lxml")
     urls = extract_youtube_urls_from_soup(soup)
 
-    logger.debug(f"Extracted {len(urls)} URLs")
+    logger.debug("Extracted %d URLs", len(urls))
 
     write_csv(
         output_file_path="./tmp/youtube_urls.csv",
@@ -41,9 +39,9 @@ async def main():
         for future in as_completed(futures):
             result = future.result()
             if result.success:
-                logger.info(f"Downloaded video: {result.data['title']}")
+                logger.info("Downloaded video: %s", result.data["title"])  # type: ignore[index]
             else:
-                logger.error(f"Failed to download video: {result.error.message}")
+                logger.error("Failed to download video: %s", result.error.message)
 
     logger.info("Downloaded all videos")
 

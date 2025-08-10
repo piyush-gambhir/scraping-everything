@@ -17,7 +17,7 @@ from utils.html import (
 
 from helpers.website_captcha_check import website_captcha_check
 
-from scraping_platform.models.response import ScriptResponseModel, ErrorResponse
+from app.models.response import ScriptResponseModel, ErrorResponse
 
 logger = setup_logger(__name__)
 

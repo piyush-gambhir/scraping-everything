@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from scraping_platform.models.response import APIResponseModel
+from app.models.response import APIResponseModel
 
-from app.utils.error_handling.exceptions import InternalServerError, ValidationError
+from utils.error_handling.exceptions import InternalServerError, ValidationError
 
 from helpers.youtube.download_youtube_video import download_youtube_video_pytube
 
