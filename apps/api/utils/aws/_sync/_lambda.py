@@ -12,7 +12,7 @@ def invoke_lambda(function_name, payload, invocation_type="RequestResponse"):
     lambda_client = lambda_client_manager.get_client()
     try:
         logger.debug(
-            f"Invoking Lambda function: {function_name} with payload: {payload}"
+            "Invoking Lambda function: %s with payload: %s", function_name, payload
         )
         response = lambda_client.invoke(
             FunctionName=function_name,
@@ -26,11 +26,13 @@ def invoke_lambda(function_name, payload, invocation_type="RequestResponse"):
             payload_str = payload_data.decode("utf-8")
             response_payload = json.loads(payload_str)
 
-            logger.debug(f"Lambda response payload: {response_payload}")
+            logger.debug("Lambda response payload: %s", response_payload)
 
             if response["StatusCode"] != 200:
                 logger.error(
-                    f"Lambda function {function_name} returned an error: {response_payload}"
+                    "Lambda function %s returned an error: %s",
+                    function_name,
+                    response_payload,
                 )
                 return {
                     "status": "error",
@@ -44,7 +46,7 @@ def invoke_lambda(function_name, payload, invocation_type="RequestResponse"):
             }
 
     except Exception as e:
-        logger.error(f"Error invoking Lambda function {function_name}: {e}")
+        logger.error("Error invoking Lambda function %s: %s", function_name, e)
         return {"status": "error", "error": str(e)}
 
 
@@ -61,10 +63,10 @@ def list_lambda_functions():
         paginator = lambda_client.get_paginator("list_functions")
         for page in paginator.paginate():
             functions.extend(page["Functions"])
-        logger.debug(f"Successfully retrieved {len(functions)} Lambda functions.")
+        logger.debug("Successfully retrieved %d Lambda functions.", len(functions))
         return {"status": "success", "functions": functions}
     except Exception as e:
-        logger.error(f"Error listing Lambda functions: {e}")
+        logger.error("Error listing Lambda functions: %s", e)
         return {"status": "error", "error": str(e)}
 
 
@@ -93,13 +95,15 @@ def update_lambda_configuration(
 
     try:
         logger.info(
-            f"Updating Lambda function {function_name} with parameters: {update_kwargs}"
+            "Updating Lambda function %s with parameters: %s",
+            function_name,
+            update_kwargs,
         )
         response = lambda_client.update_function_configuration(**update_kwargs)
-        logger.info(f"Lambda function {function_name} updated successfully.")
+        logger.info("Lambda function %s updated successfully.", function_name)
         return {"status": "success", "response": response}
     except Exception as e:
-        logger.error(f"Error updating Lambda function {function_name}: {e}")
+        logger.error("Error updating Lambda function %s: %s", function_name, e)
         return {"status": "error", "error": str(e)}
 
 
@@ -114,10 +118,10 @@ def delete_lambda_function(function_name):
     """
     lambda_client = lambda_client_manager.get_client()
     try:
-        logger.info(f"Deleting Lambda function: {function_name}")
+        logger.info("Deleting Lambda function: %s", function_name)
         response = lambda_client.delete_function(FunctionName=function_name)
-        logger.info(f"Lambda function {function_name} deleted successfully.")
+        logger.info("Lambda function %s deleted successfully.", function_name)
         return {"status": "success", "response": response}
     except Exception as e:
-        logger.error(f"Error deleting Lambda function {function_name}: {e}")
+        logger.error("Error deleting Lambda function %s: %s", function_name, e)
         return {"status": "error", "error": str(e)}

@@ -1,84 +1,61 @@
+from __future__ import annotations
+
+from typing import List, Tuple
 from pymongo import InsertOne, UpdateOne, DeleteOne
 
-from utils.logger import setup_logger
 
-logger = setup_logger(__name__)
-
-
-def find_document(collection, query):
-    """
-    Find a single document that matches the query in the collection.
-
-    :param collection: MongoDB collection object
-    :param query: Dictionary representing the query filter
-    :return: The found document or None
-    """
+def find_document(db=None, collection_name=None, query=None):
+    collection = db[collection_name]
     return collection.find_one(query)
 
 
-def find_all_documents(collection, query=None):
-    """
-    Find all documents that match the query in the collection. If no query is provided, all documents are returned.
-
-    :param collection: MongoDB collection object
-    :param query: Dictionary representing the query filter (optional)
-    :return: Cursor to the documents found
-    """
-    if query is None:
-        query = {}
-    return collection.find(query)
+def find_all_documents(db=None, collection_name=None, query=None):
+    collection = db[collection_name]
+    return list(collection.find(query or {}))
 
 
-def insert_document(collection, document):
-    """
-    Inserts a single document into the specified collection.
-
-    :param collection: MongoDB collection object
-    :param document: Dictionary representing the document to insert
-    :return: Inserted document ID
-    """
-    insert_result = collection.insert_one(document)
-    return insert_result.inserted_id
+def insert_document(db=None, collection_name=None, document=None):
+    collection = db[collection_name]
+    result = collection.insert_one(document)
+    return result.inserted_id
 
 
-def update_document(collection, filter_query, update_data):
-    """
-    Updates a single document in the collection based on a filter query.
-
-    :param collection: MongoDB collection object
-    :param filter_query: Dictionary representing the filter for selecting the document
-    :param update_data: Dictionary representing the fields to update
-    :return: Matched count and modified count
-    """
-    update_result = collection.update_one(filter_query, {"$set": update_data})
-    return update_result.matched_count, update_result.modified_count
-
-
-def delete_document(collection, filter_query):
-    """
-    Deletes a single document from the collection based on a filter query.
-
-    :param collection: MongoDB collection object
-    :param filter_query: Dictionary representing the filter for selecting the document
-    :return: Count of deleted documents
-    """
-    delete_result = collection.delete_one(filter_query)
-    return delete_result.deleted_count
+def update_document(
+    db=None, collection_name=None, filter_query=None, update_data=None, upsert=False
+):
+    collection = db[collection_name]
+    existing_doc = collection.find_one(filter_query)
+    if existing_doc:
+        collection.update_one(filter_query, {"$set": update_data}, upsert=False)
+        return collection.find_one(filter_query)
+    elif upsert:
+        collection.insert_one(update_data)
+        return update_data
+    else:
+        return None
 
 
-def bulk_insert(collection, docs):
-    """Bulk insert multiple documents."""
-    operations = [InsertOne(doc) for doc in docs]
+def delete_document(db=None, collection_name=None, filter_query=None):
+    collection = db[collection_name]
+    result = collection.delete_one(filter_query)
+    return result.deleted_count
+
+
+def bulk_insert(db=None, collection_name=None, docs: List[dict] | None = None):
+    collection = db[collection_name]
+    operations = [InsertOne(doc) for doc in (docs or [])]
     return collection.bulk_write(operations)
 
 
-def bulk_update(collection, updates):
-    """Bulk update multiple documents. Expects a list of tuples (filter, update)."""
-    operations = [UpdateOne(filter, update) for filter, update in updates]
+def bulk_update(
+    db=None, collection_name=None, updates: List[Tuple[dict, dict]] | None = None
+):
+    collection = db[collection_name]
+    operations = [UpdateOne(filter, update) for filter, update in (updates or [])]
     return collection.bulk_write(operations)
 
 
-def bulk_delete(collection, filters):
-    """Bulk delete multiple documents."""
-    operations = [DeleteOne(filter) for filter in filters]
+def bulk_delete(db=None, collection_name=None, filters: List[dict] | None = None):
+    collection = db[collection_name]
+    operations = [DeleteOne(filter) for filter in (filters or [])]
     return collection.bulk_write(operations)

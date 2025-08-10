@@ -1,13 +1,16 @@
 from pymongo import InsertOne, UpdateOne, DeleteOne
-
-from app.core.config import settings
+import os
 
 from utils.mongo._async.mongo_client_manager import MongoClientManager
 from utils.logger import setup_logger
 
 logger = setup_logger(__name__)
 
-mongo_client_manager = MongoClientManager(settings.mongo_db_uri, settings.mongo_db)
+# Read Mongo configuration from environment to avoid coupling with legacy app config
+MONGO_DB_URI = os.getenv("MONGO_DB_URI") or os.getenv("MONGO_URI")
+MONGO_DB_NAME = os.getenv("MONGO_DB_NAME") or os.getenv("MONGO_DB")
+
+mongo_client_manager = MongoClientManager(MONGO_DB_URI, MONGO_DB_NAME)
 
 
 async def find_document(db=None, collection_name=None, query=None):

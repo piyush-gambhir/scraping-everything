@@ -2,7 +2,7 @@ import os
 from pytube import YouTube
 from pytube.exceptions import VideoUnavailable
 import yt_dlp
-from models.response import ScriptResponseModel, ErrorResponse
+from scraping_platform.models.response import ScriptResponseModel, ErrorResponse
 from utils.logger import setup_logger
 
 logger = setup_logger(__name__)
@@ -61,9 +61,9 @@ async def download_youtube_video_pytube(
                 ),
             )
 
-        logger.info(f"Downloading: {yt.title}")
+        logger.info("Downloading: %s", yt.title)
         file_path = stream.download(output_path=output_path)
-        logger.info(f"Download complete! Saved to: {file_path}")
+        logger.info("Download complete! Saved to: %s", file_path)
 
         return ScriptResponseModel(
             success=True,
@@ -88,7 +88,7 @@ async def download_youtube_video_pytube(
         )
 
     except Exception as e:
-        logger.error(f"An error occurred: {e}")
+        logger.error("An error occurred: %s", e)
         return ScriptResponseModel(
             success=False,
             error=ErrorResponse(
@@ -114,7 +114,7 @@ def download_youtube_video_ytdlp(
             info_dict = ydl.extract_info(url, download=True)
             title = info_dict.get("title", "Unknown Title")
             file_path = ydl.prepare_filename(info_dict)
-            logger.info(f"Downloaded video: {title}")
+            logger.info("Downloaded video: %s", title)
 
         return ScriptResponseModel(
             success=True,
@@ -127,7 +127,7 @@ def download_youtube_video_ytdlp(
         )
 
     except Exception as e:
-        logger.error(f"An error occurred with yt-dlp: {e}")
+        logger.error("An error occurred with yt-dlp: %s", e)
         return ScriptResponseModel(
             success=False,
             error=ErrorResponse(

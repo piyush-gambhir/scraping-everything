@@ -17,7 +17,7 @@ def get_html_content(page: Page) -> str:
         logger.info("Successfully retrieved HTML content")
         return html_content
     except Exception as e:
-        logger.error(f"Error fetching HTML content: {str(e)}")
+        logger.error("Error fetching HTML content: %s", e)
         raise
 
 
@@ -28,12 +28,12 @@ def save_html_to_file(html_content: str, file_path: str) -> None:
     :param file_path: Path to save the HTML file
     """
     try:
-        logger.info(f"Saving HTML content to file: {file_path}")
+        logger.info("Saving HTML content to file: %s", file_path)
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(html_content)
-        logger.info(f"HTML content successfully saved to {file_path}")
+        logger.info("HTML content successfully saved to %s", file_path)
     except Exception as e:
-        logger.error(f"Error saving HTML content to file: {str(e)}")
+        logger.error("Error saving HTML content to file: %s", e)
         raise
 
 
@@ -45,15 +45,15 @@ def extract_element_text(page: Page, selector: str) -> str:
     :return: Text content of the element
     """
     try:
-        logger.info(f"Extracting text from element with selector: {selector}")
+        logger.info("Extracting text from element with selector: %s", selector)
         element = page.query_selector(selector)
         if element:
             text = element.inner_text()
-            logger.info(f"Successfully extracted text: {text}")
+            logger.info("Successfully extracted text: %s", text)
             return text
         else:
-            logger.warning(f"Element with selector {selector} not found")
+            logger.warning("Element with selector %s not found", selector)
             return ""
     except Exception as e:
-        logger.error(f"Error extracting element text: {str(e)}")
+        logger.error("Error extracting element text: %s", e)
         raise

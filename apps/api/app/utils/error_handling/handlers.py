@@ -4,7 +4,7 @@ from fastapi.exceptions import RequestValidationError as FastAPIValidationError
 import logging
 
 from .exceptions import AppException
-from app.models.response import APIResponseModel, ErrorResponse
+from scraping_platform.models.response import APIResponseModel, ErrorResponse
 
 logger = logging.getLogger(__name__)
 

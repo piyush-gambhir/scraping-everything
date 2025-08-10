@@ -2,7 +2,7 @@ from youtube_transcript_api import YouTubeTranscriptApi
 
 from utils.logger import setup_logger
 
-from models.response import ScriptResponseModel, ErrorResponse
+from scraping_platform.models.response import ScriptResponseModel, ErrorResponse
 
 logger = setup_logger(__name__)
 

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from app.models.response import APIResponseModel
+from scraping_platform.models.response import APIResponseModel
 
 from app.utils.error_handling.exceptions import InternalServerError, ValidationError
 

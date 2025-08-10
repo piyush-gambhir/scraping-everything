@@ -3,7 +3,7 @@ from fastapi import Request, APIRouter
 import requests
 from io import BytesIO
 
-from app.models.response import APIResponseModel
+from scraping_platform.models.response import APIResponseModel
 from app.utils.error_handling.exceptions import ValidationError, InternalServerError
 from utils.logger import setup_logger
 

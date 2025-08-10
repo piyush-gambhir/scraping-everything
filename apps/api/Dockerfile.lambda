@@ -1,3 +1,6 @@
+# Dockerfile for AWS Lambda (Playwright-based) build
+# Note: This image expects a lambda_requirements.txt file if used directly.
+
 # Define function directory
 ARG FUNCTION_DIR="/function"
 
@@ -7,12 +10,12 @@ FROM mcr.microsoft.com/playwright:v1.48.0-jammy AS build-image
 # Install aws-lambda-cpp build dependencies and clean up APT cache
 RUN apt-get update && \
     apt-get install -y \
-        cmake \
-        g++ \
-        libcurl4-openssl-dev \
-        make \
-        python3-pip \
-        unzip && \
+    cmake \
+    g++ \
+    libcurl4-openssl-dev \
+    make \
+    python3-pip \
+    unzip && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
@@ -38,13 +41,13 @@ RUN pip3 install --upgrade pip
 RUN pip3 install playwright
 RUN playwright install --with-deps
 
-# Copy requirements.txt first to leverage Docker caching
+# Copy requirements first to leverage Docker caching
 COPY lambda_requirements.txt ${FUNCTION_DIR}/
 
 # Install the runtime interface client and other dependencies
 RUN pip3 install -r lambda_requirements.txt --target ${FUNCTION_DIR}
 
-# Copy function code (including requirements.txt)
+# Copy function code (including requirements)
 COPY . ${FUNCTION_DIR}/
 
 # Stage 2: Final Image
@@ -63,10 +66,12 @@ ENV HOME=/tmp \
 
 # Ensure the overridden directories exist in the final image
 RUN mkdir -p /tmp/.cache /tmp/.config /tmp/.local/share
-    
+
 # Copy in the build image dependencies
 COPY --from=build-image ${FUNCTION_DIR} ${FUNCTION_DIR}/
 
 # Set entrypoint and command
 ENTRYPOINT [ "python3", "-m", "awslambdaric" ]
 CMD [ "lambda.lambda_handler" ]
+
+

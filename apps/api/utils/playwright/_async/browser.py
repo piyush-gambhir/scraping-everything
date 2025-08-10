@@ -8,10 +8,10 @@ logger = setup_logger(__name__)
 
 async def launch_browser(
     headless: bool = True,
-    browser_type: str = "firefox",
-    args: list = ["--no-sandbox", "--disable-gpu"],
+    browser_type: str = "chromium",
+    args: list | None = None,
     create_context: bool = False,
-    proxy: dict = None,
+    proxy: dict | None = None,
 ):
     """
     Launches the browser using Playwright asynchronously.
@@ -26,28 +26,29 @@ async def launch_browser(
 
     start_time = time.time()
     logger.debug(
-        f"Launching {browser_type} browser asynchronously (headless: {headless})"
+        "Launching %s browser asynchronously (headless: %s)", browser_type, headless
     )
 
     playwright = await async_playwright().start()
     try:
+        launch_args = args or ["--no-sandbox", "--disable-gpu"]
         if browser_type == "chromium":
             browser = await playwright.chromium.launch(
-                headless=headless, args=args, proxy=proxy
+                headless=headless, args=launch_args, proxy=proxy
             )
             logger.debug("Chromium browser launched successfully")
         elif browser_type == "firefox":
             browser = await playwright.firefox.launch(
-                headless=headless, args=args, proxy=proxy
+                headless=headless, args=launch_args, proxy=proxy
             )
             logger.debug("Firefox browser launched successfully")
         elif browser_type == "webkit":
             browser = await playwright.webkit.launch(
-                headless=headless, args=args, proxy=proxy
+                headless=headless, args=launch_args, proxy=proxy
             )
             logger.debug("Webkit browser launched successfully")
         else:
-            logger.error(f"Invalid browser type: {browser_type}")
+            logger.error("Invalid browser type: %s", browser_type)
             raise ValueError(
                 "Invalid browser type. Choose 'chromium', 'firefox', or 'webkit'."
             )
@@ -63,6 +64,6 @@ async def launch_browser(
 
         return browser, playwright
     except Exception as e:
-        logger.error(f"Error launching browser asynchronously: {str(e)}")
+        logger.error("Error launching browser asynchronously: %s", e)
         await playwright.stop()
         raise

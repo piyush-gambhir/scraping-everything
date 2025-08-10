@@ -4,6 +4,7 @@ from botocore.exceptions import NoCredentialsError
 import threading
 
 from utils.logger import setup_logger
+from utils.aws.common import build_client_kwargs
 
 logger = setup_logger(__name__)
 
@@ -38,30 +39,28 @@ class BotoClientManager:
         """Initialize the AWS client for the specified service."""
         try:
             logger.info(
-                f"Initializing {self.service_name} client for thread {threading.current_thread().name}. Service: {self.service_name}"
+                "Initializing %s client for thread %s. Service: %s",
+                self.service_name,
+                threading.current_thread().name,
+                self.service_name,
             )
-            if os.getenv("ENVIRONMENT") == "development":
-                client = boto3.client(
-                    self.service_name,
-                    region_name=os.getenv("AWS_REGION")
-                    if self.aws_region is None
-                    else self.aws_region,
-                    aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID")
-                    if self.aws_access_key_id is None
-                    else self.aws_access_key_id,
-                    aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY")
-                    if self.aws_secret_access_key is None
-                    else self.aws_secret_access_key,
-                )
-            else:
-                client = boto3.client(self.service_name)
+            kwargs = build_client_kwargs(
+                self.service_name,
+                region=self.aws_region,
+                access_key_id=self.aws_access_key_id,
+                secret_access_key=self.aws_secret_access_key,
+            )
+            client = boto3.client(self.service_name, **kwargs)
             logger.info(
-                f"{self.service_name} client initialized successfully for thread {threading.current_thread().name}. Service: {self.service_name}"
+                "%s client initialized successfully for thread %s. Service: %s",
+                self.service_name,
+                threading.current_thread().name,
+                self.service_name,
             )
             return client
         except NoCredentialsError:
             logger.error(
-                f"AWS Credentials not available for service: {self.service_name}"
+                "AWS Credentials not available for service: %s", self.service_name
             )
             return None
 
@@ -79,16 +78,23 @@ class BotoClientManager:
         ):
             try:
                 logger.info(
-                    f"Closing AWS client HTTP session for thread {threading.current_thread().name}. Service: {self.service_name}"
+                    "Closing AWS client HTTP session for thread %s. Service: %s",
+                    threading.current_thread().name,
+                    self.service_name,
                 )
                 self._local_storage.clients[
                     self.service_name
                 ]._endpoint.http_session.close()
                 del self._local_storage.clients[self.service_name]
                 logger.info(
-                    f"AWS client closed successfully for thread {threading.current_thread().name}. Service: {self.service_name}"
+                    "AWS client closed successfully for thread %s. Service: %s",
+                    threading.current_thread().name,
+                    self.service_name,
                 )
             except Exception as e:
                 logger.error(
-                    f"Error closing AWS client for thread {threading.current_thread().name}. Service: {self.service_name}. Error: {e}"
+                    "Error closing AWS client for thread %s. Service: %s. Error: %s",
+                    threading.current_thread().name,
+                    self.service_name,
+                    e,
                 )

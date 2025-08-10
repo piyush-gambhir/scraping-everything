@@ -74,11 +74,19 @@ dev:
 	@echo "🛠️  Starting in development mode..."
 	@docker-compose -f docker-compose.yml -f docker-compose.override.yml up
 
+# Start locally using uv (development)
+start-dev:
+	@bash ./development-start.sh
+
+# Start locally using uv (production-like)
+start-prod:
+	@bash ./production-start.sh
+
 # Health check
 health:
 	@echo "🏥 Checking service health..."
 	@echo "Main App:"
-	@curl -f http://localhost/health 2>/dev/null && echo "  ✅ Healthy" || echo "  ❌ Unhealthy"
+	@curl -f http://localhost/api/health 2>/dev/null && echo "  ✅ Healthy" || echo "  ❌ Unhealthy"
 	@echo "PostgreSQL:"
 	@docker-compose exec -T postgres pg_isready -U scraping_user 2>/dev/null && echo "  ✅ Ready" || echo "  ❌ Not Ready"
 	@echo "Redis:"

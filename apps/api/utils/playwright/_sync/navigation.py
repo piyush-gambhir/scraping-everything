@@ -9,7 +9,7 @@ def navigate_to_url(
     url: str,
     wait_until: str = "networkidle",
     timeout: int = 60000,
-    headers: dict = {},
+    headers: dict | None = None,
 ) -> bool:
     """
     Navigates the provided Page instance to the specified URL synchronously with enhanced error handling.
@@ -24,7 +24,7 @@ def navigate_to_url(
         bool: True if navigation was successful, False otherwise.
     """
     try:
-        logger.info(f"Navigating to URL: {url[:100]}...")
+        logger.info("Navigating to URL: %s...", url[:100])
         if headers:
             page.set_extra_http_headers(headers)
 
@@ -36,9 +36,11 @@ def navigate_to_url(
 
         # Navigate to the URL
         page.goto(url, timeout=timeout, wait_until=wait_until)
-
-        logger.info(f"Successfully navigated to {url}")
+        logger.info("Successfully navigated to %s", url)
+        return True
     except TimeoutError as te:
-        logger.error(f"TimeoutError while navigating to URL: {url}. Error: {str(te)}")
+        logger.error("TimeoutError while navigating to URL: %s. Error: %s", url, te)
+        return False
     except Exception as e:
-        logger.error(f"Unexpected error navigating to URL: {url}. Error: {str(e)}")
+        logger.error("Unexpected error navigating to URL: %s. Error: %s", url, e)
+        return False

@@ -27,6 +27,7 @@ def get_timestamp_ms() -> int:
 
 def get_current_timestamp():
     from datetime import datetime
+
     return datetime.now()
 
 
@@ -72,3 +73,8 @@ def add_days_to_date(base_date: date, days: int) -> date:
 def now_isoformat() -> str:
     """Get the current UTC datetime in ISO 8601 format."""
     return datetime.now(timezone.utc).isoformat()
+
+
+def timestamp_ms_str() -> str:
+    """Get a compact timestamp string with millisecond precision (YYYYmmdd_HHMMSS_mmm)."""
+    return datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]

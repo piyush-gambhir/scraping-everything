@@ -49,11 +49,13 @@ def push_message_to_sqs(
             send_params["MessageDeduplicationId"] = message_deduplication_id
 
         logger.info(
-            f"Sending message to SQS queue '{queue_url}' with delay of {delay_seconds} seconds"
+            "Sending message to SQS queue '%s' with delay of %d seconds",
+            queue_url,
+            delay_seconds,
         )
         response = sqs_client.send_message(**send_params)
         logger.info(
-            f"Message sent successfully. MessageId: {response.get('MessageId')}"
+            "Message sent successfully. MessageId: %s", response.get("MessageId")
         )
         return True
     except Exception as e:
@@ -79,7 +81,10 @@ def receive_messages_from_sqs(queue_url, max_messages=1, wait_time_seconds=0):
 
     try:
         logger.info(
-            f"Receiving messages from SQS queue '{queue_url}' (max: {max_messages}, wait: {wait_time_seconds}s)"
+            "Receiving messages from SQS queue '%s' (max: %d, wait: %ds)",
+            queue_url,
+            max_messages,
+            wait_time_seconds,
         )
         response = sqs_client.receive_message(
             QueueUrl=queue_url,
@@ -88,7 +93,7 @@ def receive_messages_from_sqs(queue_url, max_messages=1, wait_time_seconds=0):
             MessageAttributeNames=["All"],
         )
         messages = response.get("Messages", [])
-        logger.info(f"Received {len(messages)} messages from queue")
+        logger.info("Received %d messages from queue", len(messages))
         return messages
     except Exception as e:
         logger.error(f"An error occurred while receiving messages from SQS: {e}")

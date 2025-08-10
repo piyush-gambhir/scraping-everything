@@ -1,7 +1,10 @@
 from app.models.response import APIResponseModel, ErrorResponse
-from models.response import ScriptResponseModel
+from scraping_platform.models.response import ScriptResponseModel
 
-def convert_script_response_to_api(script_response: ScriptResponseModel) -> APIResponseModel:
+
+def convert_script_response_to_api(
+    script_response: ScriptResponseModel,
+) -> APIResponseModel:
     """
     Convert a ScriptResponseModel instance into an APIResponseModel instance.
     """
@@ -20,5 +23,5 @@ def convert_script_response_to_api(script_response: ScriptResponseModel) -> APIR
         app_code=script_response.response_code,
         message=script_response.message,
         data=script_response.data,
-        error=parsed_errors
+        error=parsed_errors,
     )

@@ -17,7 +17,7 @@ from utils.html import (
 
 from helpers.website_captcha_check import website_captcha_check
 
-from models.response import ScriptResponseModel, ErrorResponse
+from scraping_platform.models.response import ScriptResponseModel, ErrorResponse
 
 logger = setup_logger(__name__)
 
@@ -29,7 +29,7 @@ async def scrape_html(url: str, clean: bool = False) -> ScriptResponseModel:
     playwright = None
 
     try:
-        logger.info(f"Starting scrape for URL: {url}")
+        logger.info("Starting scrape for URL: %s", url)
 
         browser, playwright, context, page = await launch_browser(create_context=True)
 
@@ -37,7 +37,7 @@ async def scrape_html(url: str, clean: bool = False) -> ScriptResponseModel:
 
         page_content = await get_html_content(page)
         if not page_content:
-            logger.error(f"Failed to retrieve page content from {url}")
+            logger.error("Failed to retrieve page content from %s", url)
             return ScriptResponseModel(
                 success=False,
                 error=[
@@ -53,7 +53,7 @@ async def scrape_html(url: str, clean: bool = False) -> ScriptResponseModel:
         page_content_soup = BeautifulSoup(page_content, "html.parser")
 
         if website_captcha_check(page_content_soup):
-            logger.warning(f"CAPTCHA detected on {url}")
+            logger.warning("CAPTCHA detected on %s", url)
             return ScriptResponseModel(
                 success=False,
                 error=[
@@ -85,7 +85,7 @@ async def scrape_html(url: str, clean: bool = False) -> ScriptResponseModel:
         ).to_dict()
 
     except Exception as e:
-        logger.error(f"Unexpected error while scraping {url}: {str(e)}")
+        logger.error("Unexpected error while scraping %s: %s", url, e)
         return ScriptResponseModel(
             success=False,
             error=[

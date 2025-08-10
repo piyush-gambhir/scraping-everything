@@ -3,7 +3,7 @@ FROM python:3.12-slim
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app/src
+    PYTHONPATH=/app:/app/src
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
@@ -33,19 +33,19 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 
 # Install UV
-RUN pip install uv
+RUN pip install --upgrade pip && pip install uv
 
 # Copy dependency files
 COPY pyproject.toml uv.lock ./
 
 # Install Python dependencies
-RUN uv sync --no-dev
+RUN uv sync --no-dev && uv pip list
 
 # Copy application code
 COPY . .
 
 # Install Playwright browsers
-RUN uv run playwright install chromium
+RUN uv run playwright install --with-deps chromium
 
 # Create non-root user
 RUN useradd --create-home --shell /bin/bash app \
@@ -57,7 +57,7 @@ EXPOSE 8000
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD curl -f http://localhost:8000/api/health || exit 1
 
 # Run the application
 CMD ["uv", "run", "python", "src/scraping_platform/main.py"]

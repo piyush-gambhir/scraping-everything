@@ -18,7 +18,7 @@ async def get_html_content(page: Page) -> str:
     try:
         logger.debug("Fetching HTML content from the current page")
         html_content = await page.content()
-        logger.debug(f"HTML content length: {len(html_content)} characters")
+        logger.debug("HTML content length: %d characters", len(html_content))
         return html_content
     except Exception as e:
         logger.error(f"Unexpected error fetching HTML content: {str(e)}")
@@ -37,17 +37,19 @@ async def extract_element_text(page: Page, selector: str) -> str:
         str: Text content of the element, or an empty string if not found.
     """
     try:
-        logger.debug(f"Extracting text from element with selector: {selector}")
+        logger.debug("Extracting text from element with selector: %s", selector)
         element = await page.query_selector(selector)
         if element:
             text = await element.inner_text()
-            logger.debug(f"Extracted text: {text[:100]}...")
+            logger.debug("Extracted text: %s...", text[:100])
             return text
         else:
-            logger.warning(f"Element with selector '{selector}' not found on the page")
+            logger.warning("Element with selector '%s' not found on the page", selector)
             return ""
     except Exception as e:
         logger.error(
-            f"Unexpected error extracting element text for selector '{selector}': {str(e)}"
+            "Unexpected error extracting element text for selector '%s': %s",
+            selector,
+            e,
         )
         raise RuntimeError(f"Failed to extract text for selector '{selector}'") from e

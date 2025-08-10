@@ -1,6 +1,7 @@
 from utils.aws._async.boto_client_manager import BotoClientManager
 
 from utils.logger import setup_logger
+from utils.aws.common import s3_object_url
 
 logger = setup_logger(__name__)
 
@@ -35,8 +36,7 @@ async def upload_file_to_s3(file_name, file_path, bucket, object_name=None):
 
         # Generate the URL of the uploaded file
         region = s3_client.meta.region_name
-        url = f"https://{bucket}.s3.{region}.amazonaws.com/{object_name}"
-        return url
+        return s3_object_url(bucket, object_name, region)
     except FileNotFoundError as fnf_error:
         logger.error(f"File not found: {file_path}. Error: {fnf_error}")
     except Exception as e:
