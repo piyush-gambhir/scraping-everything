@@ -81,10 +81,11 @@ async def dashboard_home():
             
             async function fetchDashboardData() {
                 try {
+                    const apiBase = '/api/v1';
                     const [statsResponse, trendsResponse, providersResponse] = await Promise.all([
-                        fetch('/stats'),
-                        fetch('/dashboard/trends'),
-                        fetch('/stats/providers')
+                        fetch(`${apiBase}/platform/stats`),
+                        fetch(`${apiBase}/dashboard/trends`),
+                        fetch(`${apiBase}/platform/stats/providers`)
                     ]);
                     
                     const stats = await statsResponse.json();

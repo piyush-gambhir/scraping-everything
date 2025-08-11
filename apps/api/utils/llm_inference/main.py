@@ -1,40 +1,49 @@
-
 import argparse
 import os
 from openai import OpenAI
 import uvicorn
-from llm_inference_utils.openai.batch import (
+from utils.llm_inference.openai.batch import (
     prepare_batch_data,
     upload_batch_file,
     create_batch,
     check_batch_status,
     get_batch_results,
 )
-from llm_inference_utils.openai.chat import (
+from utils.llm_inference.openai.chat import (
     create_chat_completion,
     create_streaming_chat_completion,
 )
-from llm_inference_utils.openai.audio import (
+from utils.llm_inference.openai.audio import (
     create_speech,
     create_transcription,
 )
-from llm_inference_utils.openai.webhooks import app
+from utils.llm_inference.openai.webhooks import app
 
 
 def main():
     """Main function to run the application."""
     parser = argparse.ArgumentParser(description="OpenAI API CLI")
-    parser.add_argument("action", choices=["create", "status", "results", "webhook", "chat", "tts", "stt"])
+    parser.add_argument(
+        "action",
+        choices=["create", "status", "results", "webhook", "chat", "tts", "stt"],
+    )
     parser.add_argument("--batch-id", help="The ID of the batch job.")
     parser.add_argument("--file-path", help="The path to the data file.")
-    parser.add_argument("--endpoint", default="/v1/chat/completions", help="The API endpoint to use for the batch job.")
+    parser.add_argument(
+        "--endpoint",
+        default="/v1/chat/completions",
+        help="The API endpoint to use for the batch job.",
+    )
     parser.add_argument("--model", default="gpt-3.5-turbo", help="The model to use.")
     parser.add_argument("--prompt", help="The prompt for the chat completion.")
-    parser.add_argument("--stream", action="store_true", help="Enable streaming for chat completions.")
-    parser.add_argument("--voice", default="alloy", help="The voice to use for text-to-speech.")
+    parser.add_argument(
+        "--stream", action="store_true", help="Enable streaming for chat completions."
+    )
+    parser.add_argument(
+        "--voice", default="alloy", help="The voice to use for text-to-speech."
+    )
     parser.add_argument("--input-text", help="The text to convert to speech.")
     parser.add_argument("--output-file-path", help="The path to save the audio file.")
-
 
     args = parser.parse_args()
 
@@ -48,8 +57,30 @@ def main():
         # Prepare the batch data
         # This is a placeholder. You should replace this with your actual data.
         requests = [
-            {"custom_id": "request-1", "method": "POST", "url": "/v1/chat/completions", "body": {"model": "gpt-3.5-turbo", "messages": [{"role": "system", "content": "You are a helpful assistant."}, {"role": "user", "content": "Hello world!"}]}},
-            {"custom_id": "request-2", "method": "POST", "url": "/v1/chat/completions", "body": {"model": "gpt-3.5-turbo", "messages": [{"role": "system", "content": "You are a helpful assistant."}, {"role": "user", "content": "What is the capital of France?"}]}},
+            {
+                "custom_id": "request-1",
+                "method": "POST",
+                "url": "/v1/chat/completions",
+                "body": {
+                    "model": "gpt-3.5-turbo",
+                    "messages": [
+                        {"role": "system", "content": "You are a helpful assistant."},
+                        {"role": "user", "content": "Hello world!"},
+                    ],
+                },
+            },
+            {
+                "custom_id": "request-2",
+                "method": "POST",
+                "url": "/v1/chat/completions",
+                "body": {
+                    "model": "gpt-3.5-turbo",
+                    "messages": [
+                        {"role": "system", "content": "You are a helpful assistant."},
+                        {"role": "user", "content": "What is the capital of France?"},
+                    ],
+                },
+            },
         ]
         prepare_batch_data(requests)
 
@@ -99,9 +130,13 @@ def main():
 
     elif args.action == "tts":
         if not args.input_text or not args.output_file_path:
-            print("Error: --input-text and --output-file-path are required for the 'tts' action.")
+            print(
+                "Error: --input-text and --output-file-path are required for the 'tts' action."
+            )
             return
-        create_speech(client, "tts-1", args.voice, args.input_text, args.output_file_path)
+        create_speech(
+            client, "tts-1", args.voice, args.input_text, args.output_file_path
+        )
         print(f"Speech saved to {args.output_file_path}")
 
     elif args.action == "stt":

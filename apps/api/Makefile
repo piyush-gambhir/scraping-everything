@@ -86,7 +86,7 @@ start-prod:
 health:
 	@echo "🏥 Checking service health..."
 	@echo "Main App:"
-	@curl -f http://localhost/api/health 2>/dev/null && echo "  ✅ Healthy" || echo "  ❌ Unhealthy"
+	@curl -f http://localhost:8000/api/v1/platform/health 2>/dev/null && echo "  ✅ Healthy" || echo "  ❌ Unhealthy"
 	@echo "PostgreSQL:"
 	@docker-compose exec -T postgres pg_isready -U scraping_user 2>/dev/null && echo "  ✅ Ready" || echo "  ❌ Not Ready"
 	@echo "Redis:"
@@ -122,10 +122,10 @@ format:
 urls:
 	@echo "📊 Service URLs:"
 	@echo "=================="
-	@echo "Main Platform:     http://localhost"
-	@echo "API Documentation: http://localhost/docs"
-	@echo "Dashboard:         http://localhost/dashboard"
-	@echo "Health Check:      http://localhost/health"
+	@echo "Main Platform:     http://localhost:8000"
+	@echo "API Documentation: http://localhost:8000/docs"
+	@echo "Dashboard:         http://localhost:8000/api/v1/dashboard"
+	@echo "Health Check:      http://localhost:8000/api/v1/platform/health"
 	@echo ""
 	@echo "🔧 Management Tools:"
 	@echo "Grafana:          http://localhost:3000 (admin/admin)"

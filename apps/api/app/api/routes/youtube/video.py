@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter
 from pydantic import BaseModel
 
 from app.models.response import APIResponseModel
@@ -19,9 +19,9 @@ class VideoRequest(BaseModel):
 
 
 @router.post("/youtube/video", response_model=APIResponseModel)
-async def get_youtube_video(request: Request):
+async def get_youtube_video(payload: VideoRequest):
     try:
-        url = request.get("url")
+        url = payload.url
         if not url:
             raise ValidationError(
                 message="URL is required",
@@ -43,13 +43,13 @@ async def get_youtube_video(request: Request):
             data=video_response.data,
         ).to_dict()
     except ValidationError as ve:
-        logger.error(f"Validation error: {ve.message}")
+        logger.error("Validation error: %s", ve.message)
         raise ve
     except InternalServerError as ise:
-        logger.error(f"Internal server error: {ise.message}")
+        logger.error("Internal server error: %s", ise.message)
         raise ise
     except Exception as e:
-        logger.error(f"Unexpected error getting YouTube video: {str(e)}")
+        logger.error("Unexpected error getting YouTube video: %s", str(e))
         raise InternalServerError(
             message="Unexpected error getting YouTube video",
             type="INTERNAL_SERVER_ERROR",

@@ -1,4 +1,3 @@
-
 # LLM Inference Utilities
 
 This repository contains a set of utilities for working with LLM inference APIs, starting with OpenAI.
@@ -39,7 +38,7 @@ This tool provides a command-line interface for creating and managing OpenAI bat
 ### Usage
 
 ```bash
-python -m llm_inference_utils.main <action> [options]
+python -m utils.llm_inference.main <action> [options]
 ```
 
 **Actions:**
@@ -68,48 +67,48 @@ python -m llm_inference_utils.main <action> [options]
 
 1. **Create a batch job:**
 
-   ```bash
-   python -m llm_inference_utils.main create --file-path batch_input.jsonl
-   ```
+```bash
+python -m utils.llm_inference.main create --file-path batch_input.jsonl
+```
 
 2. **Check the status of the batch job:**
 
-   ```bash
-   python -m llm_inference_utils.main status --batch-id <batch-id>
-   ```
+```bash
+python -m utils.llm_inference.main status --batch-id <batch-id>
+```
 
 3. **Get the results of the batch job:**
 
-   ```bash
-   python -m llm_inference_utils.main results --batch-id <batch-id>
-   ```
+```bash
+python -m utils.llm_inference.main results --batch-id <batch-id>
+```
 
 4. **Start the webhook server:**
 
-   ```bash
-   python -m llm_inference_utils.main webhook
-   ```
+```bash
+python -m utils.llm_inference.main webhook
+```
 
 5. **Create a chat completion:**
 
-   ```bash
-   python -m llm_inference_utils.main chat --prompt "Hello, world!"
-   ```
+```bash
+python -m utils.llm_inference.main chat --prompt "Hello, world!"
+```
 
 6. **Create a streaming chat completion:**
 
-   ```bash
-   python -m llm_inference_utils.main chat --prompt "Tell me a story." --stream
-   ```
+```bash
+python -m utils.llm_inference.main chat --prompt "Tell me a story." --stream
+```
 
 7. **Generate speech from text:**
 
-   ```bash
-   python -m llm_inference_utils.main tts --input-text "Hello, this is a test." --output-file-path test.mp3
-   ```
+```bash
+python -m utils.llm_inference.main tts --input-text "Hello, this is a test." --output-file-path test.mp3
+```
 
 8. **Transcribe speech from an audio file:**
 
-   ```bash
-   python -m llm_inference_utils.main stt --file-path test.mp3
-   ```
+```bash
+python -m utils.llm_inference.main stt --file-path test.mp3
+```

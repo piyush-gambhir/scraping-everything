@@ -1,6 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, Any, Generic, TypeVar
-from typing import List, Optional, Union
+from typing import Optional, Generic, TypeVar, List, Union
 
 T = TypeVar("T")
 
@@ -37,4 +36,28 @@ class APIResponseModel(BaseModel, Generic[T]):
 
     def to_dict(self) -> dict:
         """Serialize the model to a dictionary."""
+        return self.model_dump(exclude_none=True)
+
+
+class ScriptResponseModel(BaseModel):
+    """Lightweight response wrapper for internal helper/scraper utilities.
+
+    This mirrors the shape expected by helper modules which sometimes return
+    a single error or a list of errors.
+    """
+
+    success: bool = Field(..., description="Indicates success or failure")
+    message: Optional[str] = Field(None, description="Optional message")
+    data: Optional[dict] = Field(None, description="Optional payload")
+    error: Optional[Union[ErrorResponse, List[ErrorResponse]]] = Field(
+        None, description="Error information (single or multiple)"
+    )
+
+    class Config:
+        exclude_none = True
+
+    def to_json(self) -> str:
+        return self.model_dump_json(exclude_none=True)
+
+    def to_dict(self) -> dict:
         return self.model_dump(exclude_none=True)

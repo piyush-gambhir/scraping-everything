@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from typing import Optional
 from fastapi.responses import JSONResponse
 import os
@@ -35,7 +35,6 @@ async def mongodb_ping(db):
 @router.get("/health")
 async def health_check(
     mongo_db_check: Optional[int] = 1,
-    mongo_db=Depends(get_mongo_db),
 ):
     try:
         service_status = {"status": "ok", "code": 200}
@@ -43,6 +42,7 @@ async def health_check(
 
         if mongo_db_check:
             try:
+                mongo_db = await get_mongo_db()
                 await mongodb_ping(mongo_db)
                 mongo_status = {"status": "ok", "code": 200}
             except HTTPException as e:
