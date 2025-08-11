@@ -1,4 +1,7 @@
 from playwright.async_api import async_playwright
+import itertools
+from typing import Optional
+from app.config import settings
 import time
 
 from utils.logger import setup_logger
@@ -32,19 +35,32 @@ async def launch_browser(
     playwright = await async_playwright().start()
     try:
         launch_args = args or ["--no-sandbox", "--disable-gpu"]
+        proxy_dict = proxy
+        # Global proxy rotation (if not explicitly provided)
+        if (
+            proxy_dict is None
+            and getattr(settings, "proxies_enabled", False)
+            and settings.proxy_list
+        ):
+            proxies = [p.strip() for p in settings.proxy_list.split(",") if p.strip()]
+            if proxies:
+                if not hasattr(launch_browser, "_proxy_cycle"):
+                    launch_browser._proxy_cycle = itertools.cycle(proxies)  # type: ignore[attr-defined]
+                proxy_url = next(launch_browser._proxy_cycle)  # type: ignore[attr-defined]
+                proxy_dict = {"server": proxy_url}
         if browser_type == "chromium":
             browser = await playwright.chromium.launch(
-                headless=headless, args=launch_args, proxy=proxy
+                headless=headless, args=launch_args, proxy=proxy_dict
             )
             logger.debug("Chromium browser launched successfully")
         elif browser_type == "firefox":
             browser = await playwright.firefox.launch(
-                headless=headless, args=launch_args, proxy=proxy
+                headless=headless, args=launch_args, proxy=proxy_dict
             )
             logger.debug("Firefox browser launched successfully")
         elif browser_type == "webkit":
             browser = await playwright.webkit.launch(
-                headless=headless, args=launch_args, proxy=proxy
+                headless=headless, args=launch_args, proxy=proxy_dict
             )
             logger.debug("Webkit browser launched successfully")
         else:

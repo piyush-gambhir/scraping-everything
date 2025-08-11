@@ -1,13 +1,15 @@
-import asyncio
 from typing import Dict, List, Optional, Any
 from enum import Enum
 import structlog
 
-from ..config import settings
-from .base import BaseLLMProvider, LLMRequest, LLMResponse, ProviderType
+from app.config import settings
+from .base import BaseLLMProvider, LLMRequest, LLMResponse
 from .openai_provider import OpenAIProvider
 from .anthropic_provider import AnthropicProvider
 from .google_provider import GoogleProvider
+from .azure_openai_provider import AzureOpenAIProvider
+from .together_provider import TogetherProvider
+from .nvidia_provider import NvidiaProvider
 
 logger = structlog.get_logger()
 
@@ -25,7 +27,7 @@ class ProviderManager:
         self.provider_health: Dict[str, bool] = {}
         self.provider_stats: Dict[str, Dict[str, Any]] = {}
         self._initialize_providers()
-    
+
     def _initialize_providers(self):
         """Initialize available LLM providers based on configuration"""
         if settings.openai_api_key:
@@ -33,53 +35,113 @@ class ProviderManager:
                 self.providers["openai"] = OpenAIProvider(settings.openai_api_key)
                 self.provider_health["openai"] = True
                 self.provider_stats["openai"] = {
-                    "requests": 0, "successes": 0, "failures": 0,
-                    "avg_response_time": 0.0, "total_cost": 0.0
+                    "requests": 0,
+                    "successes": 0,
+                    "failures": 0,
+                    "avg_response_time": 0.0,
+                    "total_cost": 0.0,
                 }
                 logger.info("OpenAI provider initialized")
             except Exception as e:
                 logger.error("Failed to initialize OpenAI provider", error=str(e))
-        
+
         if settings.anthropic_api_key:
             try:
-                self.providers["anthropic"] = AnthropicProvider(settings.anthropic_api_key)
+                self.providers["anthropic"] = AnthropicProvider(
+                    settings.anthropic_api_key
+                )
                 self.provider_health["anthropic"] = True
                 self.provider_stats["anthropic"] = {
-                    "requests": 0, "successes": 0, "failures": 0,
-                    "avg_response_time": 0.0, "total_cost": 0.0
+                    "requests": 0,
+                    "successes": 0,
+                    "failures": 0,
+                    "avg_response_time": 0.0,
+                    "total_cost": 0.0,
                 }
                 logger.info("Anthropic provider initialized")
             except Exception as e:
                 logger.error("Failed to initialize Anthropic provider", error=str(e))
-        
+
         if settings.google_api_key:
             try:
                 self.providers["google"] = GoogleProvider(settings.google_api_key)
                 self.provider_health["google"] = True
                 self.provider_stats["google"] = {
-                    "requests": 0, "successes": 0, "failures": 0,
-                    "avg_response_time": 0.0, "total_cost": 0.0
+                    "requests": 0,
+                    "successes": 0,
+                    "failures": 0,
+                    "avg_response_time": 0.0,
+                    "total_cost": 0.0,
                 }
                 logger.info("Google provider initialized")
             except Exception as e:
                 logger.error("Failed to initialize Google provider", error=str(e))
-        
+        # Azure OpenAI (basic REST impl)
+        if settings.azure_openai_api_key and settings.azure_openai_endpoint:
+            try:
+                # Use default deployment name from settings.app_name kebab-case as placeholder
+                deployment = "gpt-4o-mini"  # user can customize later
+                self.providers["azure_openai"] = AzureOpenAIProvider(
+                    api_key=settings.azure_openai_api_key,
+                    endpoint=settings.azure_openai_endpoint,
+                    deployment=deployment,
+                )
+                self.provider_health["azure_openai"] = True
+                self.provider_stats["azure_openai"] = {
+                    "requests": 0,
+                    "successes": 0,
+                    "failures": 0,
+                    "avg_response_time": 0.0,
+                    "total_cost": 0.0,
+                }
+                logger.info("Azure OpenAI provider initialized")
+            except Exception as e:
+                logger.error("Failed to initialize Azure OpenAI provider", error=str(e))
+        if settings.together_api_key:
+            try:
+                self.providers["together"] = TogetherProvider(settings.together_api_key)
+                self.provider_health["together"] = True
+                self.provider_stats["together"] = {
+                    "requests": 0,
+                    "successes": 0,
+                    "failures": 0,
+                    "avg_response_time": 0.0,
+                    "total_cost": 0.0,
+                }
+                logger.info("Together.ai provider initialized")
+            except Exception as e:
+                logger.error("Failed to initialize Together.ai provider", error=str(e))
+        if settings.nvidia_api_key:
+            try:
+                self.providers["nvidia"] = NvidiaProvider(settings.nvidia_api_key)
+                self.provider_health["nvidia"] = True
+                self.provider_stats["nvidia"] = {
+                    "requests": 0,
+                    "successes": 0,
+                    "failures": 0,
+                    "avg_response_time": 0.0,
+                    "total_cost": 0.0,
+                }
+                logger.info("NVIDIA provider initialized")
+            except Exception as e:
+                logger.error("Failed to initialize NVIDIA provider", error=str(e))
+
         if not self.providers:
             logger.warning("No LLM providers initialized! Check your API keys.")
-    
+
     async def generate(
-        self, 
-        request: LLMRequest, 
+        self,
+        request: LLMRequest,
         preferred_provider: Optional[str] = None,
-        strategy: ProviderStrategy = ProviderStrategy.COST_OPTIMIZED
+        strategy: ProviderStrategy = ProviderStrategy.COST_OPTIMIZED,
     ) -> LLMResponse:
         """Generate response using the best available provider"""
-        
+
         if preferred_provider and preferred_provider in self.providers:
             provider = self.providers[preferred_provider]
             if self.provider_health.get(preferred_provider, False):
                 return await self._generate_with_provider(provider, request)
-        
+
         # Select provider based on strategy
         provider = self._select_provider(request, strategy)
         if not provider:
@@ -91,21 +153,24 @@ class ProviderManager:
                 model="none",
                 processing_time=0.0,
                 success=False,
-                error_message="No available providers"
+                error_message="No available providers",
             )
-        
+
         return await self._generate_with_provider(provider, request)
-    
-    def _select_provider(self, request: LLMRequest, strategy: ProviderStrategy) -> Optional[BaseLLMProvider]:
+
+    def _select_provider(
+        self, request: LLMRequest, strategy: ProviderStrategy
+    ) -> Optional[BaseLLMProvider]:
         """Select the best provider based on strategy"""
         available_providers = [
-            (name, provider) for name, provider in self.providers.items()
+            (name, provider)
+            for name, provider in self.providers.items()
             if self.provider_health.get(name, False)
         ]
-        
+
         if not available_providers:
             return None
-        
+
         if strategy == ProviderStrategy.COST_OPTIMIZED:
             return self._select_cheapest_provider(available_providers, request)
         elif strategy == ProviderStrategy.PERFORMANCE:
@@ -114,106 +179,118 @@ class ProviderManager:
             return self._select_balanced_provider(available_providers, request)
         else:  # ROUND_ROBIN
             return self._select_round_robin_provider(available_providers)
-    
-    def _select_cheapest_provider(self, providers: List[tuple], request: LLMRequest) -> BaseLLMProvider:
+
+    def _select_cheapest_provider(
+        self, providers: List[tuple], request: LLMRequest
+    ) -> BaseLLMProvider:
         """Select provider with lowest estimated cost"""
         best_provider = None
-        lowest_cost = float('inf')
-        
+        lowest_cost = float("inf")
+
         for name, provider in providers:
             # Estimate cost based on prompt length
             prompt_tokens = provider.get_token_count(request.prompt)
             estimated_completion_tokens = min(request.max_tokens or 1000, 1000)
-            
-            cost = provider.estimate_cost(prompt_tokens, estimated_completion_tokens, provider.default_model)
-            
+
+            cost = provider.estimate_cost(
+                prompt_tokens, estimated_completion_tokens, provider.default_model
+            )
+
             if cost < lowest_cost:
                 lowest_cost = cost
                 best_provider = provider
-        
+
         return best_provider or providers[0][1]
-    
+
     def _select_fastest_provider(self, providers: List[tuple]) -> BaseLLMProvider:
         """Select provider with best average response time"""
         best_provider = None
-        best_time = float('inf')
-        
+        best_time = float("inf")
+
         for name, provider in providers:
             avg_time = self.provider_stats[name]["avg_response_time"]
             if avg_time < best_time:
                 best_time = avg_time
                 best_provider = provider
-        
+
         return best_provider or providers[0][1]
-    
-    def _select_balanced_provider(self, providers: List[tuple], request: LLMRequest) -> BaseLLMProvider:
+
+    def _select_balanced_provider(
+        self, providers: List[tuple], request: LLMRequest
+    ) -> BaseLLMProvider:
         """Select provider balancing cost and performance"""
         best_provider = None
-        best_score = float('inf')
-        
+        best_score = float("inf")
+
         for name, provider in providers:
             # Calculate composite score (cost + normalized response time)
             prompt_tokens = provider.get_token_count(request.prompt)
             estimated_completion_tokens = min(request.max_tokens or 1000, 1000)
-            cost = provider.estimate_cost(prompt_tokens, estimated_completion_tokens, provider.default_model)
-            
+            cost = provider.estimate_cost(
+                prompt_tokens, estimated_completion_tokens, provider.default_model
+            )
+
             avg_time = self.provider_stats[name]["avg_response_time"]
             normalized_time = avg_time / 10.0  # Normalize to cost scale
-            
+
             score = cost + normalized_time
-            
+
             if score < best_score:
                 best_score = score
                 best_provider = provider
-        
+
         return best_provider or providers[0][1]
-    
+
     def _select_round_robin_provider(self, providers: List[tuple]) -> BaseLLMProvider:
         """Simple round-robin selection"""
         # Simple implementation - can be improved with proper state tracking
-        total_requests = sum(stats["requests"] for stats in self.provider_stats.values())
+        total_requests = sum(
+            stats["requests"] for stats in self.provider_stats.values()
+        )
         selected_index = total_requests % len(providers)
         return providers[selected_index][1]
-    
-    async def _generate_with_provider(self, provider: BaseLLMProvider, request: LLMRequest) -> LLMResponse:
+
+    async def _generate_with_provider(
+        self, provider: BaseLLMProvider, request: LLMRequest
+    ) -> LLMResponse:
         """Generate response with specific provider and update stats"""
         provider_name = provider.name
-        
+
         try:
             self.provider_stats[provider_name]["requests"] += 1
-            
+
             response = await provider.generate(request)
-            
+
             if response.success:
                 self.provider_stats[provider_name]["successes"] += 1
                 self.provider_health[provider_name] = True
             else:
                 self.provider_stats[provider_name]["failures"] += 1
                 # Don't immediately mark as unhealthy for single failures
-            
+
             # Update average response time
             stats = self.provider_stats[provider_name]
             current_avg = stats["avg_response_time"]
             total_requests = stats["requests"]
             stats["avg_response_time"] = (
-                (current_avg * (total_requests - 1) + response.processing_time) / total_requests
-            )
-            
+                current_avg * (total_requests - 1) + response.processing_time
+            ) / total_requests
+
             # Update total cost
             stats["total_cost"] += response.cost_estimate
-            
+
             return response
-            
+
         except Exception as e:
             self.provider_stats[provider_name]["failures"] += 1
             logger.error(f"Provider {provider_name} failed", error=str(e))
-            
+
             # Mark as unhealthy if failure rate is too high
             stats = self.provider_stats[provider_name]
             failure_rate = stats["failures"] / max(stats["requests"], 1)
             if failure_rate > 0.5:  # 50% failure rate threshold
                 self.provider_health[provider_name] = False
-            
+
             return LLMResponse(
                 content="",
                 tokens_used=0,
@@ -222,27 +299,26 @@ class ProviderManager:
                 model=provider.default_model,
                 processing_time=0.0,
                 success=False,
-                error_message=str(e)
+                error_message=str(e),
             )
-    
+
     def get_provider_stats(self) -> Dict[str, Any]:
         """Get comprehensive provider statistics"""
         return {
             "providers": list(self.providers.keys()),
             "health": self.provider_health.copy(),
             "stats": self.provider_stats.copy(),
-            "total_providers": len(self.providers)
+            "total_providers": len(self.providers),
         }
-    
+
     async def health_check(self) -> Dict[str, bool]:
         """Perform health check on all providers"""
         health_results = {}
-        
+
         test_request = LLMRequest(
-            prompt="Hello, this is a health check.",
-            max_tokens=10
+            prompt="Hello, this is a health check.", max_tokens=10
         )
-        
+
         for name, provider in self.providers.items():
             try:
                 response = await provider.generate(test_request)
@@ -252,5 +328,5 @@ class ProviderManager:
                 health_results[name] = False
                 self.provider_health[name] = False
                 logger.error(f"Health check failed for {name}", error=str(e))
-        
+
         return health_results

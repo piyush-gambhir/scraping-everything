@@ -1,6 +1,7 @@
 from typing import List, Dict, Any, Optional
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
+from fastapi.responses import StreamingResponse, Response
 
 from app.config import settings
 from utils.models.extraction import (
@@ -17,12 +18,11 @@ from utils.auth.api_key import optional_api_key, require_api_key
 from utils.auth.rate_limiting import apply_rate_limit
 
 from utils.platform_error_handling import (
-    ScrapingPlatformError,
     ValidationError,
     validate_extraction_request,
 )
 from utils.batch_optimizer import BatchOptimizer
-from utils.logging_config import request_logger, extraction_logger
+from utils.logging_config import extraction_logger
 
 from app.api.dependencies import (
     get_extraction_engine,
@@ -51,8 +51,8 @@ async def health_check(
     try:
         provider_health = await extraction_engine.provider_manager.health_check()
         return {"status": "healthy", "providers": provider_health, "timestamp": "now"}
-    except Exception:
-        raise HTTPException(status_code=503, detail="Service unhealthy")
+    except Exception as e:
+        raise HTTPException(status_code=503, detail="Service unhealthy") from e
 
 
 @router.post("/extract", response_model=ExtractionResult)
@@ -71,10 +71,15 @@ async def extract_single(
     if len(request_obj.urls) != 1:
         raise ValidationError("Single extraction requires exactly one URL")
 
+    schema_name = (
+        request_obj.schema["name"]
+        if isinstance(request_obj.schema, dict) and "name" in request_obj.schema
+        else "custom"
+    )
     extraction_logger.log_extraction_start(
         job_id=request_obj.id,
         urls_count=1,
-        schema_name=request_obj.schema.get("name", "custom"),
+        schema_name=schema_name,
         provider=request_obj.preferred_provider,
     )
 
@@ -97,7 +102,7 @@ async def extract_single(
 @router.post("/extract/batch", response_model=Dict[str, str])
 async def extract_batch(
     request: ExtractionRequest,
-    background_tasks: BackgroundTasks,
+    _background_tasks: BackgroundTasks,
     job_manager: JobManager = Depends(get_job_manager),
 ):
     try:
@@ -114,7 +119,77 @@ async def extract_batch(
             "message": "Batch extraction job submitted successfully",
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.get("/jobs/{job_id}/results.zip")
+async def export_job_results_zip(
+    job_id: str, job_manager: JobManager = Depends(get_job_manager)
+):
+    try:
+        job = await job_manager.get_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found")
+
+        import io, json, csv, zipfile
+
+        memfile = io.BytesIO()
+        with zipfile.ZipFile(memfile, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+            # JSON
+            zf.writestr(
+                "results.json",
+                json.dumps([r.dict() for r in job.results], ensure_ascii=False).encode(
+                    "utf-8"
+                ),
+            )
+
+            # NDJSON
+            ndjson_buf = io.StringIO()
+            for r in job.results:
+                ndjson_buf.write(json.dumps(r.dict()))
+                ndjson_buf.write("\n")
+            zf.writestr("results.ndjson", ndjson_buf.getvalue().encode("utf-8"))
+
+            # CSV
+            rows = []
+            for r in job.results:
+                base = {
+                    "id": r.id,
+                    "url": r.url,
+                    "status": r.status.value,
+                    "provider": r.provider_used or "",
+                    "model": r.model_used or "",
+                    "tokens_used": r.tokens_used,
+                    "cost_estimate": r.cost_estimate,
+                    "processing_time": r.processing_time,
+                }
+                data = r.data or {}
+                rows.append({**base, **{f"data.{k}": v for k, v in data.items()}})
+
+            csv_buf = io.StringIO()
+            fieldnames = sorted({k for row in rows for k in row.keys()}) or [
+                "id",
+                "url",
+                "status",
+            ]
+            writer = csv.DictWriter(csv_buf, fieldnames=fieldnames)
+            writer.writeheader()
+            for row in rows:
+                writer.writerow(row)
+            zf.writestr("results.csv", csv_buf.getvalue().encode("utf-8"))
+
+        memfile.seek(0)
+        return Response(
+            content=memfile.getvalue(),
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f"attachment; filename=job_{job_id}_results.zip"
+            },
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.get("/jobs/{job_id}", response_model=BatchExtractionJob)
@@ -125,11 +200,22 @@ async def get_job_status(
         job = await job_manager.get_job(job_id)
         if not job:
             raise HTTPException(status_code=404, detail="Job not found")
-        return job
+        # Add simple ETA estimate
+        remaining = max(job.total_urls - (job.completed_urls + job.failed_urls), 0)
+        avg_time = (
+            (job.completed_at.timestamp() - job.started_at.timestamp())
+            / max(job.completed_urls, 1)
+            if job.started_at and job.completed_at and job.completed_urls
+            else None
+        )
+        eta_seconds = int(remaining * avg_time) if avg_time else None
+        job_dict = job.dict()
+        job_dict["eta_seconds"] = eta_seconds
+        return BatchExtractionJob(**job_dict)
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.get("/jobs/{job_id}/results", response_model=List[ExtractionResult])
@@ -144,7 +230,112 @@ async def get_job_results(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.get("/jobs/{job_id}/results.csv")
+async def export_job_results_csv(
+    job_id: str, job_manager: JobManager = Depends(get_job_manager)
+):
+    try:
+        job = await job_manager.get_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found")
+
+        # Flatten results for CSV
+        rows = []
+        for r in job.results:
+            base = {
+                "id": r.id,
+                "url": r.url,
+                "status": r.status.value,
+                "provider": r.provider_used or "",
+                "model": r.model_used or "",
+                "tokens_used": r.tokens_used,
+                "cost_estimate": r.cost_estimate,
+                "processing_time": r.processing_time,
+                "confidence": r.confidence_score
+                if r.confidence_score is not None
+                else "",
+            }
+            data = r.data or {}
+            flat = {**base, **{f"data.{k}": v for k, v in data.items()}}
+            rows.append(flat)
+
+        import io, csv
+
+        output = io.StringIO()
+        fieldnames = sorted({k for row in rows for k in row.keys()})
+        writer = csv.DictWriter(output, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+
+        output.seek(0)
+        return StreamingResponse(
+            output,
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": f"attachment; filename=job_{job_id}_results.csv"
+            },
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.get("/jobs/{job_id}/results.xml")
+async def export_job_results_xml(
+    job_id: str, job_manager: JobManager = Depends(get_job_manager)
+):
+    try:
+        job = await job_manager.get_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found")
+
+        from xml.etree.ElementTree import Element, SubElement, tostring
+
+        root = Element("results")
+        for r in job.results:
+            item = SubElement(root, "item")
+            SubElement(item, "id").text = r.id
+            SubElement(item, "url").text = r.url
+            SubElement(item, "status").text = r.status.value
+            if r.data:
+                data_el = SubElement(item, "data")
+                for k, v in r.data.items():
+                    field = SubElement(data_el, k)
+                    field.text = str(v)
+
+        xml_bytes = tostring(root, encoding="utf-8")
+        return Response(content=xml_bytes, media_type="application/xml")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.get("/jobs/{job_id}/results.ndjson")
+async def stream_job_results_ndjson(
+    job_id: str, job_manager: JobManager = Depends(get_job_manager)
+):
+    try:
+        job = await job_manager.get_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found")
+
+        async def iterator():
+            import json
+
+            for r in job.results:
+                yield json.dumps(r.dict()) + "\n"
+
+        return StreamingResponse(iterator(), media_type="application/x-ndjson")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.delete("/jobs/{job_id}")
@@ -159,7 +350,7 @@ async def cancel_job(job_id: str, job_manager: JobManager = Depends(get_job_mana
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.post("/schemas/validate")
@@ -215,7 +406,7 @@ async def list_jobs(
 async def extract_bulk_urls(
     urls: List[str],
     schema: ExtractionSchema,
-    background_tasks: BackgroundTasks,
+    _background_tasks: BackgroundTasks,
     job_manager: JobManager = Depends(get_job_manager),
 ):
     try:
@@ -254,18 +445,20 @@ async def create_api_key(
     api_key_name: str = Depends(require_api_key),
 ):
     from utils.auth.api_key import generate_api_key
-    from utils.database.connection import get_async_session
-    from utils.database.repositories import ApiKeyRepository
+    from utils.mongo._async.mongo_client_manager import MongoClientManager
+    import os
 
     api_key, key_hash = generate_api_key()
 
-    async with get_async_session() as session:
-        api_key_repo = ApiKeyRepository(session)
-        await api_key_repo.create_api_key(
-            key_hash=key_hash,
-            name=key_request.get("name", "Generated Key"),
-            description=key_request.get("description", ""),
-        )
+    manager = MongoClientManager(os.getenv("MONGO_DB_URI"), os.getenv("MONGO_DB_NAME"))
+    client, db = await manager.get_client_and_db()
+    await db["api_keys"].insert_one(
+        {
+            "name": key_request.get("name", "Generated Key"),
+            "description": key_request.get("description", ""),
+            "key_hash": key_hash,
+        }
+    )
 
     return {
         "api_key": api_key,
@@ -292,26 +485,20 @@ async def get_rate_limit_info(
 
 @router.get("/admin/cache/stats")
 async def get_cache_statistics(api_key_name: str = Depends(require_api_key)):
-    from utils.database.connection import get_async_session
-    from utils.database.repositories import CacheRepository
+    from utils.caching import CacheManager
 
-    async with get_async_session() as session:
-        cache_repo = CacheRepository(session)
-        stats = await cache_repo.get_cache_stats()
-
+    cm = CacheManager()
+    stats = await cm.get_cache_stats()
     return stats
 
 
 @router.delete("/admin/cache/cleanup")
 async def cleanup_expired_cache(api_key_name: str = Depends(require_api_key)):
-    from utils.database.connection import get_async_session
-    from utils.database.repositories import CacheRepository
+    from utils.caching import CacheManager
 
-    async with get_async_session() as session:
-        cache_repo = CacheRepository(session)
-        cleaned_count = await cache_repo.cleanup_expired_cache()
-
-    return {"message": f"Cleaned up {cleaned_count} expired cache entries"}
+    cm = CacheManager()
+    cleaned = await cm.clear_expired()
+    return {"message": f"Cleaned up {cleaned} expired cache entries"}
 
 
 @router.get("/providers")
@@ -343,7 +530,7 @@ async def test_provider(
     provider_name: str,
     test_request: Optional[Dict[str, Any]] = None,
     extraction_engine: ExtractionEngine = Depends(get_extraction_engine),
-    api_key_name: Optional[str] = Depends(optional_api_key),
+    _api_key_name: Optional[str] = Depends(optional_api_key),
 ):
     if provider_name not in extraction_engine.provider_manager.providers:
         raise HTTPException(

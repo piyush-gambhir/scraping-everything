@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Tuple
 from pydantic import BaseModel
 from enum import Enum
 
@@ -37,34 +37,47 @@ class BaseLLMProvider(ABC):
     def __init__(self, api_key: str, model: Optional[str] = None):
         self.api_key = api_key
         self.model = model
-        self.name = self.__class__.__name__.lower().replace('provider', '')
-    
+        self.name = self.__class__.__name__.lower().replace("provider", "")
+
     @abstractmethod
     async def generate(self, request: LLMRequest) -> LLMResponse:
         """Generate response from LLM"""
         pass
-    
+
     @abstractmethod
     def get_available_models(self) -> List[str]:
         """Get list of available models for this provider"""
         pass
-    
+
     @abstractmethod
-    def estimate_cost(self, prompt_tokens: int, completion_tokens: int, model: str) -> float:
+    def estimate_cost(
+        self, prompt_tokens: int, completion_tokens: int, model: str
+    ) -> float:
         """Estimate cost for given token usage"""
         pass
-    
+
     @abstractmethod
     def get_token_count(self, text: str) -> int:
         """Get approximate token count for text"""
         pass
-    
+
     @property
     @abstractmethod
     def default_model(self) -> str:
         """Get default model for this provider"""
         pass
-    
+
+    # Optional bulk interface - default to unsupported
+    async def generate_batch(self, requests: List[LLMRequest]) -> List[LLMResponse]:
+        """Generate multiple results in one provider call if supported.
+
+        Default implementation falls back to per-request generate.
+        """
+        results: List[LLMResponse] = []
+        for req in requests:
+            results.append(await self.generate(req))
+        return results
+
     def validate_api_key(self) -> bool:
         """Validate API key is present and potentially valid"""
         return bool(self.api_key and len(self.api_key) > 10)

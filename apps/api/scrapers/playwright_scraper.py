@@ -1,6 +1,6 @@
 import time
 import asyncio
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from playwright.async_api import async_playwright, Page, Browser, BrowserContext
 import structlog
 
@@ -16,66 +16,78 @@ class PlaywrightScraper(BaseScraper):
         self.browser: Optional[Browser] = None
         self.context: Optional[BrowserContext] = None
         self._initialized = False
-    
+
     async def _initialize(self):
         """Initialize Playwright browser"""
         if self._initialized:
             return
-        
+
         try:
             self.playwright = await async_playwright().start()
-            
+
             # Launch browser with configuration
             launch_options = {
                 "headless": self.config.headless,
                 "timeout": self.config.timeout * 1000,  # Convert to milliseconds
             }
-            
+
             self.browser = await self.playwright.chromium.launch(**launch_options)
-            
+
             # Create context with configuration
             context_options = {
                 "viewport": {
                     "width": self.config.viewport_width,
-                    "height": self.config.viewport_height
+                    "height": self.config.viewport_height,
                 },
                 "extra_http_headers": self.config.extra_headers,
             }
-            
+
             if self.config.user_agent:
                 context_options["user_agent"] = self.config.user_agent
-            
+
+            # Device emulation
+            if self.config.device == "mobile":
+                context_options["viewport"] = {"width": 390, "height": 844}
+                context_options["is_mobile"] = True
+                context_options["device_scale_factor"] = 2
+
+            # Proxy support
+            if self.config.proxy_url:
+                launch_options["proxy"] = {"server": self.config.proxy_url}
+
             self.context = await self.browser.new_context(**context_options)
-            
+
             # Set cookies if provided
             if self.config.cookies:
                 await self.context.add_cookies(self.config.cookies)
-            
+
             self._initialized = True
             logger.info("Playwright scraper initialized successfully")
-            
+
         except Exception as e:
             logger.error("Failed to initialize Playwright scraper", error=str(e))
             raise
-    
-    async def scrape(self, url: str, mode: ScrapingMode = ScrapingMode.DYNAMIC, **kwargs) -> ScrapingResult:
+
+    async def scrape(
+        self, url: str, mode: ScrapingMode = ScrapingMode.DYNAMIC, **kwargs
+    ) -> ScrapingResult:
         """Scrape content from URL using Playwright"""
         start_time = time.time()
-        
+
         await self._initialize()
-        
+
         page = None
         try:
             page = await self.context.new_page()
-            
+
             # Navigate to URL
             response = await page.goto(url, timeout=self.config.timeout * 1000)
-            
+
             if not response:
                 raise Exception("Failed to load page - no response")
-            
+
             status_code = response.status
-            
+
             # Handle different scraping modes
             if mode == ScrapingMode.STATIC:
                 content = await self._scrape_static(page)
@@ -83,15 +95,15 @@ class PlaywrightScraper(BaseScraper):
                 content = await self._scrape_dynamic(page, kwargs)
             else:  # INTERACTIVE
                 content = await self._scrape_interactive(page, kwargs)
-            
+
             # Extract metadata
             metadata = self._extract_metadata(content, url)
-            
+
             # Clean content for LLM processing
             cleaned_content = self._clean_content(content)
-            
+
             load_time = time.time() - start_time
-            
+
             return ScrapingResult(
                 url=url,
                 content=cleaned_content,
@@ -99,13 +111,13 @@ class PlaywrightScraper(BaseScraper):
                 success=True,
                 load_time=load_time,
                 content_length=len(cleaned_content),
-                status_code=status_code
+                status_code=status_code,
             )
-            
+
         except Exception as e:
             load_time = time.time() - start_time
             logger.error("Scraping failed", url=url, error=str(e))
-            
+
             return ScrapingResult(
                 url=url,
                 content="",
@@ -113,56 +125,59 @@ class PlaywrightScraper(BaseScraper):
                 success=False,
                 error_message=str(e),
                 load_time=load_time,
-                content_length=0
+                content_length=0,
             )
-        
+
         finally:
             if page:
                 await page.close()
-    
+
     async def _scrape_static(self, page: Page) -> str:
         """Simple static content extraction"""
         return await page.content()
-    
+
     async def _scrape_dynamic(self, page: Page, options: Dict[str, Any]) -> str:
         """Dynamic content extraction with waiting"""
-        
+
         # Wait for specific selector if provided
         if self.config.wait_for_selector:
             try:
                 await page.wait_for_selector(
-                    self.config.wait_for_selector,
-                    timeout=self.config.wait_for_timeout
+                    self.config.wait_for_selector, timeout=self.config.wait_for_timeout
                 )
             except Exception as e:
-                logger.warning("Wait for selector failed", selector=self.config.wait_for_selector, error=str(e))
-        
+                logger.warning(
+                    "Wait for selector failed",
+                    selector=self.config.wait_for_selector,
+                    error=str(e),
+                )
+
         # Wait for network to be idle (useful for SPAs)
         try:
             await page.wait_for_load_state("networkidle", timeout=10000)
         except Exception as e:
             logger.warning("Network idle wait failed", error=str(e))
-        
+
         # Additional wait time for dynamic content
         await asyncio.sleep(2)
-        
+
         # Handle infinite scroll if requested
         if options.get("infinite_scroll", False):
             await self._handle_infinite_scroll(page, options.get("scroll_limit", 5))
-        
+
         return await page.content()
-    
+
     async def _scrape_interactive(self, page: Page, options: Dict[str, Any]) -> str:
         """Interactive content extraction with user actions"""
-        
+
         # Handle pagination
         if options.get("handle_pagination", False):
             await self._handle_pagination(page, options.get("max_pages", 3))
-        
+
         # Handle modals/popups
         if options.get("close_modals", True):
             await self._close_modals(page)
-        
+
         # Handle dropdown menus
         dropdown_selectors = options.get("dropdown_selectors", [])
         for selector in dropdown_selectors:
@@ -170,51 +185,52 @@ class PlaywrightScraper(BaseScraper):
                 await page.click(selector)
                 await asyncio.sleep(1)
             except Exception as e:
-                logger.warning("Failed to click dropdown", selector=selector, error=str(e))
-        
+                logger.warning(
+                    "Failed to click dropdown", selector=selector, error=str(e)
+                )
+
         # Wait for final content to load
         await asyncio.sleep(2)
-        
+
         return await page.content()
-    
+
     async def _handle_infinite_scroll(self, page: Page, scroll_limit: int):
         """Handle infinite scroll pages"""
         scroll_count = 0
-        
+
         while scroll_count < scroll_limit:
             # Get current page height
             previous_height = await page.evaluate("document.body.scrollHeight")
-            
+
             # Scroll to bottom
             await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-            
+
             # Wait for new content to load
             try:
                 await page.wait_for_function(
-                    f"document.body.scrollHeight > {previous_height}",
-                    timeout=5000
+                    f"document.body.scrollHeight > {previous_height}", timeout=5000
                 )
             except:
                 # No new content loaded, break
                 break
-            
+
             scroll_count += 1
             await asyncio.sleep(1)
-    
+
     async def _handle_pagination(self, page: Page, max_pages: int):
         """Handle pagination by clicking through pages"""
         current_page = 1
-        
+
         while current_page < max_pages:
             # Common pagination selectors
             next_selectors = [
                 'a[aria-label="Next"]',
                 'a:contains("Next")',
-                '.pagination .next',
+                ".pagination .next",
                 '[data-testid="pagination-next"]',
-                'button:contains("Next")'
+                'button:contains("Next")',
             ]
-            
+
             next_clicked = False
             for selector in next_selectors:
                 try:
@@ -224,24 +240,24 @@ class PlaywrightScraper(BaseScraper):
                     break
                 except:
                     continue
-            
+
             if not next_clicked:
                 break
-            
+
             current_page += 1
             await asyncio.sleep(2)
-    
+
     async def _close_modals(self, page: Page):
         """Close common modal dialogs"""
         modal_close_selectors = [
             '[aria-label="Close"]',
-            '.modal .close',
-            '.popup .close',
+            ".modal .close",
+            ".popup .close",
             '[data-dismiss="modal"]',
             'button:contains("Close")',
-            'button:contains("×")'
+            'button:contains("×")',
         ]
-        
+
         for selector in modal_close_selectors:
             try:
                 if await page.is_visible(selector):
@@ -249,39 +265,41 @@ class PlaywrightScraper(BaseScraper):
                     await asyncio.sleep(0.5)
             except:
                 continue
-    
-    async def screenshot(self, url: str, output_path: str, full_page: bool = True) -> bool:
+
+    async def screenshot(
+        self, url: str, output_path: str, full_page: bool = True
+    ) -> bool:
         """Take screenshot of the page"""
         await self._initialize()
-        
+
         page = None
         try:
             page = await self.context.new_page()
             await page.goto(url, timeout=self.config.timeout * 1000)
-            
+
             # Wait for content to load
             await page.wait_for_load_state("networkidle", timeout=10000)
-            
+
             await page.screenshot(path=output_path, full_page=full_page)
             return True
-            
+
         except Exception as e:
             logger.error("Screenshot failed", url=url, error=str(e))
             return False
-        
+
         finally:
             if page:
                 await page.close()
-    
+
     async def extract_links(self, url: str) -> List[Dict[str, str]]:
         """Extract all links from the page"""
         await self._initialize()
-        
+
         page = None
         try:
             page = await self.context.new_page()
             await page.goto(url, timeout=self.config.timeout * 1000)
-            
+
             links = await page.evaluate("""
                 () => {
                     const links = Array.from(document.querySelectorAll('a[href]'));
@@ -292,17 +310,17 @@ class PlaywrightScraper(BaseScraper):
                     }));
                 }
             """)
-            
+
             return links
-            
+
         except Exception as e:
             logger.error("Link extraction failed", url=url, error=str(e))
             return []
-        
+
         finally:
             if page:
                 await page.close()
-    
+
     async def cleanup(self):
         """Clean up Playwright resources"""
         try:
@@ -312,9 +330,9 @@ class PlaywrightScraper(BaseScraper):
                 await self.browser.close()
             if self.playwright:
                 await self.playwright.stop()
-            
+
             self._initialized = False
             logger.info("Playwright scraper cleaned up successfully")
-            
+
         except Exception as e:
             logger.error("Cleanup failed", error=str(e))

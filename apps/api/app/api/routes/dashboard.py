@@ -180,7 +180,7 @@ async def dashboard_home():
                 
                 const labels = trends.cost_trends.map(t => new Date(t.timestamp).toLocaleTimeString());
                 const costs = trends.cost_trends.map(t => t.total_cost);
-                const savings = trends.cost_trends.map(t => t.compression_savings + t.caching_savings);
+                const savings = trends.cost_trends.map(t => (t.compression_savings || 0) + (t.caching_savings || 0));
                 
                 costChart = new Chart(ctx, {
                     type: 'bar',

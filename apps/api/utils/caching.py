@@ -6,7 +6,7 @@ import aioredis
 import structlog
 
 from app.config import settings
-from utils.models.extraction import ExtractionResult
+from utils.models.extraction import ExtractionResult, ExtractionStatus
 
 logger = structlog.get_logger()
 
@@ -88,7 +88,7 @@ class CacheManager:
             cache_ttl = ttl or self.default_ttl
 
             # Only cache successful results
-            if result.success and result.data:
+            if result.status == ExtractionStatus.COMPLETED and result.data:
                 result_dict = result.dict()
                 await self.redis.setex(
                     cache_key, cache_ttl, json.dumps(result_dict, default=str)
@@ -128,8 +128,8 @@ class CacheManager:
         except Exception as e:
             logger.error("URL cache invalidation failed", url=url, error=str(e))
 
-    async def clear_expired(self):
-        """Remove expired cache entries"""
+    async def clear_expired(self) -> int:
+        """Remove expired cache entries and return number removed"""
         await self._initialize()
 
         try:
@@ -160,9 +160,11 @@ class CacheManager:
 
             if expired_count > 0:
                 logger.info("Expired cache entries removed", count=expired_count)
+            return expired_count
 
         except Exception as e:
             logger.error("Failed to clear expired cache", error=str(e))
+            return 0
 
     async def get_cache_stats(self) -> Dict[str, Any]:
         """Get cache statistics"""
