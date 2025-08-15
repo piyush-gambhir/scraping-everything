@@ -1,0 +1,46 @@
+"use client";
+
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+
+export default function ForgotPasswordPage() {
+  return (
+    <main className="min-h-[calc(100vh-56px-56px)] flex items-center">
+      <div className="mx-auto max-w-md w-full px-6">
+        <div className="mb-6 flex items-center gap-2">
+          <div className="w-2 h-2 bg-white rounded-full animate-pulse" />
+          <span className="text-xs text-neutral-400 tracking-wider">
+            ACCOUNT RECOVERY
+          </span>
+        </div>
+        <Card className="bg-neutral-900 border-neutral-700">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm text-neutral-300 tracking-wider">
+              RESET PASSWORD
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-4">
+              <div>
+                <label htmlFor="email" className="text-xs text-neutral-400">
+                  Email
+                </label>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  placeholder="you@example.com"
+                  className="mt-1 bg-neutral-800 border-neutral-600 text-white placeholder-neutral-400"
+                />
+              </div>
+              <Button className="w-full bg-orange-500 hover:bg-orange-600 text-white">
+                Send Reset Link
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    </main>
+  );
+}
