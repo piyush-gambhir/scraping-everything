@@ -1,9 +1,9 @@
-# Docker Hub deployment workflow.
+# Vercel deployment for apps/web.
 #
 # Currently DISABLED for automatic triggers — only fires when manually run from
 # the GitHub UI. To enable on push, uncomment the `push:` block below.
 
-name: Deploy
+name: Deploy Web
 
 on:
   workflow_dispatch:
@@ -22,6 +22,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    working-directory: apps/web
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -29,17 +33,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
 
       - name: Deploy
         run: |
           cat > ".env.deploy.${ENV}" <<EOF
-          DOCKERHUB_USERNAME=${DOCKERHUB_USERNAME}
-          DOCKERHUB_TOKEN=${DOCKERHUB_TOKEN}
+          VERCEL_TOKEN=${VERCEL_TOKEN}
+          VERCEL_SCOPE=${VERCEL_SCOPE}
+          VERCEL_PROJECT_ID=${VERCEL_PROJECT_ID}
           EOF
           bash scripts/deploy.sh "$ENV"
         env:
           ENV: ${{ inputs.environment || 'production' }}
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_SCOPE: ${{ secrets.VERCEL_SCOPE }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}

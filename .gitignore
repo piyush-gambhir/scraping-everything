@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+.next/
+out/
+build/
+*.egg-info/
+
+# Python
+__pycache__/
+*.py[cod]
+.Python
+env/
+venv/
+ENV/
+
+# Logs + local env
+*.log
+.env
+.env.*
+!.env.example
+!.env.deploy.example
+
+# Data / media (api)
+*.csv
+*.xlsx
+*.xls
+*.html
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.svg
+*.mp4
+*.webm
+*.mov
+*.avi
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Deploy / hosting
+.vercel
+temp/
+tmp/
