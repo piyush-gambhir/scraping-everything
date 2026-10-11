@@ -4,8 +4,13 @@
 # Define function directory
 ARG FUNCTION_DIR="/function"
 
+# Keep the Playwright browsers and Jammy base with the target Node runtime.
+FROM node:24.21.0-bookworm-slim AS node-runtime
+FROM mcr.microsoft.com/playwright:v1.48.0-jammy AS playwright-node24
+COPY --from=node-runtime /usr/local/ /usr/local/
+
 # Stage 1: Build Image
-FROM mcr.microsoft.com/playwright:v1.48.0-jammy AS build-image
+FROM playwright-node24 AS build-image
 
 # Install aws-lambda-cpp build dependencies and clean up APT cache
 RUN apt-get update && \
@@ -51,7 +56,7 @@ RUN pip3 install -r lambda_requirements.txt --target ${FUNCTION_DIR}
 COPY . ${FUNCTION_DIR}/
 
 # Stage 2: Final Image
-FROM mcr.microsoft.com/playwright:v1.48.0-jammy
+FROM playwright-node24
 
 # Include global arg in this stage of the build
 ARG FUNCTION_DIR

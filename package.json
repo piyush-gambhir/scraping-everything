@@ -11,8 +11,8 @@
     "deploy:api": "bash apps/api/scripts/deploy.sh",
     "deploy:web": "bash apps/web/scripts/deploy.sh"
   },
-  "packageManager": "pnpm@10.33.0",
+  "packageManager": "pnpm@12.11.2",
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   }
 }
