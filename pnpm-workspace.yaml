@@ -1,2 +1,8 @@
 packages:
   - 'apps/*'
+
+overrides:
+  'postcss@>=8.0.0 <8.5.23': '8.5.23'
+
+allowBuilds:
+  unrs-resolver: true
