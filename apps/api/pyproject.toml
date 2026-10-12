@@ -33,7 +33,7 @@ dependencies = [
     "alembic>=1.13.2",
     "asyncpg>=0.29.0",
     # Monitoring and logging
-    "structlog>=24.4.0",
+    "structlog>=26.1.0",
     "prometheus-client>=0.20.0",
     # Utilities
     "python-dotenv>=1.0.1",
