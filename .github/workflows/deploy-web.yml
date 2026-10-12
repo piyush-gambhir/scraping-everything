@@ -28,7 +28,8 @@ defaults:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     environment: ${{ inputs.environment || 'production' }}
     steps:
       - uses: actions/checkout@v7
