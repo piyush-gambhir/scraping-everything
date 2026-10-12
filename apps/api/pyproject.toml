@@ -22,7 +22,7 @@ dependencies = [
     "nvidia-ml-py>=12.565.30",
     # Data processing and validation
     "jsonschema>=4.23.0",
-    "pandas>=2.2.2",
+    "pandas>=3.0.6",
     "pydantic-settings>=2.5.2",
     # Job queue and async processing
     "celery>=5.4.0",
