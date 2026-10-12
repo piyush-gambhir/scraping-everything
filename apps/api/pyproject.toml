@@ -3,7 +3,7 @@ name = "the-scraping-project"
 version = "0.1.0"
 description = "Intelligent Web Scraping Platform with Multi-LLM Integration"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
     # Web scraping and browser automation
     "playwright>=1.45.0",
