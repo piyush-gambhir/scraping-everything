@@ -33,7 +33,9 @@ class AnthropicProvider(BaseLLMProvider):
             response = await self.client.messages.create(
                 model=model,
                 max_tokens=request.max_tokens or 4096,
-                temperature=request.temperature,
+                # anthropic>=1 dropped `temperature` from the signature; older
+                # models (the defaults here) still honour it via extra_body.
+                extra_body={"temperature": request.temperature},
                 system=request.system_prompt or "",
                 messages=messages,
             )
