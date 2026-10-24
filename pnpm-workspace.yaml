@@ -2,7 +2,8 @@ packages:
   - 'apps/*'
 
 overrides:
-  'postcss@>=8.0.0 <8.5.23': '8.5.23'
+  postcss@>=8.0.0 <8.5.23: 8.5.23
+  zod@>=4.0.0 <4.6.7: 4.6.7
 
 allowBuilds:
   unrs-resolver: true
@@ -21,3 +22,4 @@ minimumReleaseAgeExclude:
   - eslint-config-next@16.4.3
   - next@16.4.3
   - "@next/bundle-analyzer@16.4.3"
+  - zod@4.6.7
