@@ -5,7 +5,7 @@
 ARG FUNCTION_DIR="/function"
 
 # Keep the Playwright browsers and Jammy base with the target Node runtime.
-FROM node:24.22.1-bookworm-slim AS node-runtime
+FROM node:26.13.0-bookworm-slim AS node-runtime
 FROM mcr.microsoft.com/playwright:v1.64.0-jammy AS playwright-node24
 COPY --from=node-runtime /usr/local/ /usr/local/
 
