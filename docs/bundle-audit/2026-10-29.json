@@ -1,0 +1,904 @@
+{
+  "date": "2026-10-29",
+  "repository": "piyush-gambhir/the-scraping-project",
+  "base": "main",
+  "base_sha": "7046c78c90ebdd5c426e9284b6597c83153abc0a",
+  "mode": "audit",
+  "publication_blocker": null,
+  "apps": [
+    {
+      "path": "apps/web",
+      "declared_next": "16.4.3",
+      "installed_next": "16.4.3",
+      "snapshot": "audit-20261029-baseline",
+      "graph_sha256": "c1a400229d18ac03ec9772fad2301b438d0f5c979510dade86b51dc90b48844e",
+      "error": null,
+      "analysis": {
+        "meta": {
+          "type": "meta",
+          "schema_version": 1,
+          "snapshot_name": "audit-20261029-baseline",
+          "module_index_hash": "97f6a791e9a0a6a0",
+          "route_count": 24,
+          "selected_routes": 24
+        },
+        "record_counts": {
+          "meta": 1,
+          "module": 1392,
+          "route": 24,
+          "output": 3730,
+          "part": 17109,
+          "group": 412
+        },
+        "metric": "Sum of attributed compressed bytes for JavaScript outputs with [client-fs] provenance; includes deferred outputs and is not measured transfer or initial-load size.",
+        "unique_client_js_compressed_attribution": 263814,
+        "route_stats": [
+          {
+            "route": "/scraping",
+            "client_js_compressed_attribution": 238542,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/jobs",
+            "client_js_compressed_attribution": 233925,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/status",
+            "client_js_compressed_attribution": 233277,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/login",
+            "client_js_compressed_attribution": 233209,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/signup",
+            "client_js_compressed_attribution": 232970,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/jobs/[id]",
+            "client_js_compressed_attribution": 232969,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/settings",
+            "client_js_compressed_attribution": 232788,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/signup/otp",
+            "client_js_compressed_attribution": 232762,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/login/otp",
+            "client_js_compressed_attribution": 232751,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/signup/magic",
+            "client_js_compressed_attribution": 232713,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/login/magic",
+            "client_js_compressed_attribution": 232711,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/forgot-password",
+            "client_js_compressed_attribution": 232620,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/schemas/new",
+            "client_js_compressed_attribution": 232518,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/schemas",
+            "client_js_compressed_attribution": 232280,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/schemas/[id]",
+            "client_js_compressed_attribution": 232253,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/docs",
+            "client_js_compressed_attribution": 232193,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/webhooks",
+            "client_js_compressed_attribution": 232163,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/providers",
+            "client_js_compressed_attribution": 232122,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/audit",
+            "client_js_compressed_attribution": 232110,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/batches",
+            "client_js_compressed_attribution": 232088,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/billing",
+            "client_js_compressed_attribution": 232050,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 10,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/",
+            "client_js_compressed_attribution": 231360,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 9,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/_not-found",
+            "client_js_compressed_attribution": 231360,
+            "bootstrap_js_compressed_attribution": 164092,
+            "client_js_files": 9,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          },
+          {
+            "route": "/favicon.ico",
+            "client_js_compressed_attribution": 0,
+            "bootstrap_js_compressed_attribution": 0,
+            "client_js_files": 0,
+            "entries_coverage": "exact",
+            "groups_coverage": "exact"
+          }
+        ],
+        "top_sources": [
+          {
+            "source": "node_modules/next/dist/compiled/react-dom/cjs/react-dom-client.production.js",
+            "compressed_attribution": 63926,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "node_modules/next/dist/build/polyfills/polyfill-nomodule.js",
+            "compressed_attribution": 39434,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "node_modules/tailwind-merge/dist/bundle-mjs.mjs",
+            "compressed_attribution": 8409,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "node_modules/next/dist/compiled/react-server-dom-turbopack/cjs/react-server-dom-turbopack-client.browser.production.js",
+            "compressed_attribution": 7781,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "apps/web/components/ui/card.tsx",
+            "compressed_attribution": 6736,
+            "routes": [
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "node_modules/next/dist/client/components/segment-cache/cache.js",
+            "compressed_attribution": 6404,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "apps/web/app/scraping/page.tsx",
+            "compressed_attribution": 5528,
+            "routes": ["/scraping"]
+          },
+          {
+            "source": "node_modules/next/dist/client/components/render-tree.js",
+            "compressed_attribution": 3994,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "node_modules/next/dist/client/components/segment-cache/scheduler.js",
+            "compressed_attribution": 3968,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "apps/web/components/ui/input.tsx",
+            "compressed_attribution": 3668,
+            "routes": [
+              "/forgot-password",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp"
+            ]
+          },
+          {
+            "source": "node_modules/next/dist/compiled/react/cjs/react.production.js",
+            "compressed_attribution": 2968,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "node_modules/next/dist/lib/constants.js",
+            "compressed_attribution": 2299,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "node_modules/next/dist/client/components/router-reducer/reducers/server-action-reducer.js",
+            "compressed_attribution": 2170,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "[turbopack]/shared/runtime/runtime-utils.ts",
+            "compressed_attribution": 2156,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "node_modules/next/dist/client/components/app-router.js",
+            "compressed_attribution": 2115,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "node_modules/next/dist/client/components/layout-router.js",
+            "compressed_attribution": 2004,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "node_modules/next/dist/client/components/segment-cache/optimistic-routes.js",
+            "compressed_attribution": 1966,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "node_modules/next/dist/client/components/app-router-state.js",
+            "compressed_attribution": 1949,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "node_modules/next/dist/client/components/segment-cache/decode-server-response.js",
+            "compressed_attribution": 1945,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          },
+          {
+            "source": "node_modules/next/dist/client/components/router-reducer/fetch-server-response.js",
+            "compressed_attribution": 1944,
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ]
+          }
+        ],
+        "top_packages": [
+          ["next", 208951],
+          ["(application)", 38322],
+          ["tailwind-merge", 8409],
+          ["lucide-react", 5653],
+          ["@radix-ui/react-slot", 1180],
+          ["class-variance-authority", 399],
+          ["@swc/helpers", 395],
+          ["@radix-ui/react-compose-refs", 275],
+          ["clsx", 230]
+        ],
+        "duplicate_browser_versions": {},
+        "graph": {
+          "emitted_members": 197,
+          "sync_edges": 639,
+          "async_edges": 0,
+          "communities": 5,
+          "parameters": "NetworkX Louvain, resolution=1, weight=1 per distinct directed edge/kind before symmetrization, seed=0; seed=1 stability comparison.",
+          "stable_partition_across_seeds": false,
+          "ranked_communities": [
+            {
+              "community": 1,
+              "modules": 40,
+              "unambiguous_compressed_attribution": 89395,
+              "largest_packages": [["next", 89395]]
+            },
+            {
+              "community": 4,
+              "modules": 48,
+              "unambiguous_compressed_attribution": 46979,
+              "largest_packages": [["next", 46979]]
+            },
+            {
+              "community": 3,
+              "modules": 38,
+              "unambiguous_compressed_attribution": 36191,
+              "largest_packages": [
+                ["(application)", 33038],
+                ["next", 2413],
+                ["lucide-react", 740]
+              ]
+            },
+            {
+              "community": 0,
+              "modules": 53,
+              "unambiguous_compressed_attribution": 23830,
+              "largest_packages": [
+                ["next", 22844],
+                ["lucide-react", 591],
+                ["@swc/helpers", 395]
+              ]
+            },
+            {
+              "community": 2,
+              "modules": 18,
+              "unambiguous_compressed_attribution": 7886,
+              "largest_packages": [["next", 7886]]
+            }
+          ],
+          "unmapped_or_ambiguous_compressed_attribution": 59533
+        },
+        "candidates": [],
+        "client_dependency_scan": [
+          {
+            "source": "apps/web/components/auth/AuthContext.tsx",
+            "emitted_identities": [
+              "[project]/apps/web/components/auth/AuthContext.tsx [app-client] (ecmascript)"
+            ],
+            "routes": [
+              "/",
+              "/_not-found",
+              "/audit",
+              "/batches",
+              "/billing",
+              "/docs",
+              "/forgot-password",
+              "/jobs",
+              "/jobs/[id]",
+              "/login",
+              "/login/magic",
+              "/login/otp",
+              "/providers",
+              "/schemas",
+              "/schemas/[id]",
+              "/schemas/new",
+              "/scraping",
+              "/settings",
+              "/signup",
+              "/signup/magic",
+              "/signup/otp",
+              "/status",
+              "/webhooks"
+            ],
+            "compressed_attribution": 376,
+            "disposition": "unverified",
+            "reason": "Ownership and surviving implementation need manual inspection; naming and module membership do not establish a leak.",
+            "server_action_source": false
+          }
+        ],
+        "possible_server_only_leaks": [],
+        "suppressed_matches": [],
+        "coverage": {
+          "unsupported_client_js_outputs": [],
+          "unknown_route_entries": [],
+          "unknown_route_groups": [],
+          "groups_without_joined_trigger": 0,
+          "sync_dependencies_absent_from_emitted_subgraph": 29,
+          "attribution_conflicts": 0,
+          "action_like_identities_requiring_source_mapping": 2,
+          "limits": [
+            "All minimum cuts are provisional; optionality, module side effects and actual mount/preload timing have not been behavior-tested.",
+            "Source-to-output attribution is distinct from exact module identity; ambiguous community bytes are excluded from community ranking.",
+            "No production browser requests, cold-navigation timing, interaction timing, Web Vitals or emitted implementation contents were inspected.",
+            "Potential Server Action stubs and ownership matches remain unverified until source-to-reference mapping and emitted contents are inspected."
+          ]
+        }
+      }
+    }
+  ],
+  "verification": [
+    {
+      "app": "apps/web",
+      "command": "pnpm run lint",
+      "exit_code": 0,
+      "seconds": 2.6
+    },
+    {
+      "app": "(repository)",
+      "command": "git diff --check",
+      "exit_code": 0,
+      "seconds": 0.0
+    }
+  ]
+}
