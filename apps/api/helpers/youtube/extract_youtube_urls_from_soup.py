@@ -24,7 +24,6 @@ def extract_youtube_urls_from_soup(html_soup):
                 full_url = "https://www.youtube.com" + href
                 urls.append(full_url)
 
-        # Remove duplicates
         unique_urls = list(set(urls))
         logger.info(f"Extracted {len(unique_urls)} unique YouTube URLs.")
         return unique_urls

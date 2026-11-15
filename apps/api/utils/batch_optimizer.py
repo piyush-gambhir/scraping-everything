@@ -23,14 +23,11 @@ class BatchOptimizer:
     ) -> List[List[str]]:
         """Optimize batch processing by grouping URLs intelligently"""
 
-        # Group URLs by domain for better caching
         domain_groups = self._group_by_domain(urls)
 
-        # Create optimized batches
         optimized_batches = []
 
         for domain, domain_urls in domain_groups.items():
-            # Split large domain groups into smaller batches
             batch_size = self._calculate_optimal_batch_size(len(domain_urls), strategy)
 
             for i in range(0, len(domain_urls), batch_size):
@@ -59,7 +56,6 @@ class BatchOptimizer:
                 domain_groups[domain].append(url)
             except Exception as e:
                 logger.warning("Failed to parse URL", url=url, error=str(e))
-                # Add to generic group
                 domain_groups["unknown"].append(url)
 
         return dict(domain_groups)
@@ -68,7 +64,6 @@ class BatchOptimizer:
         """Calculate optimal batch size based on strategy"""
 
         if strategy == "cost_optimized":
-            # Larger batches for cost optimization
             if url_count > 100:
                 return 20
             elif url_count > 50:
@@ -77,7 +72,6 @@ class BatchOptimizer:
                 return 10
 
         elif strategy == "performance":
-            # Smaller batches for faster processing
             if url_count > 100:
                 return 8
             elif url_count > 50:
@@ -85,7 +79,7 @@ class BatchOptimizer:
             else:
                 return 5
 
-        else:  # balanced
+        else:
             if url_count > 100:
                 return 12
             elif url_count > 50:
@@ -98,31 +92,25 @@ class BatchOptimizer:
     ) -> List[ExtractionResult]:
         """Process batch with intelligent optimizations"""
 
-        # Optimize batch grouping
         batches = self.optimize_batch(urls, request.schema)
 
-        # Process batches with optimal concurrency
         all_results = []
-        semaphore = asyncio.Semaphore(3)  # Limit concurrent batches
+        semaphore = asyncio.Semaphore(3)
 
         async def process_single_batch(batch_urls: List[str]) -> List[ExtractionResult]:
             async with semaphore:
-                # Create batch request
                 batch_request = request.copy()
                 batch_request.urls = batch_urls
 
-                # Import here to avoid circular imports
                 from ..core.extraction_engine import ExtractionEngine
 
                 engine = ExtractionEngine()
 
                 return await engine.extract_batch(batch_request)
 
-        # Process all batches concurrently
         tasks = [process_single_batch(batch) for batch in batches]
         batch_results = await asyncio.gather(*tasks, return_exceptions=True)
 
-        # Flatten results
         for batch_result in batch_results:
             if isinstance(batch_result, Exception):
                 logger.error("Batch processing failed", error=str(batch_result))
@@ -137,28 +125,24 @@ class BatchOptimizer:
     ) -> Dict[str, Any]:
         """Estimate cost for batch processing"""
 
-        # Rough estimation based on URL count and schema complexity
         schema_complexity = self._calculate_schema_complexity(schema)
 
-        # Base token estimate per URL
-        base_tokens_per_url = 1000  # Conservative estimate
+        base_tokens_per_url = 1000
         schema_tokens = schema_complexity * 100
 
         total_estimated_tokens = len(urls) * (base_tokens_per_url + schema_tokens)
 
-        # Get provider costs
         if provider and provider in self.provider_manager.providers:
             provider_obj = self.provider_manager.providers[provider]
             estimated_cost = provider_obj.estimate_cost(
-                int(total_estimated_tokens * 0.7),  # Input tokens
-                int(total_estimated_tokens * 0.3),  # Output tokens
+                int(total_estimated_tokens * 0.7),
+                int(total_estimated_tokens * 0.3),
                 provider_obj.default_model,
             )
         else:
-            # Average cost estimation
             estimated_cost = (
                 total_estimated_tokens * 0.002 / 1000
-            )  # $0.002 per 1K tokens
+            )
 
         return {
             "estimated_tokens": total_estimated_tokens,
@@ -176,15 +160,12 @@ class BatchOptimizer:
         complexity += len(fields)
 
         for field in fields:
-            # Add complexity for nested fields
             if field.get("type") == "object" and field.get("nested_fields"):
                 complexity += len(field["nested_fields"]) * 0.5
 
-            # Add complexity for arrays
             if field.get("type") == "array":
                 complexity += 0.3
 
-            # Add complexity for validation rules
             if field.get("validation_regex") or field.get("allowed_values"):
                 complexity += 0.2
 
@@ -201,7 +182,6 @@ class BatchOptimizer:
             return None
 
         if priority == "cost":
-            # Return cheapest provider
             cost_estimates = {}
             for provider in available_providers:
                 estimate = self.estimate_batch_cost(urls, schema, provider)
@@ -210,7 +190,6 @@ class BatchOptimizer:
             return min(cost_estimates.items(), key=lambda x: x[1])[0]
 
         elif priority == "performance":
-            # Return fastest provider based on stats
             provider_stats = self.provider_manager.get_provider_stats()
 
             fastest_provider = None
@@ -227,8 +206,7 @@ class BatchOptimizer:
 
             return fastest_provider or available_providers[0]
 
-        else:  # balanced
-            # Balance cost and performance
+        else:
             scores = {}
 
             for provider in available_providers:
@@ -236,12 +214,11 @@ class BatchOptimizer:
                 cost_score = cost_estimate["estimated_cost"]
 
                 provider_stats = self.provider_manager.get_provider_stats()
-                time_score = 1.0  # Default
+                time_score = 1.0
 
                 if provider in provider_stats["stats"]:
                     time_score = provider_stats["stats"][provider].get("avg_time", 1.0)
 
-                # Normalize and combine scores (lower is better)
                 combined_score = (cost_score * 0.6) + (time_score * 0.4)
                 scores[provider] = combined_score
 
@@ -252,20 +229,16 @@ class BatchOptimizer:
     ) -> Dict[str, Any]:
         """Create comprehensive processing plan"""
 
-        # Optimize batches
         batches = self.optimize_batch(urls, schema, strategy)
 
-        # Recommend provider
         recommended_provider = self.recommend_provider(urls, schema, strategy)
 
-        # Estimate costs and timing
         cost_estimate = self.estimate_batch_cost(urls, schema, recommended_provider)
 
-        # Calculate estimated processing time
-        estimated_time_per_url = 3.0  # seconds
+        estimated_time_per_url = 3.0
         estimated_total_time = (
             len(urls) * estimated_time_per_url / len(batches)
-        )  # Parallel processing
+        )
 
         return {
             "processing_strategy": strategy,

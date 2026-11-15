@@ -1,7 +1,3 @@
-# Vercel deployment for apps/web.
-#
-# Currently DISABLED for automatic triggers — only fires when manually run from
-# the GitHub UI. To enable on push, uncomment the `push:` block below.
 
 name: Deploy Web
 
@@ -16,8 +12,6 @@ on:
         options:
           - production
           - development
-  # push:
-  #   branches: [main]
 
 permissions:
   contents: read

@@ -15,7 +15,6 @@ class GoogleProvider(BaseLLMProvider):
         genai.configure(api_key=api_key)
         self._default_model = model or "gemini-1.5-flash"
 
-        # Pricing per 1K tokens (as of latest known rates)
         self.pricing = {
             "gemini-1.5-pro": {"input": 0.00125, "output": 0.005},
             "gemini-1.5-flash": {"input": 0.000075, "output": 0.0003},
@@ -29,7 +28,6 @@ class GoogleProvider(BaseLLMProvider):
         try:
             model = genai.GenerativeModel(model_name)
 
-            # Prepare the prompt
             prompt_parts = []
             if request.system_prompt:
                 prompt_parts.append(f"System: {request.system_prompt}")
@@ -37,20 +35,17 @@ class GoogleProvider(BaseLLMProvider):
 
             full_prompt = "\n\n".join(prompt_parts)
 
-            # Configure generation
             generation_config = genai.types.GenerationConfig(
                 max_output_tokens=request.max_tokens,
                 temperature=request.temperature,
             )
 
-            # Generate response
             response = await model.generate_content_async(
                 full_prompt, generation_config=generation_config
             )
 
             content = response.text if response.text else ""
 
-            # Estimate token usage (Gemini doesn't provide exact counts in free tier)
             input_tokens = self.get_token_count(full_prompt)
             output_tokens = self.get_token_count(content)
             total_tokens = input_tokens + output_tokens
@@ -87,14 +82,13 @@ class GoogleProvider(BaseLLMProvider):
         self, prompt_tokens: int, completion_tokens: int, model: str
     ) -> float:
         if model not in self.pricing:
-            model = "gemini-1.5-flash"  # fallback
+            model = "gemini-1.5-flash"
 
         input_cost = (prompt_tokens / 1000) * self.pricing[model]["input"]
         output_cost = (completion_tokens / 1000) * self.pricing[model]["output"]
         return input_cost + output_cost
 
     def get_token_count(self, text: str) -> int:
-        # Rough estimation for Gemini (similar to GPT)
         return len(text) // 4
 
     @property
@@ -104,7 +98,7 @@ class GoogleProvider(BaseLLMProvider):
     def get_capabilities(self, model: str) -> ProviderCapabilities:
         base_capabilities = {
             "gemini-1.5-pro": ProviderCapabilities(
-                max_tokens=2097152,  # 2M tokens context
+                max_tokens=2097152,
                 supports_json_mode=True,
                 supports_function_calling=True,
                 supports_vision=True,
@@ -113,7 +107,7 @@ class GoogleProvider(BaseLLMProvider):
                 requests_per_minute=360,
             ),
             "gemini-1.5-flash": ProviderCapabilities(
-                max_tokens=1048576,  # 1M tokens context
+                max_tokens=1048576,
                 supports_json_mode=True,
                 supports_function_calling=True,
                 supports_vision=True,
@@ -149,7 +143,6 @@ class GoogleProvider(BaseLLMProvider):
             return await asyncio.gather(*[_run(r) for r in requests])
 
         try:
-            # Gemini Batch Mode: use configured endpoint if provided
             lines = []
             for i, r in enumerate(requests):
                 parts = []
@@ -174,7 +167,6 @@ class GoogleProvider(BaseLLMProvider):
             headers = {"Content-Type": "application/json"}
 
             async with httpx.AsyncClient(timeout=60) as client:
-                # Create batch job
                 create = await client.post(
                     endpoint,
                     params={"key": settings.google_api_key},
@@ -185,7 +177,6 @@ class GoogleProvider(BaseLLMProvider):
                 job = create.json()
                 job_id = job.get("name") or job.get("id")
 
-                # Poll
                 start = _time.time()
                 poll_interval = 3
                 timeout = 300
@@ -201,15 +192,12 @@ class GoogleProvider(BaseLLMProvider):
                         raise TimeoutError("Gemini batch timed out")
                     await asyncio.sleep(poll_interval)
 
-                # Fetch results
-                # If your account returns output via file storage, adapt here accordingly.
                 outputs = info.get("result", {}).get("responses", []) or info.get(
                     "responses", []
                 )
                 results: List[LLMResponse] = []
                 for i, out in enumerate(outputs):
                     content = out.get("text", "") or out.get("content", "")
-                    # Token estimations
                     input_tokens = self.get_token_count(requests[i].prompt)
                     output_tokens = self.get_token_count(content)
                     results.append(
@@ -230,7 +218,6 @@ class GoogleProvider(BaseLLMProvider):
                 return results
 
         except Exception:
-            # Fallback concurrent
             semaphore = asyncio.Semaphore(8)
 
             async def _run(req: LLMRequest) -> LLMResponse:

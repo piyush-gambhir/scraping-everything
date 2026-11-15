@@ -11,7 +11,6 @@ volumes:
   grafana-data:
 
 services:
-  # PostgreSQL Database
   postgres:
     image: postgres:15-alpine
     container_name: scraping-postgres
@@ -34,7 +33,6 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # Redis Cache & Queue
   redis:
     image: redis:7-alpine
     container_name: scraping-redis
@@ -52,51 +50,42 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # Main Application
   scraping-platform:
-    build: 
+    build:
       context: .
       dockerfile: Dockerfile
     container_name: scraping-app
     environment:
-      # Database
       DATABASE_URL: postgresql://scraping_user:scraping_pass@postgres:5432/scraping_db
-      
-      # Redis
+
       REDIS_URL: redis://redis:6379
-      
-      # Application
+
       APP_NAME: "Intelligent Web Scraping Platform"
       DEBUG: "false"
       LOG_LEVEL: INFO
       API_HOST: 0.0.0.0
       API_PORT: 8000
       API_WORKERS: 4
-      
-      # Browser Configuration
+
       HEADLESS_BROWSER: "true"
       BROWSER_TIMEOUT: 30
       MAX_CONCURRENT_BROWSERS: 3
-      
-      # Optimization
+
       ENABLE_TOKEN_COMPRESSION: "true"
       ENABLE_CACHING: "true"
       CACHE_TTL: 3600
-      
-      # Monitoring
+
       ENABLE_PROMETHEUS: "true"
       PROMETHEUS_PORT: 9090
-      
-      # LLM Providers (empty for now - will be added later)
+
       OPENAI_API_KEY: ""
       ANTHROPIC_API_KEY: ""
       GOOGLE_API_KEY: ""
-      
-      # Job Processing
+
       JOB_WORKERS: 3
     ports:
       - "8000:8000"
-      - "9090:9090"  # Prometheus metrics
+      - "9090:9090"
     depends_on:
       postgres:
         condition: service_healthy
@@ -105,7 +94,7 @@ services:
     networks:
       - scraping-network
     volumes:
-      - /dev/shm:/dev/shm  # Shared memory for browser
+      - /dev/shm:/dev/shm
     restart: unless-stopped
     deploy:
       resources:
@@ -113,7 +102,6 @@ services:
           memory: 2G
           cpus: '1.0'
 
-  # Prometheus Monitoring
   prometheus:
     image: prom/prometheus:latest
     container_name: scraping-prometheus
@@ -133,7 +121,6 @@ services:
       - scraping-network
     restart: unless-stopped
 
-  # Grafana Dashboard
   grafana:
     image: grafana/grafana:latest
     container_name: scraping-grafana
@@ -153,7 +140,6 @@ services:
       - prometheus
     restart: unless-stopped
 
-  # Redis Commander (Redis GUI)
   redis-commander:
     image: ghcr.io/joeferner/redis-commander:latest
     container_name: scraping-redis-commander
@@ -169,7 +155,6 @@ services:
       - redis
     restart: unless-stopped
 
-  # PgAdmin (PostgreSQL GUI)
   pgadmin:
     image: dpage/pgadmin4:latest
     container_name: scraping-pgadmin
@@ -187,7 +172,6 @@ services:
       - postgres
     restart: unless-stopped
 
-  # Nginx Reverse Proxy
   nginx:
     image: nginx:alpine
     container_name: scraping-nginx

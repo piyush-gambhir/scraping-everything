@@ -35,7 +35,6 @@ class CacheManager:
 
     def _generate_cache_key(self, url: str, schema: Dict[str, Any]) -> str:
         """Generate cache key from URL and schema"""
-        # Create a deterministic hash of the URL and schema
         content = f"{url}:{json.dumps(schema, sort_keys=True)}"
         hash_object = hashlib.sha256(content.encode())
         return f"{self.cache_prefix}:{hash_object.hexdigest()}"
@@ -54,10 +53,8 @@ class CacheManager:
             if cached_data:
                 result_dict = json.loads(cached_data)
 
-                # Check if cache entry is still valid
                 created_at = datetime.fromisoformat(result_dict.get("created_at", ""))
                 if datetime.utcnow() - created_at > timedelta(seconds=self.default_ttl):
-                    # Cache expired, remove it
                     await self.redis.delete(cache_key)
                     return None
 
@@ -87,7 +84,6 @@ class CacheManager:
             cache_key = self._generate_cache_key(url, schema)
             cache_ttl = ttl or self.default_ttl
 
-            # Only cache successful results
             if result.status == ExtractionStatus.COMPLETED and result.data:
                 result_dict = result.dict()
                 await self.redis.setex(
@@ -116,8 +112,7 @@ class CacheManager:
         await self._initialize()
 
         try:
-            # Find all cache keys that contain this URL
-            url_hash = hashlib.sha256(url.encode()).hexdigest()[:16]  # Partial match
+            url_hash = hashlib.sha256(url.encode()).hexdigest()[:16]
             pattern = f"{self.cache_prefix}:*{url_hash}*"
 
             keys = await self.redis.keys(pattern)
@@ -139,8 +134,7 @@ class CacheManager:
             expired_count = 0
             for key in keys:
                 ttl = await self.redis.ttl(key)
-                if ttl == -1:  # Key exists but has no expiration
-                    # Check if the data is actually expired based on created_at
+                if ttl == -1:
                     cached_data = await self.redis.get(key)
                     if cached_data:
                         try:
@@ -154,7 +148,6 @@ class CacheManager:
                                 await self.redis.delete(key)
                                 expired_count += 1
                         except:
-                            # If we can't parse the data, delete it
                             await self.redis.delete(key)
                             expired_count += 1
 
@@ -179,14 +172,12 @@ class CacheManager:
             expired_entries = 0
 
             for key in keys:
-                # Get memory usage for this key
                 size = await self.redis.memory_usage(key)
                 if size:
                     total_size += size
 
-                # Check if expired
                 ttl = await self.redis.ttl(key)
-                if ttl == -2:  # Key doesn't exist (expired and removed)
+                if ttl == -2:
                     expired_entries += 1
 
             return {
@@ -219,7 +210,6 @@ class CacheManager:
 
     async def warm_cache(self, urls: list, schema: Dict[str, Any]):
         """Pre-warm cache with common URLs and schema combinations"""
-        # This could be used to proactively cache popular content
         logger.info("Cache warming not implemented yet", urls_count=len(urls))
         pass
 

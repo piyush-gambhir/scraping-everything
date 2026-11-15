@@ -46,7 +46,6 @@ class R2ClientManager:
         self.bucket_name = bucket_name
         self.endpoint_url = f"https://{account_id}.r2.cloudflarestorage.com"
 
-        # Initialize an empty client holder for this thread if it doesn't exist
         if not hasattr(self._local_storage, "client"):
             self._local_storage.client = None
 
@@ -73,7 +72,6 @@ class R2ClientManager:
             botocore_exceptions.BotoCoreError,
             botocore_exceptions.ClientError,
         ) as e:  # type: ignore[attr-defined]
-            # boto3/botocore-specific client errors
             self.logger.error("Failed to create S3 client: %s", e)
             return None
 

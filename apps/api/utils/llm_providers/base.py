@@ -67,7 +67,6 @@ class BaseLLMProvider(ABC):
         """Get default model for this provider"""
         pass
 
-    # Optional bulk interface - default to unsupported
     async def generate_batch(self, requests: List[LLMRequest]) -> List[LLMResponse]:
         """Generate multiple results in one provider call if supported.
 

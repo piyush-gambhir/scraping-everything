@@ -28,13 +28,7 @@ async def navigate_to_url(
         if headers:
             await page.set_extra_http_headers(headers)
 
-        # Attach event listeners for debugging
-        # page.on('request', lambda request: logger.debug(f'>> {request.method} {request.url}'))
-        # page.on('response', lambda response: logger.debug(f'<< {response.status} {response.url}'))
-        # page.on('console', lambda msg: logger.info(f'CONSOLE: {msg.text}'))
-        # page.on('pageerror', lambda err: logger.error(f'PAGE ERROR: {err}'))
 
-        # Navigate to the URL
         await page.goto(url, timeout=timeout, wait_until=wait_until)
         logger.info("Successfully navigated to %s", url)
         return True

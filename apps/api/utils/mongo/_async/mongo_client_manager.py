@@ -16,10 +16,8 @@ class MongoClientManager:
             uri (str): MongoDB URI connection string
             db_name (str): Name of the database to connect to
         """
-        # Defaults when not provided
         self.uri = uri or "mongodb://localhost:27017"
         self.db_name = db_name or "the-scraping-project"
-        # Initialize an empty dict for this thread if it doesn't exist
         if not hasattr(self._local_storage, "clients"):
             self._local_storage.clients = {}
 

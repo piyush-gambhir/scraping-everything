@@ -24,7 +24,6 @@ class AzureOpenAIProvider(BaseLLMProvider):
         self.api_version = api_version
         self._default_model = deployment
 
-        # Rough pricing per 1K tokens (user to adjust per their contract)
         self.pricing = {
             "default": {"input": 0.003, "output": 0.006},
         }

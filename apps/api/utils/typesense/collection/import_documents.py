@@ -10,11 +10,9 @@ def import_typesense_collection(client, collection_name, input_filename):
     :param input_filename: File name to read the data from (e.g., 'data.json')
     """
     try:
-        # Read the JSON file containing the documents
         with open(input_filename, 'r') as input_file:
             documents = json.load(input_file)
 
-        # Import each document into the Typesense collection
         for document in documents:
             client.collections[collection_name].documents.create(document)
 

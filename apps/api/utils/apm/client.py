@@ -15,7 +15,6 @@ def create_apm_client():
             'SERVER_URL': os.getenv('ELASTIC_APM_SERVER_URL', 'http://localhost:8200'),
             'SECRET_TOKEN': os.getenv('ELASTIC_APM_SECRET_TOKEN', ''),
             'ENVIRONMENT': os.getenv('ELASTIC_APM_ENVIRONMENT', 'PROD'),
-            # Ignore healthcheck endpoints
             'TRANSACTIONS_IGNORE_URLS': ['healthcheck'],
         })
         logger.info("Elastic APM client initialized successfully")

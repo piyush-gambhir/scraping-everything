@@ -56,21 +56,21 @@ async def dashboard_home():
                 <p>Real-time monitoring and analytics dashboard</p>
                 <button class="refresh-btn" onclick="refreshDashboard()">Refresh Data</button>
             </div>
-            
+
             <div class="stats-grid" id="stats-grid">
                 <!-- Stats will be populated by JavaScript -->
             </div>
-            
+
             <div class="chart-container">
                 <h3>Request Volume (Last 24 Hours)</h3>
                 <canvas id="requestChart" width="400" height="200"></canvas>
             </div>
-            
+
             <div class="chart-container">
                 <h3>Cost Analysis</h3>
                 <canvas id="costChart" width="400" height="200"></canvas>
             </div>
-            
+
             <div class="providers-grid" id="providers-grid">
                 <!-- Provider cards will be populated by JavaScript -->
             </div>
@@ -78,7 +78,7 @@ async def dashboard_home():
 
         <script>
             let requestChart, costChart;
-            
+
             async function fetchDashboardData() {
                 try {
                     const apiBase = '/api/v1';
@@ -87,22 +87,22 @@ async def dashboard_home():
                         fetch(`${apiBase}/dashboard/trends`),
                         fetch(`${apiBase}/platform/stats/providers`)
                     ]);
-                    
+
                     const stats = await statsResponse.json();
                     const trends = await trendsResponse.json();
                     const providers = await providersResponse.json();
-                    
+
                     return { stats, trends, providers };
                 } catch (error) {
                     console.error('Error fetching dashboard data:', error);
                     return null;
                 }
             }
-            
+
             function updateStatsGrid(stats) {
                 const statsGrid = document.getElementById('stats-grid');
                 const successRate = stats.total_requests > 0 ? (stats.successful_extractions / stats.total_requests * 100).toFixed(1) : 0;
-                
+
                 statsGrid.innerHTML = `
                     <div class="stat-card">
                         <div class="stat-value">${stats.total_requests.toLocaleString()}</div>
@@ -130,18 +130,18 @@ async def dashboard_home():
                     </div>
                 `;
             }
-            
+
             function updateRequestChart(trends) {
                 const ctx = document.getElementById('requestChart').getContext('2d');
-                
+
                 if (requestChart) {
                     requestChart.destroy();
                 }
-                
+
                 const labels = trends.request_trends.map(t => new Date(t.timestamp).toLocaleTimeString());
                 const successful = trends.request_trends.map(t => t.successful);
                 const failed = trends.request_trends.map(t => t.failed);
-                
+
                 requestChart = new Chart(ctx, {
                     type: 'line',
                     data: {
@@ -170,18 +170,18 @@ async def dashboard_home():
                     }
                 });
             }
-            
+
             function updateCostChart(trends) {
                 const ctx = document.getElementById('costChart').getContext('2d');
-                
+
                 if (costChart) {
                     costChart.destroy();
                 }
-                
+
                 const labels = trends.cost_trends.map(t => new Date(t.timestamp).toLocaleTimeString());
                 const costs = trends.cost_trends.map(t => t.total_cost);
                 const savings = trends.cost_trends.map(t => (t.compression_savings || 0) + (t.caching_savings || 0));
-                
+
                 costChart = new Chart(ctx, {
                     type: 'bar',
                     data: {
@@ -211,16 +211,16 @@ async def dashboard_home():
                     }
                 });
             }
-            
+
             function updateProvidersGrid(providers) {
                 const providersGrid = document.getElementById('providers-grid');
                 let html = '';
-                
+
                 for (const [provider, stats] of Object.entries(providers.stats || {})) {
                     const successRate = stats.requests > 0 ? (stats.successes / stats.requests * 100).toFixed(1) : 0;
                     const isHealthy = providers.health[provider];
                     const statusClass = isHealthy ? 'status-healthy' : 'status-error';
-                    
+
                     html += `
                         <div class="provider-card">
                             <h4>
@@ -248,10 +248,10 @@ async def dashboard_home():
                         </div>
                     `;
                 }
-                
+
                 providersGrid.innerHTML = html;
             }
-            
+
             async function refreshDashboard() {
                 const data = await fetchDashboardData();
                 if (data) {
@@ -261,7 +261,7 @@ async def dashboard_home():
                     updateProvidersGrid(data.providers);
                 }
             }
-            
+
             // Initial load and auto-refresh every 30 seconds
             refreshDashboard();
             setInterval(refreshDashboard, 30000);
@@ -330,20 +330,16 @@ async def get_system_health(
 ):
     """Get overall system health status"""
     try:
-        # Check LLM providers
         provider_health = await extraction_engine.provider_manager.health_check()
 
-        # Check queue status
         queue_stats = await job_manager.get_queue_stats()
 
-        # Get current stats
         current_stats = metrics.get_stats()
 
-        # Determine overall health
         healthy_providers = sum(1 for health in provider_health.values() if health)
         total_providers = len(provider_health)
 
-        queue_health = queue_stats.get("processing", 0) < 100  # Arbitrary threshold
+        queue_health = queue_stats.get("processing", 0) < 100
 
         overall_health = "healthy"
         if healthy_providers == 0:

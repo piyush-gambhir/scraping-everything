@@ -12,7 +12,6 @@ class TogetherProvider(BaseLLMProvider):
         super().__init__(api_key, model)
         self._default_model = model
         self.base_url = "https://api.together.xyz/v1/chat/completions"
-        # Rough pricing; users should adjust based on their plan
         self.pricing = {"default": {"input": 0.0004, "output": 0.0008}}
 
     async def generate(self, request: LLMRequest) -> LLMResponse:
@@ -36,7 +35,6 @@ class TogetherProvider(BaseLLMProvider):
                 if request.json_mode
                 else None,
             }
-            # Remove None fields
             body = {k: v for k, v in body.items() if v is not None}
 
             async with httpx.AsyncClient(timeout=60) as client:

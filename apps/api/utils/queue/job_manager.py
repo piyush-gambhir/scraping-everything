@@ -22,13 +22,11 @@ class JobManager:
         self._workers: List[asyncio.Task] = []
         self._shutdown = False
 
-        # Queue names
         self.pending_queue = "scraping:jobs:pending"
         self.processing_queue = "scraping:jobs:processing"
         self.completed_queue = "scraping:jobs:completed"
         self.failed_queue = "scraping:jobs:failed"
 
-        # Job storage
         self.jobs_storage = "scraping:jobs:data"
 
     async def initialize(self):
@@ -37,7 +35,6 @@ class JobManager:
             self.redis = await aioredis.from_url(settings.redis_url)
             self.extraction_engine = ExtractionEngine()
 
-            # Start worker processes
             num_workers = getattr(settings, "job_workers", 3)
             for i in range(num_workers):
                 worker_task = asyncio.create_task(self._worker(f"worker-{i}"))
@@ -55,12 +52,10 @@ class JobManager:
             job.status = ExtractionStatus.PENDING
             job.created_at = datetime.utcnow()
 
-            # Store job data
             await self.redis.hset(
                 self.jobs_storage, job.id, json.dumps(job.dict(), default=str)
             )
 
-            # Add to pending queue
             await self.redis.lpush(self.pending_queue, job.id)
 
             logger.info("Job submitted", job_id=job.id, total_urls=job.total_urls)
@@ -107,15 +102,12 @@ class JobManager:
             ]:
                 return False
 
-            # Remove from pending queue if present
             await self.redis.lrem(self.pending_queue, 0, job_id)
 
-            # Update job status
             job.status = ExtractionStatus.CANCELLED
             job.completed_at = datetime.utcnow()
             await self.update_job(job)
 
-            # Add to completed queue
             await self.redis.lpush(self.completed_queue, job_id)
 
             logger.info("Job cancelled", job_id=job_id)
@@ -130,7 +122,6 @@ class JobManager:
     ) -> List[Dict[str, Any]]:
         """List jobs with optional filtering"""
         try:
-            # Get all job IDs
             job_keys = await self.redis.hkeys(self.jobs_storage)
 
             jobs = []
@@ -139,11 +130,9 @@ class JobManager:
                 if job_data:
                     job_dict = json.loads(job_data)
 
-                    # Filter by status if specified
                     if status and job_dict.get("status") != status:
                         continue
 
-                    # Return summary information
                     jobs.append(
                         {
                             "id": job_dict["id"],
@@ -174,7 +163,6 @@ class JobManager:
 
         while not self._shutdown:
             try:
-                # Get job from pending queue (blocking with timeout)
                 job_data = await self.redis.brpop(self.pending_queue, timeout=5)
 
                 if not job_data:
@@ -183,25 +171,20 @@ class JobManager:
                 job_id = job_data[1].decode("utf-8")
                 logger.info("Processing job", worker=worker_name, job_id=job_id)
 
-                # Get full job data
                 job = await self.get_job(job_id)
                 if not job:
                     logger.error("Job not found", job_id=job_id)
                     continue
 
-                # Update job status
                 job.status = ExtractionStatus.PROCESSING
                 job.started_at = datetime.utcnow()
                 await self.update_job(job)
 
-                # Add to processing queue
                 await self.redis.lpush(self.processing_queue, job_id)
 
                 try:
-                    # Process the job
                     await self._process_job(job, worker_name)
 
-                    # Move to completed queue
                     await self.redis.lrem(self.processing_queue, 0, job_id)
                     await self.redis.lpush(self.completed_queue, job_id)
 
@@ -213,12 +196,10 @@ class JobManager:
                         error=str(e),
                     )
 
-                    # Update job as failed
                     job.status = ExtractionStatus.FAILED
                     job.completed_at = datetime.utcnow()
                     await self.update_job(job)
 
-                    # Move to failed queue
                     await self.redis.lrem(self.processing_queue, 0, job_id)
                     await self.redis.lpush(self.failed_queue, job_id)
 
@@ -227,7 +208,7 @@ class JobManager:
                 break
             except Exception as e:
                 logger.error("Worker error", worker=worker_name, error=str(e))
-                await asyncio.sleep(5)  # Brief pause before retrying
+                await asyncio.sleep(5)
 
         logger.info("Worker stopped", worker=worker_name)
 
@@ -235,7 +216,6 @@ class JobManager:
         """Process a single batch job"""
         logger.info("Starting job processing", job_id=job.id, worker=worker_name)
 
-        # Process URLs in batches to avoid overwhelming the system
         batch_size = 5
         urls = job.request.urls
 
@@ -245,14 +225,11 @@ class JobManager:
 
             batch_urls = urls[i : i + batch_size]
 
-            # Create batch request
             batch_request = job.request.copy()
             batch_request.urls = batch_urls
 
-            # Process batch
             batch_results = await self.extraction_engine.extract_batch(batch_request)
 
-            # Update job with results
             for result in batch_results:
                 job.results.append(result)
 
@@ -261,11 +238,9 @@ class JobManager:
                 else:
                     job.failed_urls += 1
 
-            # Update progress
             job.update_progress()
             await self.update_job(job)
 
-            # Optional: Send webhook notification for progress updates
             if job.request.webhook_url:
                 await self._send_webhook_notification(job, "progress")
 
@@ -278,11 +253,9 @@ class JobManager:
                 failed=job.failed_urls,
             )
 
-        # Final job completion
         job.completed_at = datetime.utcnow()
         await self.update_job(job)
 
-        # Send completion webhook
         if job.request.webhook_url:
             await self._send_webhook_notification(job, "completed")
 
@@ -307,7 +280,6 @@ class JobManager:
             }
 
             headers = {}
-            # HMAC signature
             if settings.webhook_secret:
                 body = json.dumps(payload, separators=(",", ":"))
                 signature = hmac.new(
@@ -333,7 +305,6 @@ class JobManager:
                     )
 
         except Exception as e:
-            # Basic retry with backoff
             logger.error("Webhook error", job_id=job.id, error=str(e))
             try:
                 max_retries = getattr(settings, "webhook_max_retries", 3)
@@ -393,19 +364,15 @@ class JobManager:
         """Cleanup resources"""
         self._shutdown = True
 
-        # Cancel all workers
         for worker in self._workers:
             worker.cancel()
 
-        # Wait for workers to finish
         if self._workers:
             await asyncio.gather(*self._workers, return_exceptions=True)
 
-        # Close Redis connection
         if self.redis:
             await self.redis.close()
 
-        # Cleanup extraction engine
         if self.extraction_engine:
             await self.extraction_engine.cleanup()
 

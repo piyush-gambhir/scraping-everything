@@ -5,37 +5,29 @@ description = "Intelligent Web Scraping Platform with Multi-LLM Integration"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    # Web scraping and browser automation
     "playwright>=1.45.0",
     "beautifulsoup4>=4.12.3",
     "requests>=2.32.3",
     "selenium>=4.22.0",
-    # Web framework and API
     "fastapi>=0.115.6",
     "uvicorn>=0.30.6",
     "pydantic>=2.10.4",
-    # LLM providers
     "openai>=3.29.0",
     "anthropic>=1.13.0",
     "google-generativeai>=0.7.2",
     "groq>=1.7.0",
     "nvidia-ml-py>=12.565.30",
-    # Data processing and validation
     "jsonschema>=4.23.0",
     "pandas>=3.0.6",
     "pydantic-settings>=2.5.2",
-    # Job queue and async processing
     "celery>=5.4.0",
     "redis>=8.1.0",
     "aioredis>=2.0.1",
-    # Database and storage
     "sqlalchemy>=2.0.32",
     "alembic>=1.13.2",
     "asyncpg>=0.29.0",
-    # Monitoring and logging
     "structlog>=26.1.0",
     "prometheus-client>=0.20.0",
-    # Utilities
     "python-dotenv>=1.0.1",
     "httpx>=0.27.2",
     "tenacity>=9.0.0",
@@ -45,15 +37,11 @@ dependencies = [
     "aioboto3>=12.5.0",
     "botocore>=1.35.86",
     "pymongo>=4.9.2",
-    # Google Sheets utilities
     "gspread>=6.1.4",
     "google-auth>=2.35.0",
-    # Media processing
     "ffmpeg-python>=0.2.0",
     "mutagen>=1.47.0",
-    # Local LLM client
     "ollama>=0.3.0",
-    # Testing
     "pytest>=9.1.1",
     "pytest-asyncio>=0.23.7",
     "aiohttp>=3.12.15",

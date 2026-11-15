@@ -5,11 +5,9 @@ from app.api.routes.scrape.html import router as scrape_html_router
 from app.api.routes.platform import router as platform_router
 from app.api.routes.dashboard import router as dashboard_router
 
-# youtube routes
 from app.api.routes.youtube.transcript import router as youtube_transcript_router
 from app.api.routes.youtube.video import router as youtube_video_router
 
-# pdf routes
 from app.api.routes.pdf.to_text import router as pdf_to_text_router
 
 from utils.logger import setup_logger

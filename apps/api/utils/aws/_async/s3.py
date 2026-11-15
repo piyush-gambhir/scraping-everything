@@ -34,7 +34,6 @@ async def upload_file_to_s3(file_name, file_path, bucket, object_name=None):
             f"File '{file_name}' uploaded successfully to '{bucket}/{object_name}'"
         )
 
-        # Generate the URL of the uploaded file
         region = s3_client.meta.region_name
         return s3_object_url(bucket, object_name, region)
     except FileNotFoundError as fnf_error:

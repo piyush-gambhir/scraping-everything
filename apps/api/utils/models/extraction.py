@@ -24,23 +24,20 @@ class ExtractionRequest(BaseModel):
     urls: List[str] = Field(..., description="URLs to scrape")
     schema: Dict[str, Any] = Field(..., description="Extraction schema")
 
-    # Processing options
     mode: ProcessingMode = Field(default=ProcessingMode.SINGLE)
     preferred_provider: Optional[str] = Field(default=None)
     max_retries: int = Field(default=3, ge=0, le=10)
     timeout: int = Field(default=30, ge=5, le=300)
 
-    # Browser options
     headless: bool = Field(default=True)
     wait_for_selector: Optional[str] = Field(default=None)
     handle_javascript: bool = Field(default=True)
     take_screenshot: bool = Field(default=False)
-    device: Optional[str] = Field(default="desktop")  # desktop|mobile
+    device: Optional[str] = Field(default="desktop")
     user_agent: Optional[str] = Field(default=None)
     extra_headers: Optional[Dict[str, Any]] = Field(default=None)
     cookies: Optional[List[Dict[str, Any]]] = Field(default=None)
     proxy_url: Optional[str] = Field(default=None)
-    # Interactive options
     handle_infinite_scroll: bool = Field(default=False)
     scroll_limit: int = Field(default=5, ge=1, le=50)
     handle_pagination: bool = Field(default=False)
@@ -48,16 +45,13 @@ class ExtractionRequest(BaseModel):
     dropdown_selectors: Optional[List[str]] = Field(default=None)
     close_modals: bool = Field(default=True)
 
-    # Enhancements
     summarize: bool = Field(default=False)
     extract_entities: bool = Field(default=False)
 
-    # Output options
     include_metadata: bool = Field(default=True)
     include_raw_content: bool = Field(default=False)
     webhook_url: Optional[str] = Field(default=None)
 
-    # Cost optimization
     enable_compression: bool = Field(default=True)
     enable_caching: bool = Field(default=True)
     use_provider_bulk: bool = Field(default=False)
@@ -75,14 +69,12 @@ class ExtractionResult(BaseModel):
     metadata: Optional[Dict[str, Any]] = None
     error_message: Optional[str] = None
 
-    # Processing details
     provider_used: Optional[str] = None
     model_used: Optional[str] = None
     tokens_used: int = 0
     cost_estimate: float = 0.0
     processing_time: float = 0.0
 
-    # Validation
     validation_errors: List[str] = []
     confidence_score: Optional[float] = None
     summary: Optional[str] = None
@@ -98,11 +90,9 @@ class BatchExtractionJob(BaseModel):
     request: ExtractionRequest
     results: List[ExtractionResult] = []
 
-    # Job status
     status: ExtractionStatus = ExtractionStatus.PENDING
     progress: int = Field(default=0, ge=0, le=100)
 
-    # Statistics
     total_urls: int = 0
     completed_urls: int = 0
     failed_urls: int = 0
@@ -118,11 +108,9 @@ class BatchExtractionJob(BaseModel):
         if self.total_urls > 0:
             self.progress = int((self.completed_urls / self.total_urls) * 100)
 
-        # Update statistics
         self.total_cost = sum(result.cost_estimate for result in self.results)
         self.total_tokens = sum(result.tokens_used for result in self.results)
 
-        # Update status
         if self.completed_urls + self.failed_urls >= self.total_urls:
             if self.failed_urls == self.total_urls:
                 self.status = ExtractionStatus.FAILED
@@ -139,10 +127,8 @@ class ExtractionStats(BaseModel):
     total_tokens: int = 0
     average_processing_time: float = 0.0
 
-    # Provider breakdown
     provider_stats: Dict[str, Dict[str, Any]] = {}
 
-    # Cost savings
     compression_savings: float = 0.0
     caching_savings: float = 0.0
 
@@ -158,13 +144,11 @@ class ExtractionStats(BaseModel):
         self.total_cost += result.cost_estimate
         self.total_tokens += result.tokens_used
 
-        # Update average processing time
         total_time = self.average_processing_time * (self.total_requests - 1)
         self.average_processing_time = (
             total_time + result.processing_time
         ) / self.total_requests
 
-        # Update provider stats
         if result.provider_used:
             if result.provider_used not in self.provider_stats:
                 self.provider_stats[result.provider_used] = {
@@ -187,7 +171,6 @@ class ExtractionStats(BaseModel):
             provider_stat["total_cost"] += result.cost_estimate
             provider_stat["total_tokens"] += result.tokens_used
 
-            # Update provider average time
             current_avg = provider_stat["avg_time"]
             request_count = provider_stat["requests"]
             provider_stat["avg_time"] = (

@@ -99,7 +99,6 @@ export function Header() {
       {mobileOpen && (
         <div className="md:hidden border-t border-neutral-800 bg-neutral-950">
           <div className="mx-auto max-w-6xl px-6 py-4 flex flex-col gap-3 text-sm">
-            {/* Flattened for mobile */}
             <Link
               href="/scraping"
               onClick={() => setMobileOpen(false)}

@@ -9,7 +9,6 @@ from .models import Base
 
 logger = structlog.get_logger()
 
-# Sync engine for migrations
 sync_engine = create_engine(
     settings.database_url.replace('postgresql+asyncpg://', 'postgresql://'),
     echo=settings.debug,
@@ -19,7 +18,6 @@ sync_engine = create_engine(
     pool_recycle=300
 )
 
-# Async engine for application
 async_engine = create_async_engine(
     settings.database_url if 'asyncpg' in settings.database_url else settings.database_url.replace('postgresql://', 'postgresql+asyncpg://'),
     echo=settings.debug,
@@ -29,7 +27,6 @@ async_engine = create_async_engine(
     pool_recycle=300
 )
 
-# Session makers
 AsyncSessionLocal = sessionmaker(
     bind=async_engine,
     class_=AsyncSession,
@@ -75,12 +72,11 @@ def get_sync_session():
 async def init_database():
     """Initialize database tables"""
     try:
-        # Create tables if they don't exist
         async with async_engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-        
+
         logger.info("Database initialized successfully")
-        
+
     except Exception as e:
         logger.error("Failed to initialize database", error=str(e))
         raise
@@ -92,6 +88,6 @@ async def close_database():
         await async_engine.dispose()
         sync_engine.dispose()
         logger.info("Database connections closed")
-        
+
     except Exception as e:
         logger.error("Error closing database connections", error=str(e))

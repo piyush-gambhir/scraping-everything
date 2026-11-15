@@ -3,7 +3,6 @@ from google.oauth2.service_account import Credentials
 
 
 def authenticate_google_sheets(credentials_file: str):
-    # Authenticate using a service account JSON file
     scopes = [
         "https://www.googleapis.com/auth/spreadsheets",
         "https://www.googleapis.com/auth/drive",
@@ -28,7 +27,7 @@ def open_google_sheet(client, sheet_name_or_url: str):
 def read_sheet_data(sheet, worksheet_name: str):
     try:
         worksheet = sheet.worksheet(worksheet_name)
-        data = worksheet.get_all_records()  # Returns data as a list of dictionaries
+        data = worksheet.get_all_records()
         return data
     except Exception as e:
         print(f"Error reading data: {e}")
@@ -41,8 +40,8 @@ def write_sheet_data(sheet, worksheet_name: str, data: list, append: bool = True
         if append:
             worksheet.append_rows(data)
         else:
-            worksheet.clear()  # Clears all existing data
-            worksheet.update("A1", data)  # Overwrites data starting from cell A1
+            worksheet.clear()
+            worksheet.update("A1", data)
     except Exception as e:
         print(f"Error writing data: {e}")
 

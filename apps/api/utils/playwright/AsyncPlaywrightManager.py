@@ -47,9 +47,8 @@ class BrowserConfig:
     record_video: bool = False
     record_har: bool = False
     devtools: bool = False
-    # Auto-managed temp directories
     temp_dir: Optional[str] = None
-    auto_save_data: bool = True  # Automatically save HTML and network data
+    auto_save_data: bool = True
 
 
 @dataclass
@@ -99,7 +98,6 @@ class PlaywrightUtils:
         self.context: Optional[BrowserContext] = None
         self.page: Optional[Page] = None
 
-        # Setup temp directories
         self.temp_dir = (
             Path(self.config.temp_dir)
             if self.config.temp_dir
@@ -112,17 +110,14 @@ class PlaywrightUtils:
 
         logger.info(f"Initialized PlaywrightUtils with temp directory: {self.temp_dir}")
 
-        # Network monitoring
         self.network_requests: List[NetworkRequest] = []
         self.network_responses: List[NetworkResponse] = []
         self.network_transactions: Dict[str, NetworkTransaction] = {}
-        self.network_monitoring = True  # Auto-start monitoring
+        self.network_monitoring = True
 
-        # Current page data
         self.current_url: Optional[str] = None
-        self.saved_files: Dict[str, str] = {}  # Track saved files
+        self.saved_files: Dict[str, str] = {}
 
-        # Ensure directories exist
         self._create_directories()
 
     def _create_directories(self):
@@ -144,20 +139,16 @@ class PlaywrightUtils:
 
     def _sanitize_url_for_filename(self, url: str) -> str:
         """Convert URL to safe filename"""
-        # Remove protocol
         clean_url = re.sub(r"^https?://", "", url)
-        # Replace invalid characters with underscores
         clean_url = re.sub(r'[<>:"/\\|?*]', "_", clean_url)
-        # Remove multiple underscores
         clean_url = re.sub(r"_+", "_", clean_url)
-        # Limit length
         if len(clean_url) > 100:
             clean_url = clean_url[:100]
         return clean_url.strip("_")
 
     def _get_timestamp(self) -> str:
         """Get current timestamp for filenames"""
-        return datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]  # Include milliseconds
+        return datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
 
     async def _auto_save_data(self, url: str, html: str) -> Dict[str, str]:
         """Automatically save HTML and network data to temp folder"""
@@ -171,7 +162,6 @@ class PlaywrightUtils:
 
             saved_files = {}
 
-            # Save HTML
             html_filename = f"{url_clean}_{timestamp}_html.html"
             html_path = self.data_path / html_filename
 
@@ -180,7 +170,6 @@ class PlaywrightUtils:
             saved_files["html"] = str(html_path)
             logger.info(f"Saved HTML to: {html_path}")
 
-            # Save network transactions
             network_filename = f"{url_clean}_{timestamp}_network_transactions.json"
             network_path = self.data_path / network_filename
 
@@ -204,7 +193,7 @@ class PlaywrightUtils:
                         "response": {
                             "status": trans.response.status,
                             "headers": trans.response.headers,
-                            "body": trans.response.body,  # Save full body in temp files
+                            "body": trans.response.body,
                             "timestamp": trans.response.timestamp,
                         }
                         if trans.response
@@ -224,7 +213,6 @@ class PlaywrightUtils:
             saved_files["network"] = str(network_path)
             logger.info(f"Saved network transactions to: {network_path}")
 
-            # Update saved files tracking
             self.saved_files.update(saved_files)
 
             logger.debug(f"Auto-saved data for {url}: {len(saved_files)} files")
@@ -249,7 +237,6 @@ class PlaywrightUtils:
             logger.info(f"Initializing browser: {browser_type}")
             self.playwright = await async_playwright().start()
 
-            # Select browser engine
             if browser_type == "chromium":
                 browser_engine = self.playwright.chromium
             elif browser_type == "firefox":
@@ -259,7 +246,6 @@ class PlaywrightUtils:
             else:
                 raise ValueError(f"Unsupported browser type: {browser_type}")
 
-            # Launch browser
             logger.debug(
                 f"Launching {browser_type} with headless={self.config.headless}"
             )
@@ -269,7 +255,6 @@ class PlaywrightUtils:
                 devtools=self.config.devtools,
             )
 
-            # Create context
             context_options = {
                 "viewport": self.config.viewport,
                 "user_agent": self.config.user_agent,
@@ -287,7 +272,6 @@ class PlaywrightUtils:
                 )
                 logger.debug(f"HAR recording enabled")
 
-            # Remove None values
             context_options = {
                 k: v for k, v in context_options.items() if v is not None
             }
@@ -295,11 +279,9 @@ class PlaywrightUtils:
             self.context = await self.browser.new_context(**context_options)
             self.page = await self.context.new_page()
 
-            # Set default timeout
             self.page.set_default_timeout(self.config.timeout)
             logger.debug(f"Set default timeout: {self.config.timeout}ms")
 
-            # Setup network monitoring (auto-enabled)
             self._setup_network_monitoring()
 
             logger.info("Browser initialization completed successfully")
@@ -330,7 +312,6 @@ class PlaywrightUtils:
                 )
                 self.network_requests.append(network_req)
 
-                # Create transaction
                 transaction = NetworkTransaction(
                     id=request_id,
                     url=request.url,
@@ -343,7 +324,6 @@ class PlaywrightUtils:
 
         async def on_response(response: Response):
             if self.network_monitoring:
-                # Find matching transaction
                 matching_transaction = None
                 for trans_id, transaction in self.network_transactions.items():
                     if (
@@ -371,7 +351,6 @@ class PlaywrightUtils:
                 )
                 self.network_responses.append(network_resp)
 
-                # Complete transaction
                 if matching_transaction:
                     matching_transaction.response = network_resp
                     matching_transaction.completed = True
@@ -394,7 +373,6 @@ class PlaywrightUtils:
         """Start monitoring network requests (automatically enabled by default)"""
         self.network_monitoring = True
         logger.info("Network monitoring started")
-        # Don't clear existing data unless explicitly requested
 
     def clear_network_data(self):
         """Clear all network monitoring data"""
@@ -436,25 +414,21 @@ class PlaywrightUtils:
         completed = [t for t in transactions if t.completed]
         pending = [t for t in transactions if not t.completed]
 
-        # Calculate statistics
         total_requests = len(self.network_requests)
         total_responses = len(self.network_responses)
 
-        # Resource type breakdown
         resource_types = {}
         for trans in transactions:
             resource_types[trans.resource_type] = (
                 resource_types.get(trans.resource_type, 0) + 1
             )
 
-        # Status code breakdown for completed transactions
         status_codes = {}
         for trans in completed:
             if trans.response:
                 status = trans.response.status
                 status_codes[status] = status_codes.get(status, 0) + 1
 
-        # Average response time for completed transactions
         durations = [t.duration_ms for t in completed if t.duration_ms is not None]
         avg_duration = sum(durations) / len(durations) if durations else 0
 
@@ -554,7 +528,6 @@ class PlaywrightUtils:
                 url, wait_until=wait_until, timeout=timeout or self.config.timeout
             )
 
-            # Update current URL
             self.current_url = url
 
             if response:
@@ -596,20 +569,16 @@ class PlaywrightUtils:
         )
 
         try:
-            # Navigate and wait
             response = await self.goto(url, wait_until=wait_until, timeout=timeout)
 
-            # Additional wait if specified
             if additional_wait > 0:
                 logger.debug(f"Additional wait: {additional_wait}s")
                 await asyncio.sleep(additional_wait)
 
-            # Get current state
             logger.debug("Extracting HTML and network state")
             html = await self.get_current_html()
             network_state = self.get_current_network_state()
 
-            # Auto-save data to temp folder
             saved_files = await self._auto_save_data(url, html)
 
             result = {
@@ -625,7 +594,7 @@ class PlaywrightUtils:
                     "url": self.page.url,
                     "html_size": len(html),
                 },
-                "saved_files": saved_files,  # Paths to saved files
+                "saved_files": saved_files,
             }
 
             logger.info(
@@ -669,7 +638,6 @@ class PlaywrightUtils:
 
             saved_files = {}
 
-            # Save HTML
             html_filename = f"{url_clean}_{timestamp}_html.html"
             html_path = self.data_path / html_filename
 
@@ -678,7 +646,6 @@ class PlaywrightUtils:
             saved_files["html"] = str(html_path)
             logger.info(f"Manually saved HTML to: {html_path}")
 
-            # Save network transactions
             network_filename = f"{url_clean}_{timestamp}_network_transactions.json"
             network_path = self.data_path / network_filename
 
@@ -697,7 +664,6 @@ class PlaywrightUtils:
             f.write(html)
         saved_files["html"] = str(html_path)
 
-        # Save network transactions
         network_filename = f"{url_clean}_{timestamp}_network_transactions.json"
         network_path = self.data_path / network_filename
 
@@ -732,7 +698,6 @@ class PlaywrightUtils:
         logger.debug(f"Clicking element: {selector}")
 
         try:
-            # Default options
             options = {"timeout": self.config.timeout, **kwargs}
 
             await self.page.click(selector, **options)
@@ -1034,7 +999,7 @@ class PlaywrightUtils:
                     for resp in self.network_responses
                 ],
             }
-        else:  # both
+        else:
             data = {
                 "transactions": [
                     {
@@ -1113,7 +1078,6 @@ class PlaywrightUtils:
                 await self.playwright.stop()
                 logger.debug("Playwright stopped")
 
-            # Log summary of saved files
             if self.saved_files:
                 logger.info(
                     f"Session summary: {len(self.saved_files)} files saved to {self.temp_dir}"
@@ -1124,7 +1088,6 @@ class PlaywrightUtils:
             raise
 
 
-# Convenience functions for quick operations
 async def quick_screenshot(url: str, filename: Optional[str] = None, **kwargs) -> str:
     """Quick screenshot of a URL"""
     config = BrowserConfig(**kwargs)
@@ -1175,17 +1138,14 @@ async def quick_network_analysis(url: str, **kwargs) -> Dict:
         }
 
 
-# Example usage
 if __name__ == "__main__":
 
     async def main():
-        # Super simple usage with auto-saving to temp folder
         logger.info("=== Starting Playwright Utils Demo ===")
 
         async with PlaywrightUtils() as pw:
             logger.info(f"Temp directory: {pw.get_temp_directory()}")
 
-            # Load page - automatically saves HTML and network data
             result = await pw.load_page_and_wait(
                 "https://httpbin.org/json", wait_until="networkidle"
             )
@@ -1196,18 +1156,15 @@ if __name__ == "__main__":
                 f"Network Requests: {result['network']['transactions']['total']}"
             )
 
-            # Check saved files
             logger.info("Auto-saved files:")
             for file_type, filepath in result["saved_files"].items():
                 logger.info(f"  {file_type}: {Path(filepath).name}")
 
-            # Navigate to another page
             result2 = await pw.load_page_and_wait("https://httpbin.org/html")
             logger.info("Second page files:")
             for file_type, filepath in result2["saved_files"].items():
                 logger.info(f"  {file_type}: {Path(filepath).name}")
 
-            # Manually save current state with custom name
             try:
                 manual_files = await pw.save_current_data("custom_snapshot")
                 logger.info("Manual save completed:")
@@ -1216,20 +1173,17 @@ if __name__ == "__main__":
             except Exception as e:
                 logger.error(f"Manual save failed: {e}")
 
-            # List all data files
             all_files = pw.list_data_files()
             logger.info(
                 f"Session summary - HTML files: {len(all_files['html_files'])}, Network files: {len(all_files['network_files'])}"
             )
 
-            # Show some file names
             for i, html_file in enumerate(all_files["html_files"][:2]):
                 logger.info(f"  HTML {i + 1}: {Path(html_file).name}")
             for i, network_file in enumerate(all_files["network_files"][:2]):
                 logger.info(f"  Network {i + 1}: {Path(network_file).name}")
 
         logger.info("=== Quick Page Load Demo ===")
-        # Quick one-liner also auto-saves
         try:
             quick_result = await quick_page_load("https://httpbin.org/robots.txt")
             logger.info(
@@ -1240,5 +1194,4 @@ if __name__ == "__main__":
 
         logger.info("=== Demo Completed ===")
 
-    # Run the example
     asyncio.run(main())

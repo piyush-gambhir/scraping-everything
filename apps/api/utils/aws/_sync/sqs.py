@@ -31,7 +31,6 @@ def push_message_to_sqs(
         return False
 
     try:
-        # Serialize message_body if it's a dictionary
         if isinstance(message_body, dict):
             message_body = json.dumps(message_body)
 
@@ -41,7 +40,6 @@ def push_message_to_sqs(
             "DelaySeconds": delay_seconds,
         }
 
-        # If message_group_id is provided, it's a FIFO queue, add MessageGroupId
         if message_group_id:
             send_params["MessageGroupId"] = message_group_id
 

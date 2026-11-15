@@ -1,4 +1,3 @@
-# error_handling.py
 import ollama
 
 def handle_errors(model_name):
