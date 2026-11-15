@@ -11,7 +11,6 @@ type ProcessingMode = "single" | "async";
 import { useAuth } from "@/components/auth/AuthContext";
 import Link from "next/link";
 
-
 export default function ScrapingPage() {
   const { isAuthenticated } = useAuth();
   const [url, setUrl] = useState("");
@@ -25,7 +24,6 @@ export default function ScrapingPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [resultPreview, setResultPreview] = useState<string | null>(null);
   const [showDrawer, setShowDrawer] = useState(false);
-
   const [excludeTags, setExcludeTags] = useState("script, .ad, #footer");
   const [includeOnlyTags, setIncludeOnlyTags] = useState("");
   const [waitForMs, setWaitForMs] = useState(1000);
@@ -41,7 +39,6 @@ export default function ScrapingPage() {
   const [rawHtml, setRawHtml] = useState(false);
   const [shotViewport, setShotViewport] = useState(false);
   const [shotFull, setShotFull] = useState(false);
-
   const [userAgent, setUserAgent] = useState(
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
   );
@@ -56,9 +53,7 @@ export default function ScrapingPage() {
   const [viewportWidth, setViewportWidth] = useState(1280);
   const [viewportHeight, setViewportHeight] = useState(800);
 
-
   const isAsync = mode === "async";
-
 
   const payloadForRequest = useMemo(
     () => ({
@@ -661,8 +656,6 @@ function ModeOption({
 
 
 
-
-
 function safeTryParse(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -670,7 +663,6 @@ function safeTryParse(text: string): unknown {
     return null;
   }
 }
-
 
 function listFromCSV(v: string): string[] | undefined {
   const arr = v
@@ -767,8 +759,6 @@ function ToggleRow({ label, checked, onChange, helper }: ToggleRowProps) {
     </div>
   );
 }
-
-
 
 function Drawer({
   open,
