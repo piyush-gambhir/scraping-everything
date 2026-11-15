@@ -17,7 +17,6 @@ from utils.logging_config import setup_logging
 from utils.logger import setup_logger
 
 
-# Initialize structured logging as early as possible
 setup_logging()
 logger = setup_logger(__name__)
 
@@ -28,11 +27,9 @@ def custom_generate_unique_id(route: APIRoute) -> str:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: currently nothing explicit since dependencies lazy-init
     try:
         yield
     finally:
-        # Shutdown: cleanup shared dependencies
         await cleanup_dependencies()
 
 

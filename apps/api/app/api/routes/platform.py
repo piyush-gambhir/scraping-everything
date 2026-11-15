@@ -135,7 +135,6 @@ async def export_job_results_zip(
 
         memfile = io.BytesIO()
         with zipfile.ZipFile(memfile, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-            # JSON
             zf.writestr(
                 "results.json",
                 json.dumps([r.dict() for r in job.results], ensure_ascii=False).encode(
@@ -143,14 +142,12 @@ async def export_job_results_zip(
                 ),
             )
 
-            # NDJSON
             ndjson_buf = io.StringIO()
             for r in job.results:
                 ndjson_buf.write(json.dumps(r.dict()))
                 ndjson_buf.write("\n")
             zf.writestr("results.ndjson", ndjson_buf.getvalue().encode("utf-8"))
 
-            # CSV
             rows = []
             for r in job.results:
                 base = {
@@ -200,7 +197,6 @@ async def get_job_status(
         job = await job_manager.get_job(job_id)
         if not job:
             raise HTTPException(status_code=404, detail="Job not found")
-        # Add simple ETA estimate
         remaining = max(job.total_urls - (job.completed_urls + job.failed_urls), 0)
         avg_time = (
             (job.completed_at.timestamp() - job.started_at.timestamp())
@@ -242,7 +238,6 @@ async def export_job_results_csv(
         if not job:
             raise HTTPException(status_code=404, detail="Job not found")
 
-        # Flatten results for CSV
         rows = []
         for r in job.results:
             base = {

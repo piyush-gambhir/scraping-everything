@@ -6,7 +6,6 @@ from utils.logger import setup_logger
 
 logger = setup_logger(__name__)
 
-# Read Mongo configuration from environment to avoid coupling with legacy app config
 MONGO_DB_URI = os.getenv("MONGO_DB_URI") or os.getenv("MONGO_URI")
 MONGO_DB_NAME = os.getenv("MONGO_DB_NAME") or os.getenv("MONGO_DB")
 

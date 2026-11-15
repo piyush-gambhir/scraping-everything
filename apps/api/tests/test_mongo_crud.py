@@ -7,7 +7,6 @@ from utils.mongo._async import crud as mongo_crud
 
 @pytest.mark.asyncio
 async def test_mongo_insert_find_delete(event_loop):
-    # Ensure default connection works if env not set
     collection = "unittest_collection"
     doc = {"_id": "test-id", "x": 1}
 

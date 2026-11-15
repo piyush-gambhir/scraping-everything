@@ -330,20 +330,16 @@ async def get_system_health(
 ):
     """Get overall system health status"""
     try:
-        # Check LLM providers
         provider_health = await extraction_engine.provider_manager.health_check()
 
-        # Check queue status
         queue_stats = await job_manager.get_queue_stats()
 
-        # Get current stats
         current_stats = metrics.get_stats()
 
-        # Determine overall health
         healthy_providers = sum(1 for health in provider_health.values() if health)
         total_providers = len(provider_health)
 
-        queue_health = queue_stats.get("processing", 0) < 100  # Arbitrary threshold
+        queue_health = queue_stats.get("processing", 0) < 100
 
         overall_health = "healthy"
         if healthy_providers == 0:

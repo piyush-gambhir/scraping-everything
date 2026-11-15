@@ -17,22 +17,18 @@ class MetricsCollector:
     def __init__(self):
         self.stats = ExtractionStats()
         
-        # Time-series data for analytics (keep last 24 hours)
-        self.request_history = deque(maxlen=1440)  # 24 hours * 60 minutes
+        self.request_history = deque(maxlen=1440)
         self.cost_history = deque(maxlen=1440)
         self.response_time_history = deque(maxlen=1440)
         
-        # Provider performance tracking
         self.provider_performance = defaultdict(lambda: {
             'response_times': deque(maxlen=100),
             'success_rate': deque(maxlen=100),
             'hourly_requests': deque(maxlen=24)
         })
         
-        # Prometheus metrics
         self._setup_prometheus_metrics()
         
-        # Start background tasks
         self._metrics_task = None
         if settings.enable_prometheus:
             self._start_metrics_collection()
@@ -95,7 +91,6 @@ class MetricsCollector:
             start_http_server(settings.prometheus_port)
             logger.info("Prometheus metrics server started", port=settings.prometheus_port)
             
-            # Start background metrics collection
             self._metrics_task = asyncio.create_task(self._collect_metrics_loop())
             
         except Exception as e:
@@ -105,7 +100,7 @@ class MetricsCollector:
         """Background task to collect periodic metrics"""
         while True:
             try:
-                await asyncio.sleep(60)  # Collect every minute
+                await asyncio.sleep(60)
                 await self._collect_periodic_metrics()
                 
             except asyncio.CancelledError:
@@ -118,10 +113,8 @@ class MetricsCollector:
         """Collect metrics that need periodic updates"""
         current_time = datetime.utcnow()
         
-        # Record hourly request counts
         hour_key = current_time.replace(minute=0, second=0, microsecond=0)
         
-        # Add current metrics to history
         self.request_history.append({
             'timestamp': current_time,
             'total_requests': self.stats.total_requests,
@@ -143,10 +136,8 @@ class MetricsCollector:
     
     def record_extraction(self, result: ExtractionResult):
         """Record metrics for a completed extraction"""
-        # Update global stats
         self.stats.add_result(result)
         
-        # Update Prometheus metrics
         status = 'success' if result.success else 'failure'
         provider = result.provider_used or 'unknown'
         
@@ -161,7 +152,6 @@ class MetricsCollector:
         if result.cost_estimate > 0:
             self.prom_cost.labels(provider=provider).inc(result.cost_estimate)
         
-        # Update provider performance tracking
         if provider != 'unknown':
             perf = self.provider_performance[provider]
             perf['response_times'].append(result.processing_time)
@@ -204,7 +194,6 @@ class MetricsCollector:
         """Get statistics for the last N hours"""
         cutoff_time = datetime.utcnow() - timedelta(hours=hours)
         
-        # Filter recent history
         recent_requests = [
             entry for entry in self.request_history 
             if entry['timestamp'] > cutoff_time
@@ -304,14 +293,11 @@ class MetricsCollector:
         output = io.StringIO()
         writer = csv.writer(output)
         
-        # Write headers
         writer.writerow([
             'timestamp', 'provider', 'status', 'processing_time', 
             'tokens_used', 'cost_estimate', 'confidence_score'
         ])
         
-        # Note: This would need to be extended to actually track individual requests
-        # For now, return summary data
         report = self.get_performance_report()
         
         for provider, stats in report['providers'].items():

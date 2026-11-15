@@ -28,10 +28,8 @@ def launch_browser(
         "Launching %s browser synchronously (headless: %s)", browser_type, headless
     )
 
-    # Start Playwright
     playwright = sync_playwright().start()
     try:
-        # Select the browser type
         launch_args = args or ["--no-sandbox", "--disable-gpu"]
         if browser_type == "chromium":
             browser = playwright.chromium.launch(headless=headless, args=launch_args)
@@ -48,10 +46,9 @@ def launch_browser(
                 "Invalid browser type. Choose 'chromium', 'firefox', or 'webkit'."
             )
 
-        elapsed_time = time.time() - start_time  # Calculate elapsed time
+        elapsed_time = time.time() - start_time
         logger.info("Browser launched in %.2f seconds", elapsed_time)
 
-        # Optionally create a context and page
         if create_context:
             context = browser.new_context()
             page = context.new_page()

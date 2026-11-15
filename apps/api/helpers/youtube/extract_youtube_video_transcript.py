@@ -15,7 +15,6 @@ logger = setup_logger(__name__)
 def get_youtube_video_id(url: str) -> str:
     if "v=" in url:
         return url.split("v=")[1].split("&")[0]
-    # Fallback for youtu.be short URLs
     if "youtu.be/" in url:
         return url.split("youtu.be/")[1].split("?")[0]
     return url

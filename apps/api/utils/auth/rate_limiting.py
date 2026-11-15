@@ -20,18 +20,14 @@ class RateLimitRule:
 
 class RateLimiter:
     def __init__(self):
-        # In-memory storage for rate limiting
-        # In production, this should use Redis
         self.request_history: Dict[str, deque] = defaultdict(lambda: deque())
         self.burst_tokens: Dict[str, Dict[str, any]] = defaultdict(lambda: {
             'tokens': 10,
             'last_refill': time.time()
         })
         
-        # Default rate limits
         self.default_limits = RateLimitRule()
         
-        # API key specific limits (can be customized per key)
         self.api_key_limits: Dict[str, RateLimitRule] = {}
     
     def set_api_key_limits(self, api_key_name: str, limits: RateLimitRule):
@@ -43,7 +39,6 @@ class RateLimiter:
         if api_key_name:
             return f"api_key:{api_key_name}"
         
-        # Fallback to IP address
         client_ip = request.client.host
         forwarded_for = request.headers.get("X-Forwarded-For")
         if forwarded_for:
@@ -69,7 +64,6 @@ class RateLimiter:
         limits = self.get_limits(api_key_name)
         current_time = time.time()
         
-        # Check burst limit using token bucket algorithm
         if not await self._check_burst_limit(client_id, limits, current_time):
             raise HTTPException(
                 status_code=429,
@@ -77,20 +71,15 @@ class RateLimiter:
                 headers={"Retry-After": "1"}
             )
         
-        # Check time-based limits
         history = self.request_history[client_id]
         
-        # Clean old entries
-        cutoff_time = current_time - 86400  # 24 hours
+        cutoff_time = current_time - 86400
         while history and history[0] < cutoff_time:
             history.popleft()
         
-        # Add current request
         history.append(current_time)
         
-        # Check limits
         if not self._check_time_limits(history, limits, current_time):
-            # Determine retry after based on which limit was exceeded
             retry_after = self._calculate_retry_after(history, limits, current_time)
             
             raise HTTPException(
@@ -114,14 +103,12 @@ class RateLimiter:
         """Check burst limit using token bucket"""
         bucket = self.burst_tokens[client_id]
         
-        # Refill tokens (1 token per second up to burst_limit)
         time_passed = current_time - bucket['last_refill']
         tokens_to_add = min(limits.burst_limit, bucket['tokens'] + time_passed)
         
         bucket['tokens'] = tokens_to_add
         bucket['last_refill'] = current_time
         
-        # Check if we have tokens available
         if bucket['tokens'] >= 1:
             bucket['tokens'] -= 1
             return True
@@ -136,19 +123,16 @@ class RateLimiter:
     ) -> bool:
         """Check time-based rate limits"""
         
-        # Check per-minute limit
         minute_ago = current_time - 60
         minute_requests = sum(1 for t in history if t > minute_ago)
         if minute_requests > limits.requests_per_minute:
             return False
         
-        # Check per-hour limit
         hour_ago = current_time - 3600
         hour_requests = sum(1 for t in history if t > hour_ago)
         if hour_requests > limits.requests_per_hour:
             return False
         
-        # Check per-day limit
         day_ago = current_time - 86400
         day_requests = sum(1 for t in history if t > day_ago)
         if day_requests > limits.requests_per_day:
@@ -164,12 +148,10 @@ class RateLimiter:
     ) -> int:
         """Calculate when client can retry"""
         
-        # Check which limit was exceeded and calculate retry time
         minute_ago = current_time - 60
         minute_requests = sum(1 for t in history if t > minute_ago)
         
         if minute_requests > limits.requests_per_minute:
-            # Find oldest request in last minute
             oldest_in_minute = min(t for t in history if t > minute_ago)
             return int(oldest_in_minute + 60 - current_time + 1)
         
@@ -177,11 +159,9 @@ class RateLimiter:
         hour_requests = sum(1 for t in history if t > hour_ago)
         
         if hour_requests > limits.requests_per_hour:
-            # Find oldest request in last hour
             oldest_in_hour = min(t for t in history if t > hour_ago)
             return int(oldest_in_hour + 3600 - current_time + 1)
         
-        # Default to 1 minute
         return 60
     
     def get_rate_limit_info(
@@ -197,7 +177,6 @@ class RateLimiter:
         
         history = self.request_history[client_id]
         
-        # Calculate remaining requests
         minute_ago = current_time - 60
         hour_ago = current_time - 3600
         day_ago = current_time - 86400
@@ -231,7 +210,6 @@ class RateLimiter:
         }
 
 
-# Global rate limiter instance
 rate_limiter = RateLimiter()
 
 

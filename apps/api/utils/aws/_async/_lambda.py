@@ -21,7 +21,6 @@ async def invoke_lambda(function_name, payload, invocation_type="RequestResponse
         )
 
         if invocation_type == "RequestResponse":
-            # Read and decode the response payload
             payload_data = await response["Payload"].read()
             payload_str = payload_data.decode("utf-8")
             response_payload = json.loads(payload_str)

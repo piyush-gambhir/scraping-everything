@@ -280,7 +280,6 @@ MODELS = [
 ]
 
 
-# Keywords for matching vehicle-related content
 VEHICLE_KEYWORDS = [
     "vehicle",
     "car",
@@ -299,7 +298,6 @@ VEHICLE_KEYWORDS = [
     "inv",
 ]
 
-# Negative Keywords to avoid
 NEGATIVE_KEYWORDS = [
     "logo",
     "logos",
@@ -346,16 +344,13 @@ STOCK_IMAGE_PATTERN = re.compile(
 )
 DEALER_DOMAIN_PATTERN = re.compile(r"pictures\.dealer\.com", re.IGNORECASE)
 
-# Enhanced VEHICLE_IMAGE_PATTERN
 VEHICLE_IMAGE_PATTERN = re.compile(
     r"(?:/|^)(images|inventory|vehicles|cars|used|new|stock|vin|OEM|certified|photos?|gallery|exterior|interior|models?)/[^/?]*\.(?:jpg|jpeg|png|webp|tiff|gif)(?:\?.*)?$",
     re.IGNORECASE,
 )
 
-# Additional Pattern for VIN Detection
 VIN_PATTERN = re.compile(r"/[A-HJ-NPR-Z0-9]{17}/", re.IGNORECASE)
 
-# Adjusted Weights
 WEIGHTS = {
     "vehicle_keywords": 1.0,
     "common_vehicle_image_patterns": 1.0,
@@ -450,42 +445,34 @@ def score_url(url: str) -> float:
         score = 0.0
         url_lower = url.lower()
 
-        # Dealer domain bonus
         if DEALER_DOMAIN_PATTERN.search(url_lower):
             score += WEIGHTS["dealer_domain_bonus"]
             logger.debug("Dealer domain bonus applied.")
 
-        # Negative keywords penalty
         if matches_negative_keywords(url):
             score += WEIGHTS["negative_keywords"]
             logger.debug("Negative keywords penalty applied.")
 
-        # Vehicle-related keywords
         if matches_vehicle_keywords(url):
             score += WEIGHTS["vehicle_keywords"]
             logger.debug("Vehicle keywords bonus applied.")
 
-        # Check for make/model-related keywords
         if matches_make_or_model_keywords(url):
             score += WEIGHTS["make_keywords"] + WEIGHTS["model_keywords"]
             logger.debug("Make/model keywords bonus applied.")
 
-        # Vehicle image patterns
         if matches_vehicle_image_pattern(url):
             score += WEIGHTS["common_vehicle_image_patterns"]
             logger.debug("Vehicle image pattern bonus applied.")
 
-        # Stock image patterns
         if matches_stock_image_pattern(url):
             score += WEIGHTS["stock_image_bonus"]
             logger.debug("Stock image pattern bonus applied.")
 
-        # Handle inventory IDs or VIN patterns
         if has_vin_pattern(url):
             score += WEIGHTS["id_pattern"]
             logger.debug("VIN pattern bonus applied.")
 
-        # Check for non-vehicle contexts (e.g., header/footer)
         if matches_non_vehicle_context(url):
             score += -0.5
             logger.debug("Non-vehicle context penalty applied.")

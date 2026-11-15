@@ -7,7 +7,6 @@ from utils.logger import setup_logger
 
 logger = setup_logger(__name__)
 
-# Optional dependencies
 try:  # noqa: SIM105
     import ffmpeg  # type: ignore[import-not-found]
 except ModuleNotFoundError:  # pragma: no cover - optional dependency at runtime
@@ -68,7 +67,6 @@ def convert_audio_format(
 
         return output_path
     except ffmpeg.Error as e:  # type: ignore[attr-defined]
-        # e.stderr is bytes
         try:
             stderr_text = e.stderr.decode()  # type: ignore[union-attr]
         except Exception:

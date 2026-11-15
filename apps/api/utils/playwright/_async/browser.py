@@ -36,7 +36,6 @@ async def launch_browser(
     try:
         launch_args = args or ["--no-sandbox", "--disable-gpu"]
         proxy_dict = proxy
-        # Global proxy rotation (if not explicitly provided)
         if (
             proxy_dict is None
             and getattr(settings, "proxies_enabled", False)

@@ -29,9 +29,9 @@ def embed_thumbnail_mutagen(audio_path, thumbnail_path):
         with open(thumbnail_path, 'rb') as img:
             audio.tags.add(
                 APIC(
-                    encoding=3,         # 3 is for utf-8
-                    mime='image/jpeg',  # image/jpeg or image/png
-                    type=3,             # 3 is for the cover image
+                    encoding=3,
+                    mime='image/jpeg',
+                    type=3,
                     desc='Cover',
                     data=img.read()
                 )
@@ -67,35 +67,29 @@ def convert_video_to_audio(
         str: Path to the output audio file if successful, None otherwise.
     """
     try:
-        # Validate input video path
         if not os.path.exists(video_path):
             logger.error(f"Input video file not found: {video_path}")
             return None
 
-        # Create output directory if it doesn't exist
         os.makedirs(output_path, exist_ok=True)
 
-        # Construct output file paths
         filename = os.path.splitext(os.path.basename(video_path))[0]
         output_audio_path = os.path.join(output_path, f"{filename}.{output_format}")
         thumbnail_path = os.path.join(output_path, f"{filename}_thumbnail.jpg")
 
-        # Check if output file already exists
         if os.path.exists(output_audio_path):
             logger.warning(f"Output file already exists: {output_audio_path}. Overwriting...")
 
-        # Step 1: Extract thumbnail
         logger.info(f"Extracting thumbnail for: {video_path}")
         (
             ffmpeg
-            .input(video_path, ss=1)  # Extract frame at 1 second
+            .input(video_path, ss=1)
             .output(thumbnail_path, vframes=1)
             .overwrite_output()
             .run(capture_stdout=True, capture_stderr=True)
         )
         logger.info(f"Thumbnail saved to: {thumbnail_path}")
 
-        # Step 2: Convert video to audio with metadata
         logger.info(f"Converting video to audio with metadata: {output_audio_path}")
         (
             ffmpeg
@@ -104,15 +98,14 @@ def convert_video_to_audio(
                 output_audio_path,
                 format=output_format,
                 acodec="libmp3lame" if output_format == "mp3" else None,
-                map_metadata=0,  # Copy metadata from input
-                vn=None,          # Exclude video stream
+                map_metadata=0,
+                vn=None,
             )
             .overwrite_output()
             .run(capture_stdout=True, capture_stderr=True)
         )
         logger.info(f"Audio converted and saved to: {output_audio_path}")
 
-        # Step 3: Embed thumbnail using mutagen
         logger.info(f"Embedding thumbnail into: {output_audio_path} using mutagen")
         success = embed_thumbnail_mutagen(output_audio_path, thumbnail_path)
         if success:
@@ -120,7 +113,6 @@ def convert_video_to_audio(
         else:
             logger.error(f"Failed to embed thumbnail into: {output_audio_path}")
 
-        # Optionally, remove the thumbnail image
         if os.path.exists(thumbnail_path):
             os.remove(thumbnail_path)
             logger.info(f"Removed temporary thumbnail file: {thumbnail_path}")

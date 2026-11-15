@@ -10,7 +10,6 @@ from utils.redis._sync.client import (
 )
 
 __all__ = [
-    # sync
     "connect_to_redis",
     "set_value",
     "get_value",
@@ -19,7 +18,6 @@ __all__ = [
     "delete_key",
 ]
 
-# Try to expose async variants if redis.asyncio is available
 try:
     from utils.redis._async.client import (
         aconnect_to_redis,
@@ -41,5 +39,3 @@ try:
     )
 except Exception:  # pragma: no cover - optional redis.asyncio at runtime
     pass
-
-

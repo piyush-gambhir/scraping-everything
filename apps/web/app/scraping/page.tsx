@@ -10,7 +10,6 @@ type ProcessingMode = "single" | "async";
 
 import { useAuth } from "@/components/auth/AuthContext";
 import Link from "next/link";
-// Local lightweight drawer (implemented at bottom)
 
 export default function ScrapingPage() {
   const { isAuthenticated } = useAuth();
@@ -25,12 +24,11 @@ export default function ScrapingPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [resultPreview, setResultPreview] = useState<string | null>(null);
   const [showDrawer, setShowDrawer] = useState(false);
-  // --- Advanced customization state --------------------------------------------------
   const [excludeTags, setExcludeTags] = useState("script, .ad, #footer");
   const [includeOnlyTags, setIncludeOnlyTags] = useState("");
   const [waitForMs, setWaitForMs] = useState(1000);
   const [timeoutMs, setTimeoutMs] = useState(30000);
-  const [maxAgeMs, setMaxAgeMs] = useState(14400000); // 4 hours
+  const [maxAgeMs, setMaxAgeMs] = useState(14400000);
   const [extractMainContent, setExtractMainContent] = useState(true);
   const [parsePdf, setParsePdf] = useState(true);
   const [stealthMode, setStealthMode] = useState(false);
@@ -41,7 +39,6 @@ export default function ScrapingPage() {
   const [rawHtml, setRawHtml] = useState(false);
   const [shotViewport, setShotViewport] = useState(false);
   const [shotFull, setShotFull] = useState(false);
-  // Newly added advanced options
   const [userAgent, setUserAgent] = useState(
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
   );
@@ -55,11 +52,9 @@ export default function ScrapingPage() {
   const [disableJs, setDisableJs] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(1280);
   const [viewportHeight, setViewportHeight] = useState(800);
-  // -----------------------------------------------------------------------------------
 
   const isAsync = mode === "async";
 
-  // Build cURL with advanced options
   const payloadForRequest = useMemo(
     () => ({
       url,
@@ -341,7 +336,7 @@ export default function ScrapingPage() {
                   </div>
                 )}
 
-                {/* Action buttons moved to header */}
+                {                                    }
                 <div className="space-y-5 border-t border-neutral-800 pt-5">
                   <div className="flex items-center gap-2">
                     <div className="w-2 h-2 bg-orange-500 rounded-full" />
@@ -659,9 +654,7 @@ function ModeOption({
   );
 }
 
-// Processing components removed
 
-// ResultCard removed per new design (no right result pane)
 
 function safeTryParse(text: string): unknown {
   try {
@@ -671,7 +664,6 @@ function safeTryParse(text: string): unknown {
   }
 }
 
-// Helpers & small components ----------------------------------------------------------
 function listFromCSV(v: string): string[] | undefined {
   const arr = v
     .split(",")
@@ -767,9 +759,7 @@ function ToggleRow({ label, checked, onChange, helper }: ToggleRowProps) {
     </div>
   );
 }
-// -------------------------------------------------------------------------------------
 
-// Drawer & CodeTabs components
 function Drawer({
   open,
   onClose,

@@ -15,7 +15,6 @@ async def save_html_to_file(html: str, file_path: str) -> None:
             logger.error("HTML content is empty. Cannot save.")
             return
 
-        # Ensure file_path is relative to project root
         if not file_path.startswith("/"):
             file_path = f"./{file_path}"
         else:
@@ -47,10 +46,8 @@ def extract_image_urls_from_html(soup: Union[str, BeautifulSoup]) -> List[str]:
         re.IGNORECASE,
     )
 
-    # Find all matching image URLs
     all_image_urls = re.findall(image_url_pattern, html)
 
-    # Remove duplicates and return the list of unique image URLs
     image_urls = list(set(all_image_urls))
     logger.info(f"Extracted {len(image_urls)} image URLs: {image_urls}")
     return image_urls
@@ -101,10 +98,10 @@ def remove_irrelevant_tags(
             "font",
             "a",
             "hr",
-            "param",  # Parameters for embedded objects
-            "base",  # Base URL elements
-            "ins",  # Typically used for ads or sponsored content
-            "del",  # Strikethrough text (often irrelevant)
+            "param",
+            "base",
+            "ins",
+            "del",
             "br",
             "img",
         ]
@@ -144,19 +141,16 @@ def remove_empty_tags(
         soup = BeautifulSoup(soup, "html.parser")
 
     while True:
-        # Find all tags that are not self-closing, not exempt, have no text, and have no child tags
         empty_tags = soup.find_all(
             lambda tag: (
                 isinstance(tag, Tag)
                 and tag.name not in self_closing_tags
                 and tag.name not in exempt_tags
                 and not tag.get_text(strip=True)
-                # No child tags at all
                 and not tag.find_all(True, recursive=False)
             )
         )
 
-        # Find <img> tags without 'src' and <a> tags without 'href'
         img_a_tags_to_remove = soup.find_all(
             lambda tag: (
                 (
@@ -229,8 +223,6 @@ def remove_inline_styles_and_scripts(soup: Union[str, BeautifulSoup]) -> Beautif
     for tag in soup.find_all(True):
         if tag.has_attr("style"):
             del tag["style"]
-        # Remove other unwanted attributes if necessary
-        # Example: Remove 'onclick', 'onmouseover', etc.
         for attr in list(tag.attrs):
             if attr.startswith("on"):
                 del tag[attr]
@@ -295,10 +287,8 @@ def remove_irrelevant_attributes(
     logger.info("Removing irrelevant attributes from tags")
 
     for tag in soup.find_all(True):
-        # Get list of current attributes
         attrs = list(tag.attrs.keys())
 
-        # Remove all attributes not in relevant_attributes
         for attr in attrs:
             if attr not in relevant_attributes:
                 del tag[attr]

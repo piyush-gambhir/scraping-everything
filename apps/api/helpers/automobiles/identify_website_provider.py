@@ -125,10 +125,3 @@ def identify_website_provider(page_soup: BeautifulSoup) -> str | None:
         logger.error(f"Error identifying website provider: {e}")
 
     return None
-
-
-# if __name__ == "__main__":
-#     page_soup = asyncio.run(extract_raw_html_soup("https://craigsbestcars.com/"))
-#     page_soup = page_soup.to_dict()
-#     page_soup = page_soup.get("data").get("html_soup")
-#     print(identify_website_provider(page_soup))

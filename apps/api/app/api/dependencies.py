@@ -8,7 +8,6 @@ from utils.monitoring.metrics import MetricsCollector
 
 logger = structlog.get_logger()
 
-# Global instances (singleton pattern)
 _extraction_engine: Optional[ExtractionEngine] = None
 _job_manager: Optional[JobManager] = None
 _metrics_collector: Optional[MetricsCollector] = None
@@ -48,7 +47,6 @@ async def get_metrics_collector() -> MetricsCollector:
     return _metrics_collector
 
 
-# Cleanup function for graceful shutdown
 async def cleanup_dependencies():
     """Clean up all dependencies on shutdown"""
     global _extraction_engine, _job_manager, _metrics_collector

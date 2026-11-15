@@ -106,7 +106,6 @@ def append_or_create_csv(file_path, data, fieldnames):
     None
     """
     try:
-        # Check if file exists, if not, create it and write the header
         file_exists = os.path.exists(file_path)
 
         with open(
@@ -115,7 +114,7 @@ def append_or_create_csv(file_path, data, fieldnames):
             writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
 
             if not file_exists:
-                writer.writeheader()  # Write header if it's a new file
+                writer.writeheader()
                 logger.info(f"Created new CSV file: {file_path}")
             else:
                 logger.info(f"Appending to existing CSV file: {file_path}")

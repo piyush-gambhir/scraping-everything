@@ -15,10 +15,8 @@ security = HTTPBearer(auto_error=False)
 
 def generate_api_key() -> Tuple[str, str]:
     """Generate a new API key and its hash"""
-    # Generate a secure random API key (32 bytes = 64 hex chars)
     api_key = f"sp_{secrets.token_urlsafe(32)}"
     
-    # Create hash for storage
     key_hash = hashlib.sha256(api_key.encode()).hexdigest()
     
     return api_key, key_hash
@@ -34,7 +32,6 @@ async def verify_api_key(
 ) -> Optional[str]:
     """Verify API key from Authorization header"""
     
-    # If no credentials provided, allow access (for development)
     if not credentials:
         return None
     
@@ -57,7 +54,6 @@ async def verify_api_key(
                 detail="Invalid or expired API key"
             )
         
-        # Update usage statistics
         await api_key_repo.update_usage(key_hash)
         
         logger.info("API key verified", 
@@ -77,7 +73,6 @@ async def require_api_key(api_key: Optional[str] = Depends(verify_api_key)) -> s
     return api_key
 
 
-# Optional API key dependency (allows access without key for development)
 async def optional_api_key(
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security)
 ) -> Optional[str]:

@@ -68,7 +68,6 @@ async def main():
         except Exception as e:
             results.append({"error": str(e)})
 
-    # Store audit in Mongo
     manager = MongoClientManager(os.getenv("MONGO_DB_URI"), os.getenv("MONGO_DB_NAME"))
     _, db = await manager.get_client_and_db()
     await db["provider_batch_audit"].insert_one({"results": results})

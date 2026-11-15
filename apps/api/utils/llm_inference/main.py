@@ -54,8 +54,6 @@ def main():
             print("Error: --file-path is required for the 'create' action.")
             return
 
-        # Prepare the batch data
-        # This is a placeholder. You should replace this with your actual data.
         requests = [
             {
                 "custom_id": "request-1",
@@ -84,11 +82,9 @@ def main():
         ]
         prepare_batch_data(requests)
 
-        # Upload the batch file
         batch_file_id = upload_batch_file(client, "batch_input.jsonl")
         print(f"Batch file uploaded with ID: {batch_file_id}")
 
-        # Create the batch job
         batch = create_batch(client, batch_file_id, args.endpoint)
         print(f"Batch job created with ID: {batch.id}")
 

@@ -1,18 +1,12 @@
-# Dockerfile for AWS Lambda (Playwright-based) build
-# Note: This image expects a lambda_requirements.txt file if used directly.
 
-# Define function directory
 ARG FUNCTION_DIR="/function"
 
-# Keep the Playwright browsers and Jammy base with the target Node runtime.
 FROM node:26.13.0-bookworm-slim AS node-runtime
 FROM mcr.microsoft.com/playwright:v1.64.0-jammy AS playwright-node24
 COPY --from=node-runtime /usr/local/ /usr/local/
 
-# Stage 1: Build Image
 FROM playwright-node24 AS build-image
 
-# Install aws-lambda-cpp build dependencies and clean up APT cache
 RUN apt-get update && \
     apt-get install -y \
     cmake \
@@ -24,58 +18,42 @@ RUN apt-get update && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-# Include global arg in this stage of the build
 ARG FUNCTION_DIR
-# Create function directory
 RUN mkdir -p ${FUNCTION_DIR}
 
-# Set working directory
 WORKDIR ${FUNCTION_DIR}
 
-# Optional: Set environment variables globally
 ENV HOME=/tmp \
     XDG_CACHE_HOME=/tmp/.cache \
     XDG_CONFIG_HOME=/tmp/.config \
     XDG_DATA_HOME=/tmp/.local/share
 
-# Ensure the overridden directories exist
 RUN mkdir -p /tmp/.cache /tmp/.config /tmp/.local/share
 
-# Install Playwright and then install the browsers
 RUN pip3 install --upgrade pip
 RUN pip3 install playwright
 RUN playwright install --with-deps
 
-# Copy requirements first to leverage Docker caching
 COPY lambda_requirements.txt ${FUNCTION_DIR}/
 
-# Install the runtime interface client and other dependencies
 RUN pip3 install -r lambda_requirements.txt --target ${FUNCTION_DIR}
 
-# Copy function code (including requirements)
 COPY . ${FUNCTION_DIR}/
 
-# Stage 2: Final Image
 FROM playwright-node24
 
-# Include global arg in this stage of the build
 ARG FUNCTION_DIR
-# Set working directory to function root directory
 WORKDIR ${FUNCTION_DIR}
 
-# Optional: Set environment variables globally in the final image as well
 ENV HOME=/tmp \
     XDG_CACHE_HOME=/tmp/.cache \
     XDG_CONFIG_HOME=/tmp/.config \
     XDG_DATA_HOME=/tmp/.local/share
 
-# Ensure the overridden directories exist in the final image
 RUN mkdir -p /tmp/.cache /tmp/.config /tmp/.local/share
 
-# Copy in the build image dependencies
 COPY --from=build-image ${FUNCTION_DIR} ${FUNCTION_DIR}/
 
-# Set entrypoint and command
 ENTRYPOINT [ "python3", "-m", "awslambdaric" ]
 CMD [ "lambda.lambda_handler" ]
 

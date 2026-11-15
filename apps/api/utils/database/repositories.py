@@ -299,7 +299,6 @@ class CacheRepository:
         
         cache_entry = result.scalar_one_or_none()
         if cache_entry:
-            # Increment hit count
             await self.session.execute(
                 update(CacheEntry)
                 .where(CacheEntry.id == cache_entry.id)
@@ -320,7 +319,6 @@ class CacheRepository:
         schema_hash = self._generate_schema_hash(schema_data)
         expires_at = datetime.utcnow() + timedelta(hours=ttl_hours)
         
-        # Delete existing cache entry if exists
         await self.session.execute(
             delete(CacheEntry).where(CacheEntry.cache_key == cache_key)
         )
@@ -357,7 +355,6 @@ class CacheRepository:
         
         stats = dict(result.first()._mapping)
         
-        # Get expired entries count
         expired_result = await self.session.execute(
             select(func.count()).where(CacheEntry.expires_at <= datetime.utcnow())
         )

@@ -30,7 +30,6 @@ class BotoClientManager:
         self.aws_access_key_id = aws_access_key_id
         self.aws_secret_access_key = aws_secret_access_key
         self.aws_region = aws_region
-        # Initialize an empty dict for this thread if it doesn't exist
         if not hasattr(self._local_storage, "clients"):
             self._local_storage.clients = {}
 

@@ -1,4 +1,3 @@
-# model_management.py
 import ollama
 
 def list_models():

@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Local deploy. Builds the Docker image and pushes to Docker Hub.
-# Run as `bash scripts/deploy.sh [production|development]`.
-#
-# Reads credentials from .env.deploy.<env> (gitignored).
-# See .env.deploy.example for the full list.
-#
-# Cloud Run / GCP path is stubbed below; uncomment once a GCP project is chosen.
 
 set -euo pipefail
 
@@ -32,7 +25,6 @@ set +a
 IMAGE_NAME="${IMAGE_NAME:-${DOCKERHUB_USERNAME}/the-scraping-project}"
 DOCKERFILE_PATH="${DOCKERFILE_PATH:-Dockerfile}"
 
-# Tag derivation: env-suffix + git short sha + UTC date
 GIT_SHA="$(git rev-parse --short HEAD)"
 UTC_DATE="$(date -u +%Y%m%d)"
 SHA_TAG="${IMAGE_NAME}:${ENV}-${UTC_DATE}-${GIT_SHA}"
@@ -56,19 +48,3 @@ docker buildx build \
 echo "==> Pushed:"
 echo "    $SHA_TAG"
 echo "    $LATEST_TAG"
-
-# --------------------------------------------------------------------------
-# Cloud Run path — uncomment once GCP_PROJECT is chosen and gcloud is set up.
-#
-# : "${GCP_PROJECT:?set GCP_PROJECT in ${DEPLOY_ENV_FILE}}"
-# : "${GCP_REGION:?set GCP_REGION in ${DEPLOY_ENV_FILE}}"
-# : "${GCP_CONFIG:?set GCP_CONFIG in ${DEPLOY_ENV_FILE}}"
-#
-# gcloud config configurations activate "$GCP_CONFIG"
-# gcloud run deploy "the-scraping-project-${ENV}" \
-#   --image "$SHA_TAG" \
-#   --region "$GCP_REGION" \
-#   --project "$GCP_PROJECT" \
-#   --platform managed \
-#   --allow-unauthenticated
-# --------------------------------------------------------------------------

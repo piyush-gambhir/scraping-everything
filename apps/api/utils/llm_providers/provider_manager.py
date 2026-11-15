@@ -76,11 +76,9 @@ class ProviderManager:
                 logger.info("Google provider initialized")
             except Exception as e:
                 logger.error("Failed to initialize Google provider", error=str(e))
-        # Azure OpenAI (basic REST impl)
         if settings.azure_openai_api_key and settings.azure_openai_endpoint:
             try:
-                # Use default deployment name from settings.app_name kebab-case as placeholder
-                deployment = "gpt-4o-mini"  # user can customize later
+                deployment = "gpt-4o-mini"
                 self.providers["azure_openai"] = AzureOpenAIProvider(
                     api_key=settings.azure_openai_api_key,
                     endpoint=settings.azure_openai_endpoint,
@@ -142,7 +140,6 @@ class ProviderManager:
             if self.provider_health.get(preferred_provider, False):
                 return await self._generate_with_provider(provider, request)
 
-        # Select provider based on strategy
         provider = self._select_provider(request, strategy)
         if not provider:
             return LLMResponse(
@@ -177,7 +174,7 @@ class ProviderManager:
             return self._select_fastest_provider(available_providers)
         elif strategy == ProviderStrategy.BALANCED:
             return self._select_balanced_provider(available_providers, request)
-        else:  # ROUND_ROBIN
+        else:
             return self._select_round_robin_provider(available_providers)
 
     def _select_cheapest_provider(
@@ -188,7 +185,6 @@ class ProviderManager:
         lowest_cost = float("inf")
 
         for name, provider in providers:
-            # Estimate cost based on prompt length
             prompt_tokens = provider.get_token_count(request.prompt)
             estimated_completion_tokens = min(request.max_tokens or 1000, 1000)
 
@@ -223,7 +219,6 @@ class ProviderManager:
         best_score = float("inf")
 
         for name, provider in providers:
-            # Calculate composite score (cost + normalized response time)
             prompt_tokens = provider.get_token_count(request.prompt)
             estimated_completion_tokens = min(request.max_tokens or 1000, 1000)
             cost = provider.estimate_cost(
@@ -231,7 +226,7 @@ class ProviderManager:
             )
 
             avg_time = self.provider_stats[name]["avg_response_time"]
-            normalized_time = avg_time / 10.0  # Normalize to cost scale
+            normalized_time = avg_time / 10.0
 
             score = cost + normalized_time
 
@@ -243,7 +238,6 @@ class ProviderManager:
 
     def _select_round_robin_provider(self, providers: List[tuple]) -> BaseLLMProvider:
         """Simple round-robin selection"""
-        # Simple implementation - can be improved with proper state tracking
         total_requests = sum(
             stats["requests"] for stats in self.provider_stats.values()
         )
@@ -266,9 +260,7 @@ class ProviderManager:
                 self.provider_health[provider_name] = True
             else:
                 self.provider_stats[provider_name]["failures"] += 1
-                # Don't immediately mark as unhealthy for single failures
 
-            # Update average response time
             stats = self.provider_stats[provider_name]
             current_avg = stats["avg_response_time"]
             total_requests = stats["requests"]
@@ -276,7 +268,6 @@ class ProviderManager:
                 current_avg * (total_requests - 1) + response.processing_time
             ) / total_requests
 
-            # Update total cost
             stats["total_cost"] += response.cost_estimate
 
             return response
@@ -285,10 +276,9 @@ class ProviderManager:
             self.provider_stats[provider_name]["failures"] += 1
             logger.error(f"Provider {provider_name} failed", error=str(e))
 
-            # Mark as unhealthy if failure rate is too high
             stats = self.provider_stats[provider_name]
             failure_rate = stats["failures"] / max(stats["requests"], 1)
-            if failure_rate > 0.5:  # 50% failure rate threshold
+            if failure_rate > 0.5:
                 self.provider_health[provider_name] = False
 
             return LLMResponse(

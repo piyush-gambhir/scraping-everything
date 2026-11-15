@@ -15,7 +15,6 @@ class AnthropicProvider(BaseLLMProvider):
         self.client = AsyncAnthropic(api_key=api_key)
         self._default_model = model or "claude-3-5-haiku-20241022"
 
-        # Pricing per 1K tokens (as of latest known rates)
         self.pricing = {
             "claude-3-5-sonnet-20241022": {"input": 0.003, "output": 0.015},
             "claude-3-5-haiku-20241022": {"input": 0.0008, "output": 0.004},
@@ -27,14 +26,11 @@ class AnthropicProvider(BaseLLMProvider):
         model = request.model or self._default_model
 
         try:
-            # Anthropic uses a different message format
             messages = [{"role": "user", "content": request.prompt}]
 
             response = await self.client.messages.create(
                 model=model,
                 max_tokens=request.max_tokens or 4096,
-                # anthropic>=1 dropped `temperature` from the signature; older
-                # models (the defaults here) still honour it via extra_body.
                 extra_body={"temperature": request.temperature},
                 system=request.system_prompt or "",
                 messages=messages,
@@ -42,7 +38,6 @@ class AnthropicProvider(BaseLLMProvider):
 
             content = response.content[0].text if response.content else ""
 
-            # Calculate tokens (Anthropic provides usage info)
             input_tokens = (
                 response.usage.input_tokens if hasattr(response, "usage") else 0
             )
@@ -87,14 +82,13 @@ class AnthropicProvider(BaseLLMProvider):
         self, prompt_tokens: int, completion_tokens: int, model: str
     ) -> float:
         if model not in self.pricing:
-            model = "claude-3-5-haiku-20241022"  # fallback
+            model = "claude-3-5-haiku-20241022"
 
         input_cost = (prompt_tokens / 1000) * self.pricing[model]["input"]
         output_cost = (completion_tokens / 1000) * self.pricing[model]["output"]
         return input_cost + output_cost
 
     def get_token_count(self, text: str) -> int:
-        # Anthropic token estimation (rough approximation)
         return len(text) // 3.5
 
     @property
@@ -142,11 +136,9 @@ class AnthropicProvider(BaseLLMProvider):
             return await asyncio.gather(*[_run(r) for r in requests])
 
         try:
-            # Build batch request array
             reqs = []
             for i, r in enumerate(requests):
                 messages = []
-                # Anthropic supports system as a separate param
                 messages.append({"role": "user", "content": r.prompt})
                 params = {
                     "model": r.model or self._default_model,
@@ -191,10 +183,8 @@ class AnthropicProvider(BaseLLMProvider):
                         raise TimeoutError("Anthropic message batch timed out")
                     await asyncio.sleep(poll_interval)
 
-                # Fetch results: prefer results_url if present
                 results_url = info.get("results_url") or info.get("result_url")
                 if not results_url:
-                    # Fallback to concurrent requests
                     semaphore = asyncio.Semaphore(8)
 
                     async def _run(req: LLMRequest) -> LLMResponse:
@@ -213,7 +203,6 @@ class AnthropicProvider(BaseLLMProvider):
                 for i, req in enumerate(requests):
                     item = by_id.get(f"req-{i}") or {}
                     resp = item.get("response") or item.get("result") or {}
-                    # Extract content: Anthropic message content is a list of blocks
                     content = ""
                     blocks = resp.get("content") or []
                     if isinstance(blocks, list) and blocks:
@@ -244,7 +233,6 @@ class AnthropicProvider(BaseLLMProvider):
                 return results
 
         except Exception:
-            # Graceful fallback
             semaphore = asyncio.Semaphore(8)
 
             async def _run(req: LLMRequest) -> LLMResponse:

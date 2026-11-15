@@ -17,7 +17,6 @@ class OpenAIProvider(BaseLLMProvider):
         self.client = AsyncOpenAI(api_key=api_key)
         self._default_model = model or "gpt-4o-mini"
 
-        # Pricing per 1K tokens (as of latest known rates)
         self.pricing = {
             "gpt-4o": {"input": 0.005, "output": 0.015},
             "gpt-4o-mini": {"input": 0.000150, "output": 0.000600},
@@ -84,7 +83,7 @@ class OpenAIProvider(BaseLLMProvider):
         self, prompt_tokens: int, completion_tokens: int, model: str
     ) -> float:
         if model not in self.pricing:
-            model = "gpt-4o-mini"  # fallback
+            model = "gpt-4o-mini"
 
         input_cost = (prompt_tokens / 1000) * self.pricing[model]["input"]
         output_cost = (completion_tokens / 1000) * self.pricing[model]["output"]
@@ -95,7 +94,6 @@ class OpenAIProvider(BaseLLMProvider):
             encoding = tiktoken.encoding_for_model(self._default_model)
             return len(encoding.encode(text))
         except:
-            # Fallback estimation: ~4 chars per token
             return len(text) // 4
 
     @property
@@ -140,7 +138,6 @@ class OpenAIProvider(BaseLLMProvider):
             return await super().generate_batch(requests)
 
         try:
-            # Build JSONL for batch requests
             lines = []
             for i, r in enumerate(requests):
                 messages = []
@@ -156,7 +153,6 @@ class OpenAIProvider(BaseLLMProvider):
                     if r.json_mode
                     else {"type": "text"},
                 }
-                # Batch item
                 lines.append(
                     json.dumps(
                         {
@@ -170,19 +166,16 @@ class OpenAIProvider(BaseLLMProvider):
 
             jsonl_bytes = ("\n".join(lines)).encode("utf-8")
 
-            # Upload file
             upload = await self.client.files.create(
                 file=("batch.jsonl", io.BytesIO(jsonl_bytes))
             )
 
-            # Create batch job
             batch = await self.client.batches.create(
                 input_file_id=upload.id,
                 endpoint="/v1/chat/completions",
                 completion_window="24h",
             )
 
-            # Poll for completion
             start = _time.time()
             poll_interval = max(1, settings.openai_batch_poll_interval)
             timeout = settings.openai_batch_timeout_seconds
@@ -201,19 +194,15 @@ class OpenAIProvider(BaseLLMProvider):
                     raise TimeoutError("OpenAI batch timed out")
                 await asyncio.sleep(poll_interval)
 
-            # Fetch results
             if getattr(b, "output_file_id", None):
                 file_content = await self.client.files.content(b.output_file_id)
-                # The content is bytes of JSONL
                 raw = file_content.read().decode("utf-8")
                 out_lines = [json.loads(l) for l in raw.splitlines() if l.strip()]
-                # Map results back to order by custom_id
                 by_id = {item.get("custom_id"): item for item in out_lines}
                 results: _List[LLMResponse] = []
                 for i in range(len(requests)):
                     item = by_id.get(f"req-{i}") or {}
                     body = item.get("response", {}).get("body", {})
-                    # Emulate normal chat response extraction
                     choices = body.get("choices") or []
                     message = choices[0].get("message", {}) if choices else {}
                     content = message.get("content", "")
@@ -238,9 +227,7 @@ class OpenAIProvider(BaseLLMProvider):
                     )
                 return results
             else:
-                # Batch failed or missing output; fallback
                 return await super().generate_batch(requests)
 
         except Exception:
-            # Graceful fallback
             return await super().generate_batch(requests)

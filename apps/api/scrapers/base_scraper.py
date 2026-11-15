@@ -25,7 +25,7 @@ class BrowserConfig(BaseModel):
     extra_headers: Dict[str, str] = {}
     cookies: List[Dict[str, Any]] = []
     proxy_url: Optional[str] = None
-    device: Optional[str] = None  # "desktop" | "mobile"
+    device: Optional[str] = None
 
 
 class ScrapingResult(BaseModel):
@@ -75,32 +75,26 @@ class BaseScraper(ABC):
                 "schema_org": [],
             }
 
-            # Title
             title_tag = soup.find("title")
             if title_tag:
                 metadata["title"] = title_tag.get_text().strip()
 
-            # Meta description
             desc_tag = soup.find("meta", attrs={"name": "description"})
             if desc_tag:
                 metadata["description"] = desc_tag.get("content", "").strip()
 
-            # Canonical URL
             canonical_tag = soup.find("link", attrs={"rel": "canonical"})
             if canonical_tag:
                 metadata["canonical_url"] = canonical_tag.get("href", url)
 
-            # Language
             html_tag = soup.find("html")
             if html_tag:
                 metadata["language"] = html_tag.get("lang", "")
 
-            # Author
             author_tag = soup.find("meta", attrs={"name": "author"})
             if author_tag:
                 metadata["author"] = author_tag.get("content", "").strip()
 
-            # Keywords
             keywords_tag = soup.find("meta", attrs={"name": "keywords"})
             if keywords_tag:
                 keywords = keywords_tag.get("content", "").strip()
@@ -108,7 +102,6 @@ class BaseScraper(ABC):
                     k.strip() for k in keywords.split(",") if k.strip()
                 ]
 
-            # Images
             images = soup.find_all("img")
             metadata["images"] = [
                 {
@@ -116,21 +109,19 @@ class BaseScraper(ABC):
                     "alt": img.get("alt", ""),
                     "title": img.get("title", ""),
                 }
-                for img in images[:10]  # Limit to first 10 images
+                for img in images[:10]
             ]
 
-            # Links
             links = soup.find_all("a", href=True)
             metadata["links"] = [
                 {
                     "href": link.get("href", ""),
-                    "text": link.get_text().strip()[:100],  # Limit text length
+                    "text": link.get_text().strip()[:100],
                     "rel": link.get("rel", []),
                 }
-                for link in links[:20]  # Limit to first 20 links
+                for link in links[:20]
             ]
 
-            # Schema.org structured data
             schema_scripts = soup.find_all("script", type="application/ld+json")
             for script in schema_scripts:
                 try:
@@ -159,7 +150,6 @@ class BaseScraper(ABC):
         try:
             soup = BeautifulSoup(content, "html.parser")
 
-            # Remove unwanted elements
             unwanted_tags = [
                 "script",
                 "style",
@@ -176,7 +166,6 @@ class BaseScraper(ABC):
                 for tag in soup.find_all(tag_name):
                     tag.decompose()
 
-            # Remove elements with common ad/navigation classes
             unwanted_classes = [
                 "advertisement",
                 "ads",
@@ -198,7 +187,6 @@ class BaseScraper(ABC):
                 ):
                     tag.decompose()
 
-            # Focus on main content areas
             main_content = None
             for selector in [
                 "main",
@@ -216,22 +204,18 @@ class BaseScraper(ABC):
             else:
                 content = str(soup.body) if soup.body else str(soup)
 
-            # Additional cleanup
             soup = BeautifulSoup(content, "html.parser")
 
-            # Remove empty elements
             for tag in soup.find_all():
                 if not tag.get_text(strip=True) and not tag.find_all(
                     ["img", "video", "iframe"]
                 ):
                     tag.decompose()
 
-            # Convert to text while preserving some structure
             text_content = soup.get_text(separator="\n", strip=True)
 
-            # Clean up excessive whitespace
             lines = [line.strip() for line in text_content.split("\n")]
-            lines = [line for line in lines if line]  # Remove empty lines
+            lines = [line for line in lines if line]
 
             return "\n".join(lines)
 

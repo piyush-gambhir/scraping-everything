@@ -59,7 +59,6 @@ def filter_sensitive_data(
                 sensitive in key.lower() for sensitive in sensitive_keys
             ):
                 if value:
-                    # Show only first 4 and last 4 characters
                     filtered[key] = (
                         f"{str(value)[:4]}...{str(value)[-4:]}"
                         if len(str(value)) > 8
@@ -78,7 +77,6 @@ def filter_sensitive_data(
                 filtered[key] = value
         return filtered
 
-    # Filter the event dict
     return _filter_dict(event_dict)
 
 
@@ -103,7 +101,6 @@ def format_exception(
 def setup_logging():
     """Configure structured logging for the application"""
 
-    # Configure processors
     processors = [
         add_timestamp,
         add_log_level,
@@ -118,13 +115,11 @@ def setup_logging():
         structlog.processors.UnicodeDecoder(),
     ]
 
-    # Add JSON renderer for production, console for development
     if settings.debug:
         processors.append(structlog.dev.ConsoleRenderer())
     else:
         processors.append(structlog.processors.JSONRenderer())
 
-    # Configure structlog
     structlog.configure(
         processors=processors,
         wrapper_class=structlog.stdlib.BoundLogger,
@@ -132,7 +127,6 @@ def setup_logging():
         cache_logger_on_first_use=True,
     )
 
-    # Configure standard library logging
     log_level = getattr(logging, settings.log_level.upper(), logging.INFO)
 
     logging.basicConfig(
@@ -141,13 +135,11 @@ def setup_logging():
         level=log_level,
     )
 
-    # Set levels for specific loggers
     logging.getLogger("uvicorn").setLevel(logging.INFO)
     logging.getLogger("fastapi").setLevel(logging.INFO)
     logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
     logging.getLogger("playwright").setLevel(logging.WARNING)
 
-    # Set more verbose logging for our components in debug mode
     if settings.debug:
         logging.getLogger("scraping_platform").setLevel(logging.DEBUG)
 
@@ -363,7 +355,6 @@ class SecurityLogger:
         )
 
 
-# Global logger instances
 request_logger = RequestLogger()
 extraction_logger = ExtractionLogger()
 performance_logger = PerformanceLogger()

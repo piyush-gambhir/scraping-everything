@@ -8,11 +8,9 @@ from utils.llm_providers.base import LLMRequest
 
 @pytest.mark.asyncio
 async def test_openai_generate_batch_fallback(monkeypatch):
-    # Force fallback path by disabling feature flag
     monkeypatch.setenv("USE_OPENAI_BATCH_API", "false")
     provider = OpenAIProvider(api_key="sk-test")
 
-    # Monkeypatch generate to avoid real API call
     async def fake_generate(req: LLMRequest):
         from utils.llm_providers.base import LLMResponse
 

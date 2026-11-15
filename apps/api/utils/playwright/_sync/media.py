@@ -18,12 +18,10 @@ def take_screenshot(page: Page, path: str = "screenshot.png", full_page: bool = 
         RuntimeError: If an error occurs while taking the screenshot.
     """
     try:
-        # Normalize the screenshot path
         screenshot_path = os.path.abspath(path)
         logger.info(f"Taking screenshot and saving to {screenshot_path}")
         logger.debug(f"Screenshot options - full_page: {full_page}")
 
-        # Take the screenshot
         page.screenshot(path=screenshot_path, full_page=full_page)
         logger.info(f"Screenshot saved successfully to {screenshot_path}")
 

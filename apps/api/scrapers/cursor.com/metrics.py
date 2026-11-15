@@ -17,10 +17,8 @@ def extract_numeric_value(text: str) -> Optional[int]:
     if not text:
         return None
 
-    # Remove commas and whitespace
     clean_text = re.sub(r"[,\s]", "", text.strip())
 
-    # Handle 'k' notation (e.g., "2.5k" -> 2500)
     if "k" in clean_text.lower():
         try:
             number = float(clean_text.lower().replace("k", ""))
@@ -28,7 +26,6 @@ def extract_numeric_value(text: str) -> Optional[int]:
         except ValueError:
             pass
 
-    # Extract just the number
     number_match = re.search(r"(\d+)", clean_text)
     if number_match:
         return int(number_match.group(1))
@@ -41,10 +38,8 @@ def extract_usage_metrics(soup: BeautifulSoup) -> Dict[str, Any]:
     metrics = {}
 
     try:
-        # Look for the usage pattern "89 / 500"
         text_content = soup.get_text()
 
-        # Find included requests pattern
         usage_match = re.search(r"(\d+)\s*/\s*(\d+)", text_content)
         if usage_match:
             used = int(usage_match.group(1))
@@ -57,9 +52,7 @@ def extract_usage_metrics(soup: BeautifulSoup) -> Dict[str, Any]:
                 "percentage": percentage,
             }
 
-        # Look for usage-based spend status
         if "Usage-Based Spend" in text_content:
-            # Look for "Off" near "Usage-Based Spend"
             spend_section = re.search(
                 r"Usage-Based Spend.*?Off", text_content, re.DOTALL | re.IGNORECASE
             )
@@ -79,21 +72,18 @@ def extract_analytics_metrics(soup: BeautifulSoup) -> Dict[str, Any]:
     try:
         text_content = soup.get_text()
 
-        # Extract Lines of Agent Edits (33,662)
         lines_match = re.search(r"([\d,]+)\s*Lines of Agent Edits", text_content)
         if lines_match:
             value = extract_numeric_value(lines_match.group(1))
             if value:
                 metrics["lines_of_agent_edits"] = value
 
-        # Extract Tabs Accepted (105)
         tabs_match = re.search(r"(\d+)\s*Tabs Accepted", text_content)
         if tabs_match:
             value = extract_numeric_value(tabs_match.group(1))
             if value:
                 metrics["tabs_accepted"] = value
 
-        # Extract Requests (152) - but not "Included Requests"
         requests_match = re.search(
             r"(\d+)\s*Requests(?!\s*included)", text_content, re.IGNORECASE
         )
@@ -115,12 +105,10 @@ def extract_user_info(soup: BeautifulSoup) -> Dict[str, Any]:
     try:
         text_content = soup.get_text()
 
-        # Extract user name (Piyush Gambhir)
         name_match = re.search(r"Piyush Gambhir", text_content)
         if name_match:
             user_info["name"] = "Piyush Gambhir"
 
-        # Extract plan (Pro)
         if "Pro" in text_content:
             user_info["plan"] = "Pro"
 
@@ -137,12 +125,10 @@ def extract_chart_data(soup: BeautifulSoup) -> Dict[str, Any]:
     try:
         text_content = soup.get_text()
 
-        # Extract date range (May 24 - Jun 01)
         date_match = re.search(r"(May \d{2} - Jun \d{2})", text_content)
         if date_match:
             chart_data["date_range"] = date_match.group(1)
 
-        # Check if chart is present
         if "highcharts" in soup.get_text().lower() or soup.find("svg"):
             chart_data["chart_present"] = True
 
@@ -172,24 +158,18 @@ async def scrape_cursor_metrics(
     try:
         logger.info(f"Starting Cursor metrics scrape for URL: {url}")
 
-        # Launch browser
         browser, playwright, context, page = await launch_browser(create_context=True)
 
-        # Navigate to dashboard
         await navigate_to_url(page=page, url=url, timeout=30000)
 
-        # Wait for content to load
         await page.wait_for_load_state("networkidle")
 
-        # Get page content
         page_content = await get_html_content(page)
         if not page_content:
             raise Exception("Failed to retrieve page content")
 
-        # Parse with BeautifulSoup
         soup = BeautifulSoup(page_content, "html.parser")
 
-        # Extract all metrics
         metrics = {
             "scraped_at": datetime.now().isoformat(),
             "url": url,
@@ -211,7 +191,6 @@ async def scrape_cursor_metrics(
         return {"success": False, "error": str(e)}
 
     finally:
-        # Cleanup
         try:
             if page:
                 await page.close()
@@ -230,7 +209,6 @@ async def main():
     print("🚀 Cursor.com Metrics Scraper")
     print("=" * 40)
 
-    # Scrape metrics
     result = await scrape_cursor_metrics()
 
     if result["success"]:
@@ -240,14 +218,12 @@ async def main():
         print(f"\n📊 Metrics (scraped at {data['scraped_at']}):")
         print("-" * 40)
 
-        # Display user info
         user_info = data.get("user_info", {})
         if user_info:
             print(
                 f"👤 User: {user_info.get('name', 'Unknown')} ({user_info.get('plan', 'Unknown')})"
             )
 
-        # Display usage metrics
         usage = data.get("usage_metrics", {})
         if "included_requests" in usage:
             req = usage["included_requests"]
@@ -256,7 +232,6 @@ async def main():
         if "usage_based_spend" in usage:
             print(f"💰 Usage-Based Spend: {usage['usage_based_spend']}")
 
-        # Display analytics
         analytics = data.get("analytics_metrics", {})
         if analytics:
             print("\n📊 Analytics:")
@@ -267,7 +242,6 @@ async def main():
             if "total_requests" in analytics:
                 print(f"   Total Requests: {analytics['total_requests']:,}")
 
-        # Display chart data
         chart = data.get("chart_data", {})
         if chart:
             print(f"\n📅 Chart Data:")
@@ -282,7 +256,3 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
-
-
-
-

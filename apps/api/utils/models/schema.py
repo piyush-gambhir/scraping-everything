@@ -66,7 +66,6 @@ class ExtractionSchema(BaseModel):
         """Convert single field to JSON Schema"""
         schema = {}
         
-        # Basic type mapping
         type_mapping = {
             FieldType.STRING: "string",
             FieldType.INTEGER: "integer", 
@@ -82,7 +81,6 @@ class ExtractionSchema(BaseModel):
         schema["type"] = type_mapping[field.type]
         schema["description"] = field.description
         
-        # Add format for special string types
         if field.type == FieldType.DATE:
             schema["format"] = "date"
         elif field.type == FieldType.URL:
@@ -90,31 +88,25 @@ class ExtractionSchema(BaseModel):
         elif field.type == FieldType.EMAIL:
             schema["format"] = "email"
         
-        # String constraints
         if field.min_length is not None:
             schema["minLength"] = field.min_length
         if field.max_length is not None:
             schema["maxLength"] = field.max_length
         
-        # Numeric constraints
         if field.min_value is not None:
             schema["minimum"] = field.min_value
         if field.max_value is not None:
             schema["maximum"] = field.max_value
         
-        # Validation pattern
         if field.validation_regex:
             schema["pattern"] = field.validation_regex
         
-        # Allowed values
         if field.allowed_values:
             schema["enum"] = field.allowed_values
         
-        # Array handling
         if field.type == FieldType.ARRAY and field.array_item_type:
             schema["items"] = {"type": type_mapping[field.array_item_type]}
         
-        # Object handling
         if field.type == FieldType.OBJECT and field.nested_fields:
             nested_properties = {}
             nested_required = []
@@ -127,7 +119,6 @@ class ExtractionSchema(BaseModel):
             schema["properties"] = nested_properties
             schema["required"] = nested_required
         
-        # Default value
         if field.default is not None:
             schema["default"] = field.default
         
@@ -185,7 +176,6 @@ class ExtractionSchema(BaseModel):
         
         prompt += "\n"
         
-        # Handle nested fields
         if field.nested_fields:
             for nested_field in field.nested_fields:
                 prompt += self._field_to_prompt(nested_field, indent + 1)
@@ -201,10 +191,8 @@ class SchemaValidator:
     def validate(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Validate and clean extracted data"""
         try:
-            # First validate against JSON schema
             validate(instance=data, schema=self.json_schema)
             
-            # Apply additional custom validations
             cleaned_data = self._apply_custom_validations(data)
             
             return {
@@ -243,7 +231,6 @@ class SchemaValidator:
         if value is None:
             return field.default if field.default is not None else None
         
-        # Type conversion
         if field.type == FieldType.STRING:
             value = str(value).strip()
         elif field.type == FieldType.INTEGER:
@@ -265,7 +252,6 @@ class SchemaValidator:
         return value
 
 
-# Predefined common schemas
 class CommonSchemas:
     
     @staticmethod

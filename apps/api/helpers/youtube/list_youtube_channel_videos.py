@@ -69,7 +69,6 @@ def list_youtube_videos_google_api(channel_id, api_key):
         logger.error("An error occurred: %s", e)
 
 
-# Replace with your YouTube Data API key and channel ID
 API_KEY = "YOUR_YOUTUBE_DATA_API_KEY"
 CHANNEL_ID = "YOUR_CHANNEL_ID"
 

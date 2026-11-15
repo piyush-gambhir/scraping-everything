@@ -11,36 +11,30 @@ logger = structlog.get_logger()
 
 
 class ErrorCode(Enum):
-    # General errors
     INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR"
     VALIDATION_ERROR = "VALIDATION_ERROR"
     NOT_FOUND = "NOT_FOUND"
     UNAUTHORIZED = "UNAUTHORIZED"
     RATE_LIMITED = "RATE_LIMITED"
     
-    # LLM Provider errors
     PROVIDER_UNAVAILABLE = "PROVIDER_UNAVAILABLE"
     PROVIDER_QUOTA_EXCEEDED = "PROVIDER_QUOTA_EXCEEDED"
     PROVIDER_AUTHENTICATION_ERROR = "PROVIDER_AUTHENTICATION_ERROR"
     PROVIDER_TIMEOUT = "PROVIDER_TIMEOUT"
     
-    # Scraping errors
     SCRAPING_FAILED = "SCRAPING_FAILED"
     INVALID_URL = "INVALID_URL"
     URL_UNREACHABLE = "URL_UNREACHABLE"
     CONTENT_BLOCKED = "CONTENT_BLOCKED"
     BROWSER_ERROR = "BROWSER_ERROR"
     
-    # Schema errors
     INVALID_SCHEMA = "INVALID_SCHEMA"
     SCHEMA_VALIDATION_FAILED = "SCHEMA_VALIDATION_FAILED"
     
-    # Job errors
     JOB_NOT_FOUND = "JOB_NOT_FOUND"
     JOB_CANCELLED = "JOB_CANCELLED"
     JOB_TIMEOUT = "JOB_TIMEOUT"
     
-    # Database errors
     DATABASE_ERROR = "DATABASE_ERROR"
     CACHE_ERROR = "CACHE_ERROR"
 
@@ -229,19 +223,17 @@ def validate_url(url: str) -> str:
     if not url:
         raise ValidationError("URL is required")
     
-    # Basic URL format validation
     url_pattern = re.compile(
-        r'^https?://'  # http:// or https://
-        r'(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,6}\.?|'  # domain...
-        r'localhost|'  # localhost...
-        r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'  # ...or ip
-        r'(?::\d+)?'  # optional port
+        r'^https?://'
+        r'(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,6}\.?|'
+        r'localhost|'
+        r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'
+        r'(?::\d+)?'
         r'(?:/?|[/?]\S+)$', re.IGNORECASE)
     
     if not url_pattern.match(url):
         raise ValidationError(f"Invalid URL format: {url}")
     
-    # Ensure URL has protocol
     if not url.startswith(('http://', 'https://')):
         url = 'https://' + url
     
@@ -263,7 +255,6 @@ def validate_schema_data(schema_data: Dict[str, Any]) -> Dict[str, Any]:
     if not schema_data['fields']:
         raise SchemaError("Schema must have at least one field")
     
-    # Validate each field
     for i, field in enumerate(schema_data['fields']):
         validate_schema_field(field, f"fields[{i}]")
     
@@ -279,12 +270,10 @@ def validate_schema_field(field: Dict[str, Any], path: str = "field") -> Dict[st
         if attr not in field:
             raise SchemaError(f"Missing required attribute '{attr}' in {path}")
     
-    # Validate field type
     valid_types = ['string', 'integer', 'float', 'boolean', 'array', 'object', 'date', 'url', 'email']
     if field['type'] not in valid_types:
         raise SchemaError(f"Invalid field type '{field['type']}' in {path}. Valid types: {valid_types}")
     
-    # Validate nested fields for object type
     if field['type'] == 'object' and 'nested_fields' in field:
         if not isinstance(field['nested_fields'], list):
             raise SchemaError(f"nested_fields must be a list in {path}")
@@ -298,7 +287,6 @@ def validate_schema_field(field: Dict[str, Any], path: str = "field") -> Dict[st
 def validate_extraction_request(request_data: Dict[str, Any]) -> Dict[str, Any]:
     """Validate extraction request data"""
     
-    # Validate URLs
     if 'urls' not in request_data or not request_data['urls']:
         raise ValidationError("At least one URL is required")
     
@@ -311,13 +299,11 @@ def validate_extraction_request(request_data: Dict[str, Any]) -> Dict[str, Any]:
     
     request_data['urls'] = validated_urls
     
-    # Validate schema
     if 'schema' not in request_data:
         raise ValidationError("Schema is required")
     
     validate_schema_data(request_data['schema'])
     
-    # Validate optional parameters
     if 'timeout' in request_data:
         timeout = request_data['timeout']
         if not isinstance(timeout, int) or timeout < 5 or timeout > 300:
@@ -353,7 +339,6 @@ class ErrorTracker:
         
         self.error_history.append(error_record)
         
-        # Keep only last 1000 errors
         if len(self.error_history) > 1000:
             self.error_history.pop(0)
     
@@ -367,5 +352,4 @@ class ErrorTracker:
         }
 
 
-# Global error tracker
 error_tracker = ErrorTracker()

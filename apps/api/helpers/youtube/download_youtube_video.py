@@ -8,7 +8,6 @@ from utils.logger import setup_logger
 logger = setup_logger(__name__)
 
 
-# Function using pytube
 async def download_youtube_video_pytube(
     url: str, output_path: str = "./tmp/youtube/videos"
 ) -> ScriptResponseModel:
@@ -17,7 +16,6 @@ async def download_youtube_video_pytube(
         os.makedirs(output_path, exist_ok=True)
         yt = YouTube(url)
 
-        # Check if streams are available
         if not yt.streams:
             logger.error("No streams available for this video.")
             return ScriptResponseModel(
@@ -30,7 +28,6 @@ async def download_youtube_video_pytube(
                 ),
             )
 
-        # Attempt to get a progressive stream first
         stream = (
             yt.streams.filter(progressive=True, file_extension="mp4")
             .order_by("resolution")
@@ -38,7 +35,6 @@ async def download_youtube_video_pytube(
             .first()
         )
         if not stream:
-            # Fallback to adaptive stream
             logger.warning(
                 "No progressive streams available, falling back to adaptive."
             )

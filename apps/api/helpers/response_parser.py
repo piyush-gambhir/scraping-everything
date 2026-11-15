@@ -37,7 +37,6 @@ def convert_script_response_to_api(
             error=error_obj,
         )
 
-    # Dict-like legacy response
     success = bool(script_response.get("success"))
     message = script_response.get("message")
     data = script_response.get("data")

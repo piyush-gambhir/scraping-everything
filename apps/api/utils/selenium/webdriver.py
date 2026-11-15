@@ -117,16 +117,13 @@ def restart_driver(driver, create_driver_func, **kwargs):
     """
     logger.info("Restarting the WebDriver...")
 
-    # Close the current driver
     if driver:
         driver.quit()
 
-    # Create a new driver
     new_driver = create_driver_func(**kwargs)
 
     logger.info("WebDriver restarted successfully.")
 
-    # Add a small delay to ensure the driver is fully initialized
     time.sleep(2)
 
     return new_driver

@@ -27,7 +27,6 @@ class Job(Base):
     completed_at = Column(DateTime, nullable=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
-    # Relationship
     extraction_results = relationship("ExtractionResult", back_populates="job", cascade="all, delete-orphan")
     
     __table_args__ = (
@@ -57,7 +56,6 @@ class ExtractionResult(Base):
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     completed_at = Column(DateTime, nullable=True)
     
-    # Relationship
     job = relationship("Job", back_populates="extraction_results")
     
     __table_args__ = (
@@ -110,7 +108,7 @@ class ApiKey(Base):
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True, index=True)
-    rate_limit = Column(Integer, default=100)  # requests per hour
+    rate_limit = Column(Integer, default=100)
     usage_count = Column(Integer, default=0)
     last_used = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)

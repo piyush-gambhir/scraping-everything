@@ -45,7 +45,6 @@ async def run_test(urls: List[str]):
 
     results = await engine.extract_batch(request)
 
-    # Store results in MongoDB
     docs = []
     for r in results:
         docs.append(
@@ -67,14 +66,12 @@ async def run_test(urls: List[str]):
     if docs:
         await mongo_crud.bulk_insert(collection_name="batch_results", docs=docs)
 
-    # Print brief summary
     ok = sum(1 for r in results if r.status.value == "completed")
     fail = len(results) - ok
     print(f"Batch completed: {ok} ok, {fail} failed")
 
 
 if __name__ == "__main__":
-    # Example static URLs; adjust as needed
     test_urls = [
         "https://example.com",
         "https://httpbin.org/html",

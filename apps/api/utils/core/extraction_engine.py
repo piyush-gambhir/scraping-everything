@@ -47,11 +47,9 @@ class ExtractionEngine:
         if not request.urls:
             return []
 
-        # Optional provider bulk path when many URLs and enabled
         if request.use_provider_bulk and len(request.urls) >= request.bulk_min_urls:
             return await self._extract_batch_with_provider_bulk(request)
 
-        # Process URLs concurrently with limit (per-URL fallback)
         semaphore = asyncio.Semaphore(5)
 
         async def process_with_semaphore(url: str) -> ExtractionResult:
@@ -61,7 +59,6 @@ class ExtractionEngine:
         tasks = [process_with_semaphore(url) for url in request.urls]
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
-        # Handle exceptions
         processed_results = []
         for i, result in enumerate(results):
             if isinstance(result, Exception):
@@ -86,7 +83,6 @@ class ExtractionEngine:
         result_id = f"{request.id}_{hash(url)}"
 
         try:
-            # Respect robots.txt – basic compliance gate
             if getattr(settings, "respect_robots", True):
                 if not is_allowed_by_robots(url):
                     return ExtractionResult(
@@ -97,14 +93,12 @@ class ExtractionEngine:
                         processing_time=time.time() - start_time,
                     )
 
-            # Check cache first if enabled
             if request.enable_caching:
                 cached_result = await self.cache_manager.get(url, request.schema)
                 if cached_result:
                     logger.info("Cache hit", url=url)
                     return cached_result
 
-            # Step 1: Scrape the content
             scraper = await self._get_scraper(request)
             options: Dict[str, Any] = {}
             if request.handle_infinite_scroll:
@@ -134,7 +128,6 @@ class ExtractionEngine:
                     processing_time=time.time() - start_time,
                 )
 
-            # Step 2: Parse schema
             try:
                 schema = ExtractionSchema(**request.schema)
                 validator = SchemaValidator(schema)
@@ -147,19 +140,16 @@ class ExtractionEngine:
                     processing_time=time.time() - start_time,
                 )
 
-            # Step 3: Prepare LLM request
-            # Intelligent chunking for large content
             content_for_llm = scraping_result.content
-            max_chars = 40_000  # ~10k tokens rough
+            max_chars = 40_000
             if len(content_for_llm) > max_chars:
                 chunks = self._chunk_content(content_for_llm, max_chars)
                 content_for_llm = "\n\n".join(
                     chunks[:3]
-                )  # limit to first 3 chunks initially
+                )
 
             llm_prompt = self._build_extraction_prompt(schema, content_for_llm)
 
-            # Apply token compression if enabled
             if request.enable_compression:
                 llm_prompt = self.token_compressor.compress(llm_prompt)
 
@@ -171,14 +161,12 @@ class ExtractionEngine:
                 json_mode=True,
             )
 
-            # Step 4: Get LLM response
             provider_strategy = self._get_provider_strategy(request)
             llm_response = await self.provider_manager.generate(
                 llm_request,
                 preferred_provider=request.preferred_provider,
                 strategy=provider_strategy,
             )
-            # Intelligent failover: retry with alternate strategies
             if not llm_response.success:
                 alt_strategies = [
                     ProviderStrategy.PERFORMANCE,
@@ -206,13 +194,10 @@ class ExtractionEngine:
                     model_used=llm_response.model,
                 )
 
-            # Step 5: Parse and validate extracted data
             try:
                 extracted_data = json.loads(llm_response.content)
-                # De-alias: if LLM returned aliased keys plus '_map', restore originals
                 if isinstance(extracted_data, dict) and "_map" in extracted_data:
                     alias_map = extracted_data.get("_map") or {}
-                    # Move aliased top-level keys back to originals
                     restored: Dict[str, Any] = {}
                     for k, v in extracted_data.items():
                         if k == "_map":
@@ -248,7 +233,6 @@ class ExtractionEngine:
                     ),
                 )
 
-                # Optional: Post-processing (summary/entities)
                 if result.status == ExtractionStatus.COMPLETED:
                     try:
                         if request.summarize:
@@ -285,10 +269,8 @@ class ExtractionEngine:
                                 except Exception:
                                     pass
                     except Exception:
-                        # Post-processing is best-effort
                         pass
 
-                # Cache successful results
                 if (
                     request.enable_caching
                     and result.status == ExtractionStatus.COMPLETED
@@ -322,13 +304,10 @@ class ExtractionEngine:
 
     def _build_extraction_prompt(self, schema: ExtractionSchema, content: str) -> str:
         """Build the extraction prompt for LLM"""
-        # Token compression: compress schema prompt and optionally remap field names to numeric keys
         prompt = schema.to_llm_prompt()
         compressed_prompt = self.token_compressor.compress(prompt)
-        # Build numeric field mapping to reduce output token usage
         json_schema = schema.to_json_schema()
         field_map = self.token_compressor.create_field_mapping(json_schema)
-        # Keep a simple numeric alias map for top-level fields only
         numeric_map = {}
         idx = 1
         for field_name in json_schema.get("properties", {}).keys():
@@ -369,7 +348,6 @@ class ExtractionEngine:
 
     def _get_provider_strategy(self, request: ExtractionRequest) -> ProviderStrategy:
         """Determine provider selection strategy"""
-        # Could be made configurable per request
         return ProviderStrategy.COST_OPTIMIZED
 
     async def _get_scraper(self, request: ExtractionRequest) -> PlaywrightScraper:
@@ -399,7 +377,6 @@ class ExtractionEngine:
         Current implementation still operates per-URL scraping, but combines
         LLM generations when possible via provider.generate_batch(...).
         """
-        # 1) Scrape all URLs concurrently (content prep is still per-URL)
         semaphore = asyncio.Semaphore(5)
 
         async def scrape_only(url: str) -> tuple[str, str, Dict[str, Any]]:
@@ -419,7 +396,6 @@ class ExtractionEngine:
 
         scraped = await asyncio.gather(*[scrape_only(u) for u in request.urls])
 
-        # 2) Build LLM requests for all scraped contents
         try:
             schema = ExtractionSchema(**request.schema)
             validator = SchemaValidator(schema)
@@ -459,23 +435,18 @@ class ExtractionEngine:
                 )
             )
 
-        # 3) Use provider bulk path (if provider supports) else fallback to sequential
         provider = self.provider_manager
         provider_strategy = self._get_provider_strategy(request)
-        # For now, route to the current preferred or selected provider's bulk
-        # by calling generate_batch on the concrete provider selected for first request
         selected_provider = provider._select_provider(
             llm_requests[0], provider_strategy
         )
         if selected_provider is None:
-            # Fallback: sequential per request via engine
             return await self.extract_batch(
                 ExtractionRequest(**{**request.dict(), "use_provider_bulk": False})
             )
 
         responses = await selected_provider.generate_batch(llm_requests)
 
-        # 4) Validate and assemble results
         results: List[ExtractionResult] = []
         for i, resp in enumerate(responses):
             url = request.urls[i]
@@ -538,7 +509,6 @@ class ExtractionEngine:
         if not data:
             return 0.0
 
-        # Simple scoring based on field completeness
         total_fields = len(data)
         populated_fields = sum(
             1 for value in data.values() if value is not None and value != ""

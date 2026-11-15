@@ -25,10 +25,10 @@ class AppException(Exception):
             "message": self.message,
             "type": getattr(
                 self.error_type, "value", str(self.error_type)
-            ),  # Safe fallback
+            ),
             "code": getattr(
                 self.error_code, "value", str(self.error_code)
-            ),  # Safe fallback
+            ),
             "param": self.param,
         }
 
