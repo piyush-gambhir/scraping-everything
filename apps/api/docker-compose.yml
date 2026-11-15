@@ -51,37 +51,37 @@ services:
     restart: unless-stopped
 
   scraping-platform:
-    build:
+    build: 
       context: .
       dockerfile: Dockerfile
     container_name: scraping-app
     environment:
       DATABASE_URL: postgresql://scraping_user:scraping_pass@postgres:5432/scraping_db
-
+      
       REDIS_URL: redis://redis:6379
-
+      
       APP_NAME: "Intelligent Web Scraping Platform"
       DEBUG: "false"
       LOG_LEVEL: INFO
       API_HOST: 0.0.0.0
       API_PORT: 8000
       API_WORKERS: 4
-
+      
       HEADLESS_BROWSER: "true"
       BROWSER_TIMEOUT: 30
       MAX_CONCURRENT_BROWSERS: 3
-
+      
       ENABLE_TOKEN_COMPRESSION: "true"
       ENABLE_CACHING: "true"
       CACHE_TTL: 3600
-
+      
       ENABLE_PROMETHEUS: "true"
       PROMETHEUS_PORT: 9090
-
+      
       OPENAI_API_KEY: ""
       ANTHROPIC_API_KEY: ""
       GOOGLE_API_KEY: ""
-
+      
       JOB_WORKERS: 3
     ports:
       - "8000:8000"

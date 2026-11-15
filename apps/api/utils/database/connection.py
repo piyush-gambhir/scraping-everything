@@ -74,9 +74,9 @@ async def init_database():
     try:
         async with async_engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-
+        
         logger.info("Database initialized successfully")
-
+        
     except Exception as e:
         logger.error("Failed to initialize database", error=str(e))
         raise
@@ -88,6 +88,6 @@ async def close_database():
         await async_engine.dispose()
         sync_engine.dispose()
         logger.info("Database connections closed")
-
+        
     except Exception as e:
         logger.error("Error closing database connections", error=str(e))
