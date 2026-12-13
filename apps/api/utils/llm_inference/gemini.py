@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-import google.generativeai as genai
+from google import genai
 
 
 async def gemini_chat(
@@ -10,7 +10,6 @@ async def gemini_chat(
     api_key = api_key or os.getenv("GOOGLE_API_KEY")
     if not api_key:
         raise ValueError("Missing GOOGLE_API_KEY")
-    genai.configure(api_key=api_key)
-    m = genai.GenerativeModel(model)
-    resp = await m.generate_content_async(prompt)
+    client = genai.Client(api_key=api_key)
+    resp = await client.aio.models.generate_content(model=model, contents=prompt)
     return resp.text or ""

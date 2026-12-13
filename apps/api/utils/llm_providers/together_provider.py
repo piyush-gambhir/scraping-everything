@@ -1,6 +1,6 @@
 from typing import List
 import time
-import httpx
+from together import AsyncTogether
 
 from .base import BaseLLMProvider, LLMRequest, LLMResponse, ProviderCapabilities
 
@@ -11,7 +11,9 @@ class TogetherProvider(BaseLLMProvider):
     ):
         super().__init__(api_key, model)
         self._default_model = model
-        self.base_url = "https://api.together.xyz/v1/chat/completions"
+        # 60s timeout and no SDK retries: errors come back to the caller
+        # as success=False.
+        self.client = AsyncTogether(api_key=api_key, max_retries=0, timeout=60)
         self.pricing = {"default": {"input": 0.0004, "output": 0.0008}}
 
     async def generate(self, request: LLMRequest) -> LLMResponse:
@@ -22,10 +24,6 @@ class TogetherProvider(BaseLLMProvider):
                 messages.append({"role": "system", "content": request.system_prompt})
             messages.append({"role": "user", "content": request.prompt})
 
-            headers = {
-                "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": "application/json",
-            }
             body = {
                 "model": request.model or self._default_model,
                 "messages": messages,
@@ -37,18 +35,15 @@ class TogetherProvider(BaseLLMProvider):
             }
             body = {k: v for k, v in body.items() if v is not None}
 
-            async with httpx.AsyncClient(timeout=60) as client:
-                resp = await client.post(self.base_url, headers=headers, json=body)
-                resp.raise_for_status()
-                data = resp.json()
+            data = await self.client.chat.completions.create(**body)
 
-            content = (
-                (data.get("choices") or [{}])[0].get("message", {}).get("content", "")
+            content = data.choices[0].message.content if data.choices else ""
+            usage = data.usage
+            prompt_tokens = usage.prompt_tokens if usage else 0
+            completion_tokens = usage.completion_tokens if usage else 0
+            total_tokens = (
+                usage.total_tokens if usage else prompt_tokens + completion_tokens
             )
-            usage = data.get("usage") or {}
-            prompt_tokens = usage.get("prompt_tokens", 0)
-            completion_tokens = usage.get("completion_tokens", 0)
-            total_tokens = usage.get("total_tokens", prompt_tokens + completion_tokens)
 
             return LLMResponse(
                 content=content,
