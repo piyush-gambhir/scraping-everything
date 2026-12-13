@@ -1,18 +1,46 @@
 import time
 from typing import List, Optional
 import asyncio
-import httpx
-import json
 import time as _time
 from app.config import settings
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 from .base import BaseLLMProvider, LLMRequest, LLMResponse, ProviderCapabilities
+
+# Overall deadline for one generate() call, retries included.
+GENERATE_DEADLINE_SECONDS = 600
 
 
 class GoogleProvider(BaseLLMProvider):
     def __init__(self, api_key: str, model: Optional[str] = None):
         super().__init__(api_key, model)
-        genai.configure(api_key=api_key)
+        # Same policy as google-generativeai's default for generate_content:
+        # retry only 503, backoff from 1s (x1.3, capped at 10s), all within
+        # one 600s deadline. The SDK also retries timeouts and connection
+        # errors, so generate() enforces the overall deadline itself.
+        self.client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=600_000,
+                retry_options=types.HttpRetryOptions(
+                    attempts=67,
+                    initial_delay=1.0,
+                    max_delay=10.0,
+                    exp_base=1.3,
+                    jitter=0.0,
+                    http_status_codes=[503],
+                ),
+            ),
+        )
+        # Batch calls: 60s timeout and no retries. Any failure falls back to
+        # per-request generate.
+        self.batch_client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=60_000,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
+        )
         self._default_model = model or "gemini-1.5-flash"
 
         self.pricing = {
@@ -26,8 +54,6 @@ class GoogleProvider(BaseLLMProvider):
         model_name = request.model or self._default_model
 
         try:
-            model = genai.GenerativeModel(model_name)
-
             prompt_parts = []
             if request.system_prompt:
                 prompt_parts.append(f"System: {request.system_prompt}")
@@ -35,16 +61,33 @@ class GoogleProvider(BaseLLMProvider):
 
             full_prompt = "\n\n".join(prompt_parts)
 
-            generation_config = genai.types.GenerationConfig(
+            generation_config = types.GenerateContentConfig(
                 max_output_tokens=request.max_tokens,
                 temperature=request.temperature,
             )
 
-            response = await model.generate_content_async(
-                full_prompt, generation_config=generation_config
-            )
+            try:
+                response = await asyncio.wait_for(
+                    self.client.aio.models.generate_content(
+                        model=model_name,
+                        contents=full_prompt,
+                        config=generation_config,
+                    ),
+                    timeout=GENERATE_DEADLINE_SECONDS,
+                )
+            except TimeoutError:
+                raise TimeoutError(
+                    f"Gemini request exceeded {GENERATE_DEADLINE_SECONDS}s deadline"
+                )
 
-            content = response.text if response.text else ""
+            # A response with no text (blocked or empty) is reported as a
+            # failure, as response.text raised in google-generativeai.
+            if response.text is None:
+                raise ValueError(
+                    "Gemini response has no text "
+                    f"(prompt_feedback={response.prompt_feedback})"
+                )
+            content = response.text
 
             input_tokens = self.get_token_count(full_prompt)
             output_tokens = self.get_token_count(content)
@@ -143,79 +186,83 @@ class GoogleProvider(BaseLLMProvider):
             return await asyncio.gather(*[_run(r) for r in requests])
 
         try:
-            lines = []
-            for i, r in enumerate(requests):
+            src = []
+            for r in requests:
                 parts = []
                 if r.system_prompt:
                     parts.append(f"System: {r.system_prompt}")
                 parts.append(f"User: {r.prompt}")
-                payload = {
-                    "custom_id": f"req-{i}",
-                    "model": r.model or self._default_model,
-                    "input": "\n\n".join(parts),
-                    "max_output_tokens": r.max_tokens,
-                    "temperature": r.temperature,
-                }
-                lines.append(json.dumps(payload))
-
-            jsonl = "\n".join(lines)
-
-            endpoint = (
-                settings.gemini_batch_endpoint
-                or "https://generativelanguage.googleapis.com/v1beta/batches"
-            )
-            headers = {"Content-Type": "application/json"}
-
-            async with httpx.AsyncClient(timeout=60) as client:
-                create = await client.post(
-                    endpoint,
-                    params={"key": settings.google_api_key},
-                    json={"requests_jsonl": jsonl, "model": self._default_model},
-                    headers=headers,
-                )
-                create.raise_for_status()
-                job = create.json()
-                job_id = job.get("name") or job.get("id")
-
-                start = _time.time()
-                poll_interval = 3
-                timeout = 300
-                while True:
-                    status = await client.get(
-                        f"{endpoint}/{job_id}", params={"key": settings.google_api_key}
+                src.append(
+                    types.InlinedRequest(
+                        contents="\n\n".join(parts),
+                        config=types.GenerateContentConfig(
+                            max_output_tokens=r.max_tokens,
+                            temperature=r.temperature,
+                        ),
                     )
-                    status.raise_for_status()
-                    info = status.json()
-                    if info.get("done") or info.get("state") in ("SUCCEEDED", "FAILED"):
-                        break
-                    if _time.time() - start > timeout:
-                        raise TimeoutError("Gemini batch timed out")
-                    await asyncio.sleep(poll_interval)
-
-                outputs = info.get("result", {}).get("responses", []) or info.get(
-                    "responses", []
                 )
-                results: List[LLMResponse] = []
-                for i, out in enumerate(outputs):
-                    content = out.get("text", "") or out.get("content", "")
-                    input_tokens = self.get_token_count(requests[i].prompt)
-                    output_tokens = self.get_token_count(content)
-                    results.append(
-                        LLMResponse(
-                            content=content,
-                            tokens_used=input_tokens + output_tokens,
-                            cost_estimate=self.estimate_cost(
-                                input_tokens,
-                                output_tokens,
-                                requests[i].model or self._default_model,
-                            ),
-                            provider="google",
-                            model=requests[i].model or self._default_model,
-                            processing_time=0.0,
-                            success=True,
-                        )
+
+            client = self.batch_client.aio
+            job = await client.batches.create(model=self._default_model, src=src)
+
+            start = _time.time()
+            poll_interval = 3
+            timeout = 300
+            while True:
+                job = await client.batches.get(name=job.name)
+                if job.done:
+                    break
+                if _time.time() - start > timeout:
+                    # Cancel so the fallback below does not pay twice.
+                    try:
+                        await client.batches.cancel(name=job.name)
+                    except Exception:
+                        pass
+                    raise TimeoutError("Gemini batch timed out")
+                await asyncio.sleep(poll_interval)
+
+            outputs = (job.dest.inlined_responses if job.dest else None) or []
+            # A failed, cancelled or expired job, or one with missing
+            # responses, goes to the per-request fallback instead of
+            # returning fewer results than requests.
+            if job.state != types.JobState.JOB_STATE_SUCCEEDED or len(outputs) != len(
+                requests
+            ):
+                raise RuntimeError(
+                    f"Gemini batch ended in {job.state} with "
+                    f"{len(outputs)}/{len(requests)} responses"
+                )
+            results: List[LLMResponse] = []
+            for i, out in enumerate(outputs):
+                text = out.response.text if out.response else None
+                content = text or ""
+                error_message = None
+                if out.error is not None:
+                    error_message = out.error.message or "Gemini batch item failed"
+                elif text is None:
+                    error_message = (
+                        "Gemini response has no text (prompt_feedback="
+                        f"{out.response.prompt_feedback if out.response else None})"
                     )
-                return results
+                input_tokens = self.get_token_count(requests[i].prompt)
+                output_tokens = self.get_token_count(content)
+                results.append(
+                    LLMResponse(
+                        content=content,
+                        tokens_used=input_tokens + output_tokens,
+                        cost_estimate=self.estimate_cost(
+                            input_tokens,
+                            output_tokens,
+                            requests[i].model or self._default_model,
+                        ),
+                        provider="google",
+                        model=requests[i].model or self._default_model,
+                        processing_time=0.0,
+                        success=error_message is None,
+                        error_message=error_message,
+                    )
+                )
+            return results
 
         except Exception:
             semaphore = asyncio.Semaphore(8)

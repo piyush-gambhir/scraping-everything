@@ -1,8 +1,6 @@
 import time
 from typing import List, Optional
 import asyncio
-import httpx
-import json
 import time as _time
 from app.config import settings
 from anthropic import AsyncAnthropic
@@ -149,88 +147,81 @@ class AnthropicProvider(BaseLLMProvider):
                     params["system"] = r.system_prompt
                 reqs.append({"custom_id": f"req-{i}", "params": params})
 
-            headers = {
-                "x-api-key": self.api_key,
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json",
-            }
+            # No SDK retries and a 60s timeout: any failure falls back to
+            # per-request generate below, which has its own retries.
+            client = self.client.with_options(max_retries=0, timeout=60)
 
-            async with httpx.AsyncClient(timeout=60) as client:
-                create = await client.post(
-                    "https://api.anthropic.com/v1/messages/batches",
-                    headers=headers,
-                    json={"requests": reqs},
+            batch = await client.messages.batches.create(requests=reqs)
+
+            batch_id = batch.id
+            start = _time.time()
+            poll_interval = 3
+            timeout = 300
+
+            while True:
+                info = await client.messages.batches.retrieve(batch_id)
+                if info.processing_status == "ended":
+                    break
+                if _time.time() - start > timeout:
+                    # Cancel so the fallback below does not pay twice.
+                    try:
+                        await client.messages.batches.cancel(batch_id)
+                    except Exception:
+                        pass
+                    raise TimeoutError("Anthropic message batch timed out")
+                await asyncio.sleep(poll_interval)
+
+            if not info.results_url:
+                semaphore = asyncio.Semaphore(8)
+
+                async def _run(req: LLMRequest) -> LLMResponse:
+                    async with semaphore:
+                        return await self.generate(req)
+
+                return await asyncio.gather(*[_run(r) for r in requests])
+
+            by_id = {}
+            async for item in await client.messages.batches.results(batch_id):
+                by_id[item.custom_id] = item
+
+            results: List[LLMResponse] = []
+            for i, req in enumerate(requests):
+                item = by_id.get(f"req-{i}")
+                content = ""
+                input_tokens = 0
+                output_tokens = 0
+                error_message = None
+                if item is None:
+                    error_message = "Anthropic batch result missing"
+                elif item.result.type == "errored":
+                    error_message = item.result.error.error.message
+                elif item.result.type != "succeeded":
+                    error_message = f"Anthropic batch request {item.result.type}"
+                else:
+                    message = item.result.message
+                    texts = [getattr(b, "text", "") for b in message.content or []]
+                    content = "\n".join([t for t in texts if t])
+                    input_tokens = message.usage.input_tokens or 0
+                    output_tokens = message.usage.output_tokens or 0
+                total_tokens = input_tokens + output_tokens
+
+                results.append(
+                    LLMResponse(
+                        content=content,
+                        tokens_used=total_tokens,
+                        cost_estimate=self.estimate_cost(
+                            input_tokens,
+                            output_tokens,
+                            req.model or self._default_model,
+                        ),
+                        provider="anthropic",
+                        model=req.model or self._default_model,
+                        processing_time=0.0,
+                        success=error_message is None,
+                        error_message=error_message,
+                    )
                 )
-                create.raise_for_status()
-                batch = create.json()
-
-                batch_id = batch.get("id")
-                start = _time.time()
-                poll_interval = 3
-                timeout = 300
-
-                while True:
-                    status_resp = await client.get(
-                        f"https://api.anthropic.com/v1/messages/batches/{batch_id}",
-                        headers=headers,
-                    )
-                    status_resp.raise_for_status()
-                    info = status_resp.json()
-                    processing = info.get("processing_status") or info.get("status")
-                    if processing in ("ended", "completed", "complete", "failed"):
-                        break
-                    if _time.time() - start > timeout:
-                        raise TimeoutError("Anthropic message batch timed out")
-                    await asyncio.sleep(poll_interval)
-
-                results_url = info.get("results_url") or info.get("result_url")
-                if not results_url:
-                    semaphore = asyncio.Semaphore(8)
-
-                    async def _run(req: LLMRequest) -> LLMResponse:
-                        async with semaphore:
-                            return await self.generate(req)
-
-                    return await asyncio.gather(*[_run(r) for r in requests])
-
-                rget = await client.get(results_url, headers=headers)
-                rget.raise_for_status()
-                raw = rget.text
-                lines = [json.loads(l) for l in raw.splitlines() if l.strip()]
-                by_id = {item.get("custom_id"): item for item in lines}
-
-                results: List[LLMResponse] = []
-                for i, req in enumerate(requests):
-                    item = by_id.get(f"req-{i}") or {}
-                    resp = item.get("response") or item.get("result") or {}
-                    content = ""
-                    blocks = resp.get("content") or []
-                    if isinstance(blocks, list) and blocks:
-                        texts = [
-                            b.get("text", "") for b in blocks if isinstance(b, dict)
-                        ]
-                        content = "\n".join([t for t in texts if t])
-                    usage = resp.get("usage") or {}
-                    input_tokens = usage.get("input_tokens", 0)
-                    output_tokens = usage.get("output_tokens", 0)
-                    total_tokens = (input_tokens or 0) + (output_tokens or 0)
-
-                    results.append(
-                        LLMResponse(
-                            content=content,
-                            tokens_used=total_tokens,
-                            cost_estimate=self.estimate_cost(
-                                input_tokens or 0,
-                                output_tokens or 0,
-                                req.model or self._default_model,
-                            ),
-                            provider="anthropic",
-                            model=req.model or self._default_model,
-                            processing_time=0.0,
-                            success=True,
-                        )
-                    )
-                return results
+            return results
 
         except Exception:
             semaphore = asyncio.Semaphore(8)
