@@ -37,7 +37,7 @@ class TogetherProvider(BaseLLMProvider):
 
             data = await self.client.chat.completions.create(**body)
 
-            content = data.choices[0].message.content if data.choices else ""
+            content = (data.choices[0].message.content if data.choices else None) or ""
             usage = data.usage
             prompt_tokens = usage.prompt_tokens if usage else 0
             completion_tokens = usage.completion_tokens if usage else 0

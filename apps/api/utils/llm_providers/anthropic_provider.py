@@ -163,6 +163,11 @@ class AnthropicProvider(BaseLLMProvider):
                 if info.processing_status == "ended":
                     break
                 if _time.time() - start > timeout:
+                    # Cancel so the fallback below does not pay twice.
+                    try:
+                        await client.messages.batches.cancel(batch_id)
+                    except Exception:
+                        pass
                     raise TimeoutError("Anthropic message batch timed out")
                 await asyncio.sleep(poll_interval)
 
@@ -185,9 +190,14 @@ class AnthropicProvider(BaseLLMProvider):
                 content = ""
                 input_tokens = 0
                 output_tokens = 0
-                # Errored, canceled, expired or missing results return empty
-                # content and zero tokens, still with success=True.
-                if item is not None and item.result.type == "succeeded":
+                error_message = None
+                if item is None:
+                    error_message = "Anthropic batch result missing"
+                elif item.result.type == "errored":
+                    error_message = item.result.error.error.message
+                elif item.result.type != "succeeded":
+                    error_message = f"Anthropic batch request {item.result.type}"
+                else:
                     message = item.result.message
                     texts = [getattr(b, "text", "") for b in message.content or []]
                     content = "\n".join([t for t in texts if t])
@@ -207,7 +217,8 @@ class AnthropicProvider(BaseLLMProvider):
                         provider="anthropic",
                         model=req.model or self._default_model,
                         processing_time=0.0,
-                        success=True,
+                        success=error_message is None,
+                        error_message=error_message,
                     )
                 )
             return results

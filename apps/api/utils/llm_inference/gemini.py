@@ -10,6 +10,6 @@ async def gemini_chat(
     api_key = api_key or os.getenv("GOOGLE_API_KEY")
     if not api_key:
         raise ValueError("Missing GOOGLE_API_KEY")
-    client = genai.Client(api_key=api_key)
-    resp = await client.aio.models.generate_content(model=model, contents=prompt)
+    async with genai.Client(api_key=api_key).aio as client:
+        resp = await client.models.generate_content(model=model, contents=prompt)
     return resp.text or ""

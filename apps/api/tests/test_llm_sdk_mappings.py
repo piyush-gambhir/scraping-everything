@@ -138,7 +138,8 @@ async def test_anthropic_batch_maps_results(monkeypatch):
 
     assert [r.content for r in res] == ["answer", ""]
     assert [r.tokens_used for r in res] == [14, 0]
-    assert all(r.success for r in res)
+    assert [r.success for r in res] == [True, False]
+    assert res[1].error_message == "x"
 
 
 @pytest.mark.asyncio
@@ -200,4 +201,61 @@ async def test_google_batch_maps_inlined_responses(monkeypatch):
     )
 
     assert [r.content for r in res] == ["out", ""]
-    assert all(r.success for r in res)
+    assert [r.success for r in res] == [True, False]
+    assert res[1].error_message == "bad"
+
+
+def _ok_response(text):
+    return gtypes.InlinedResponse(
+        response=gtypes.GenerateContentResponse(
+            candidates=[
+                gtypes.Candidate(
+                    content=gtypes.Content(role="model", parts=[gtypes.Part(text=text)])
+                )
+            ]
+        )
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "state,outputs",
+    [
+        (gtypes.JobState.JOB_STATE_FAILED, None),  # failed job, no dest
+        (gtypes.JobState.JOB_STATE_SUCCEEDED, ["only one"]),  # short list
+    ],
+)
+async def test_google_batch_falls_back_when_job_incomplete(monkeypatch, state, outputs):
+    from utils.llm_providers.base import LLMResponse
+
+    monkeypatch.setattr(settings, "use_gemini_batch_api", True)
+    provider = GoogleProvider(api_key="test")
+    dest = (
+        gtypes.BatchJobDestination(inlined_responses=[_ok_response(t) for t in outputs])
+        if outputs
+        else None
+    )
+    job = gtypes.BatchJob(name="batches/1", state=state, dest=dest)
+    batches = SimpleNamespace(
+        create=AsyncMock(return_value=job), get=AsyncMock(return_value=job)
+    )
+    provider.batch_client = SimpleNamespace(aio=SimpleNamespace(batches=batches))
+
+    async def fake_generate(req):
+        return LLMResponse(
+            content=f"direct {req.prompt}",
+            tokens_used=0,
+            cost_estimate=0.0,
+            provider="google",
+            model=provider.default_model,
+            processing_time=0.0,
+            success=True,
+        )
+
+    provider.generate = fake_generate
+
+    res = await provider.generate_batch(
+        [LLMRequest(prompt="a"), LLMRequest(prompt="b")]
+    )
+
+    assert [r.content for r in res] == ["direct a", "direct b"]

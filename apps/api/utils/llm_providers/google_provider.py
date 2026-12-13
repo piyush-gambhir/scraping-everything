@@ -7,13 +7,17 @@ from google import genai
 from google.genai import types
 from .base import BaseLLMProvider, LLMRequest, LLMResponse, ProviderCapabilities
 
+# Overall deadline for one generate() call, retries included.
+GENERATE_DEADLINE_SECONDS = 600
+
 
 class GoogleProvider(BaseLLMProvider):
     def __init__(self, api_key: str, model: Optional[str] = None):
         super().__init__(api_key, model)
         # Same policy as google-generativeai's default for generate_content:
-        # retry only 503, backoff from 1s (x1.3, capped at 10s) for about
-        # 600s, 600s timeout per call.
+        # retry only 503, backoff from 1s (x1.3, capped at 10s), all within
+        # one 600s deadline. The SDK also retries timeouts and connection
+        # errors, so generate() enforces the overall deadline itself.
         self.client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
@@ -62,9 +66,19 @@ class GoogleProvider(BaseLLMProvider):
                 temperature=request.temperature,
             )
 
-            response = await self.client.aio.models.generate_content(
-                model=model_name, contents=full_prompt, config=generation_config
-            )
+            try:
+                response = await asyncio.wait_for(
+                    self.client.aio.models.generate_content(
+                        model=model_name,
+                        contents=full_prompt,
+                        config=generation_config,
+                    ),
+                    timeout=GENERATE_DEADLINE_SECONDS,
+                )
+            except TimeoutError:
+                raise TimeoutError(
+                    f"Gemini request exceeded {GENERATE_DEADLINE_SECONDS}s deadline"
+                )
 
             # A response with no text (blocked or empty) is reported as a
             # failure, as response.text raised in google-generativeai.
@@ -199,13 +213,37 @@ class GoogleProvider(BaseLLMProvider):
                 if job.done:
                     break
                 if _time.time() - start > timeout:
+                    # Cancel so the fallback below does not pay twice.
+                    try:
+                        await client.batches.cancel(name=job.name)
+                    except Exception:
+                        pass
                     raise TimeoutError("Gemini batch timed out")
                 await asyncio.sleep(poll_interval)
 
             outputs = (job.dest.inlined_responses if job.dest else None) or []
+            # A failed, cancelled or expired job, or one with missing
+            # responses, goes to the per-request fallback instead of
+            # returning fewer results than requests.
+            if job.state != types.JobState.JOB_STATE_SUCCEEDED or len(outputs) != len(
+                requests
+            ):
+                raise RuntimeError(
+                    f"Gemini batch ended in {job.state} with "
+                    f"{len(outputs)}/{len(requests)} responses"
+                )
             results: List[LLMResponse] = []
             for i, out in enumerate(outputs):
-                content = (out.response.text if out.response else None) or ""
+                text = out.response.text if out.response else None
+                content = text or ""
+                error_message = None
+                if out.error is not None:
+                    error_message = out.error.message or "Gemini batch item failed"
+                elif text is None:
+                    error_message = (
+                        "Gemini response has no text (prompt_feedback="
+                        f"{out.response.prompt_feedback if out.response else None})"
+                    )
                 input_tokens = self.get_token_count(requests[i].prompt)
                 output_tokens = self.get_token_count(content)
                 results.append(
@@ -220,7 +258,8 @@ class GoogleProvider(BaseLLMProvider):
                         provider="google",
                         model=requests[i].model or self._default_model,
                         processing_time=0.0,
-                        success=True,
+                        success=error_message is None,
+                        error_message=error_message,
                     )
                 )
             return results
