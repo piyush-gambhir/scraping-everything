@@ -1,11 +1,11 @@
 
 ARG FUNCTION_DIR="/function"
 
-FROM node:26.13.0-bookworm-slim AS node-runtime
-FROM mcr.microsoft.com/playwright:v1.64.0-jammy AS playwright-node24
+FROM node:26.15.1-bookworm-slim AS node-runtime
+FROM mcr.microsoft.com/playwright:v1.64.0-jammy AS playwright-node26
 COPY --from=node-runtime /usr/local/ /usr/local/
 
-FROM playwright-node24 AS build-image
+FROM playwright-node26 AS build-image
 
 RUN apt-get update && \
     apt-get install -y \
@@ -40,7 +40,7 @@ RUN pip3 install -r lambda_requirements.txt --target ${FUNCTION_DIR}
 
 COPY . ${FUNCTION_DIR}/
 
-FROM playwright-node24
+FROM playwright-node26
 
 ARG FUNCTION_DIR
 WORKDIR ${FUNCTION_DIR}
