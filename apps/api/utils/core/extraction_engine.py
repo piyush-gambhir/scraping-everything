@@ -162,26 +162,11 @@ class ExtractionEngine:
             )
 
             provider_strategy = self._get_provider_strategy(request)
-            llm_response = await self.provider_manager.generate(
+            llm_response = await self.provider_manager.generate_with_failover(
                 llm_request,
                 preferred_provider=request.preferred_provider,
                 strategy=provider_strategy,
             )
-            if not llm_response.success:
-                alt_strategies = [
-                    ProviderStrategy.PERFORMANCE,
-                    ProviderStrategy.BALANCED,
-                    ProviderStrategy.ROUND_ROBIN,
-                ]
-                for alt in alt_strategies:
-                    alt_resp = await self.provider_manager.generate(
-                        llm_request,
-                        preferred_provider=None,
-                        strategy=alt,
-                    )
-                    if alt_resp.success:
-                        llm_response = alt_resp
-                        break
 
             if not llm_response.success:
                 return ExtractionResult(

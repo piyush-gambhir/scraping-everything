@@ -1,4 +1,7 @@
-from typing import Dict, List, Optional, Any
+import asyncio
+import time
+from itertools import chain, repeat
+from typing import Collection, Dict, List, Optional, Any
 from enum import Enum
 import structlog
 
@@ -13,6 +16,11 @@ from .nvidia_provider import NvidiaProvider
 
 logger = structlog.get_logger()
 
+# After this many failures in a row a provider rests, so that requests go to
+# the other providers first instead of each waiting for it to fail again.
+REST_AFTER_FAILURES = 2
+REST_SECONDS = 60
+
 
 class ProviderStrategy(Enum):
     COST_OPTIMIZED = "cost_optimized"
@@ -26,6 +34,8 @@ class ProviderManager:
         self.providers: Dict[str, BaseLLMProvider] = {}
         self.provider_health: Dict[str, bool] = {}
         self.provider_stats: Dict[str, Dict[str, Any]] = {}
+        self._failures_in_a_row: Dict[str, int] = {}
+        self._rest_until: Dict[str, float] = {}
         self._initialize_providers()
 
     def _initialize_providers(self):
@@ -137,7 +147,9 @@ class ProviderManager:
 
         if preferred_provider and preferred_provider in self.providers:
             provider = self.providers[preferred_provider]
-            if self.provider_health.get(preferred_provider, False):
+            if self.provider_health.get(
+                preferred_provider, False
+            ) and not self._is_resting(preferred_provider):
                 return await self._generate_with_provider(provider, request)
 
         provider = self._select_provider(request, strategy)
@@ -155,15 +167,71 @@ class ProviderManager:
 
         return await self._generate_with_provider(provider, request)
 
+    async def generate_with_failover(
+        self,
+        request: LLMRequest,
+        preferred_provider: Optional[str] = None,
+        strategy: ProviderStrategy = ProviderStrategy.COST_OPTIMIZED,
+    ) -> LLMResponse:
+        """Like generate(), but after a failure try each other provider once.
+
+        If there is no other provider, the same one gets one more attempt,
+        unless it used up its time limit. If nothing works, the first failure
+        is returned.
+        """
+        first = await self.generate(request, preferred_provider, strategy)
+        if first.success or first.provider not in self.providers:
+            return first
+
+        tried = {first.provider}
+        for alt in chain(
+            (ProviderStrategy.PERFORMANCE, ProviderStrategy.BALANCED),
+            repeat(ProviderStrategy.ROUND_ROBIN),
+        ):
+            provider = self._select_provider(request, alt, exclude=tried)
+            if provider is None:
+                break
+            tried.add(provider.name)
+            response = await self._generate_with_provider(provider, request)
+            if response.success:
+                return response
+
+        if len(tried) == 1 and first.processing_time < settings.llm_timeout_seconds:
+            response = await self._generate_with_provider(
+                self.providers[first.provider], request
+            )
+            if response.success:
+                return response
+
+        return first
+
+    def _is_resting(self, name: str) -> bool:
+        return time.monotonic() < self._rest_until.get(name, 0.0)
+
+    def _rest_if_failing(self, name: str) -> None:
+        if self._failures_in_a_row.get(name, 0) >= REST_AFTER_FAILURES:
+            self._rest_until[name] = time.monotonic() + REST_SECONDS
+
     def _select_provider(
-        self, request: LLMRequest, strategy: ProviderStrategy
+        self,
+        request: LLMRequest,
+        strategy: ProviderStrategy,
+        exclude: Collection[str] = (),
     ) -> Optional[BaseLLMProvider]:
-        """Select the best provider based on strategy"""
+        """Select the best provider based on strategy
+
+        Resting providers are used only when no other provider is left.
+        """
         available_providers = [
             (name, provider)
             for name, provider in self.providers.items()
-            if self.provider_health.get(name, False)
+            if self.provider_health.get(name, False) and name not in exclude
         ]
+        available_providers = [
+            (name, provider)
+            for name, provider in available_providers
+            if not self._is_resting(name)
+        ] or available_providers
 
         if not available_providers:
             return None
@@ -252,14 +320,38 @@ class ProviderManager:
 
         try:
             self.provider_stats[provider_name]["requests"] += 1
+            # When a rest has ended, this request tests the provider: rest it
+            # again now so that others do not wait on it at the same time.
+            self._rest_if_failing(provider_name)
 
-            response = await provider.generate(request)
+            limit = settings.llm_timeout_seconds
+            try:
+                response = await asyncio.wait_for(
+                    provider.generate(request), timeout=limit
+                )
+            except TimeoutError:
+                response = LLMResponse(
+                    content="",
+                    tokens_used=0,
+                    cost_estimate=0.0,
+                    provider=provider_name,
+                    model=provider.default_model,
+                    processing_time=limit,
+                    success=False,
+                    error_message=f"No answer within {limit:g}s",
+                )
 
             if response.success:
                 self.provider_stats[provider_name]["successes"] += 1
                 self.provider_health[provider_name] = True
+                self._failures_in_a_row[provider_name] = 0
+                self._rest_until.pop(provider_name, None)
             else:
                 self.provider_stats[provider_name]["failures"] += 1
+                self._failures_in_a_row[provider_name] = (
+                    self._failures_in_a_row.get(provider_name, 0) + 1
+                )
+                self._rest_if_failing(provider_name)
 
             stats = self.provider_stats[provider_name]
             current_avg = stats["avg_response_time"]
