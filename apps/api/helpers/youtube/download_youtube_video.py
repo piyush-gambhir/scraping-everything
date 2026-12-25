@@ -1,6 +1,6 @@
 import os
-from pytube import YouTube
-from pytube.exceptions import VideoUnavailable
+from pytubefix import YouTube
+from pytubefix.exceptions import VideoUnavailable
 import yt_dlp
 from app.models.response import ScriptResponseModel, ErrorResponse
 from utils.logger import setup_logger
@@ -11,7 +11,7 @@ logger = setup_logger(__name__)
 async def download_youtube_video_pytube(
     url: str, output_path: str = "./tmp/youtube/videos"
 ) -> ScriptResponseModel:
-    """Downloads a YouTube video using pytube."""
+    """Downloads a YouTube video using pytubefix."""
     try:
         os.makedirs(output_path, exist_ok=True)
         yt = YouTube(url)

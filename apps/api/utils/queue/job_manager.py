@@ -6,7 +6,7 @@ import structlog
 from redis import asyncio as aioredis
 from tenacity import retry, stop_after_attempt, wait_exponential
 
-from ..config import settings
+from app.config import settings
 from ..models.extraction import BatchExtractionJob, ExtractionStatus, ExtractionResult
 from ..core.extraction_engine import ExtractionEngine
 import hmac

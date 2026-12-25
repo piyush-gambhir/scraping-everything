@@ -1,4 +1,4 @@
-import PyPDF2
+import pypdf
 from fastapi import Request, APIRouter
 import requests
 from io import BytesIO
@@ -35,7 +35,7 @@ async def pdf_to_text(request: Request):
             )
 
         pdf_file = BytesIO(response.content)
-        pdf_reader = PyPDF2.PdfReader(pdf_file)
+        pdf_reader = pypdf.PdfReader(pdf_file)
 
         text = ""
         for page_num in range(len(pdf_reader.pages)):

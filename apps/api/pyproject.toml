@@ -50,4 +50,8 @@ dependencies = [
     "google-genai>=3.9.0",
     "together>=2.36.0",
     "motor>=3.7.1",
+    "psycopg[binary]>=3.2",
+    "pypdf>=7.4.2",
+    "pytubefix>=11.5.0",
+    "yt-dlp>=2026.12.12",
 ]
