@@ -4,7 +4,7 @@ from sqlalchemy.orm import sessionmaker, Session
 from contextlib import asynccontextmanager
 import structlog
 
-from ..config import settings
+from app.config import settings
 from .models import Base
 
 logger = structlog.get_logger()

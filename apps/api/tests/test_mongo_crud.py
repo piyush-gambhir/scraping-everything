@@ -1,12 +1,15 @@
-import asyncio
 import os
 import pytest
 
 from utils.mongo._async import crud as mongo_crud
 
 
+@pytest.mark.skipif(
+    not (os.getenv("MONGO_DB_URI") and os.getenv("MONGO_DB_NAME")),
+    reason="needs MongoDB",
+)
 @pytest.mark.asyncio
-async def test_mongo_insert_find_delete(event_loop):
+async def test_mongo_insert_find_delete():
     collection = "unittest_collection"
     doc = {"_id": "test-id", "x": 1}
 

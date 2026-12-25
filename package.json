@@ -2,6 +2,7 @@
   "name": "scraping-everything",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Monorepo for scraping-everything: FastAPI backend and Next.js website, docs and dashboard.",
   "scripts": {
     "dev": "turbo run dev",

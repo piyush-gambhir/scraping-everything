@@ -44,7 +44,7 @@ const RESPONSE = `{
 }`;
 
 const COMPOSE = `git clone ${site.repository}.git
-cd the-scraping-project/apps/api
+cd scraping-everything/apps/api
 cp .env.example .env   # add at least one provider key
 make up`;
 

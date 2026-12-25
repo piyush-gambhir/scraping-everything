@@ -1,5 +1,8 @@
 # Scraping Everything
 
+[![CI](https://github.com/piyush-gambhir/scraping-everything/actions/workflows/ci.yml/badge.svg)](https://github.com/piyush-gambhir/scraping-everything/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-1f6feb.svg)](LICENSE)
+
 Monorepo for Scraping Everything, an LLM-powered web scraping platform.
 
 ```
@@ -8,7 +11,7 @@ apps/
   web/   Next.js 16: website, docs (/docs) and dashboard
 ```
 
-[Turborepo](https://turborepo.com) runs the workspace tasks: `pnpm build`, `pnpm lint` and `pnpm typecheck`.
+[Turborepo](https://turborepo.com) runs the workspace tasks: `pnpm build`, `pnpm lint` and `pnpm typecheck`. `pnpm test:api` runs the API tests.
 
 The web app is a [pnpm workspace](https://pnpm.io/workspaces) member; the API is a Python [uv](https://docs.astral.sh/uv/) project with its own `pyproject.toml`.
 
@@ -58,6 +61,14 @@ pnpm deploy:web production   # Vercel — apps/web
 ```
 
 See `apps/api/.env.deploy.example` and `apps/web/.env.deploy.example`.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)
 
 ## History
 

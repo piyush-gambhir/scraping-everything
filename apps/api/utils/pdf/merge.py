@@ -1,4 +1,4 @@
-from PyPDF2 import PdfWriter
+from pypdf import PdfWriter
 
 
 def merge_pdfs(input_files, output_file):

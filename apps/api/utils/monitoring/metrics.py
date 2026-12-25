@@ -5,7 +5,7 @@ from collections import defaultdict, deque
 import structlog
 from prometheus_client import Counter, Histogram, Gauge, start_http_server
 
-from ..config import settings
+from app.config import settings
 from ..models.extraction import ExtractionResult, ExtractionStats
 
 logger = structlog.get_logger()

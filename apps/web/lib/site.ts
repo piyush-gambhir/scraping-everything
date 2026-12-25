@@ -1,5 +1,5 @@
 // The GitHub repository still has its original name.
-const repository = "https://github.com/piyush-gambhir/the-scraping-project";
+const repository = "https://github.com/piyush-gambhir/scraping-everything";
 
 export const site = {
   name: "scraping-everything",
