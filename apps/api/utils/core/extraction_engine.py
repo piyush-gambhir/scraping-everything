@@ -93,13 +93,23 @@ class ExtractionEngine:
                         processing_time=time.time() - start_time,
                     )
 
-            if request.enable_caching:
+            use_cache = self._can_use_cache(request)
+            if use_cache:
                 cached_result = await self.cache_manager.get(url, request.schema)
                 if cached_result:
                     logger.info("Cache hit", url=url)
-                    return cached_result
+                    return cached_result.model_copy(
+                        update={
+                            "id": result_id,
+                            "tokens_used": 0,
+                            "cost_estimate": 0.0,
+                            "processing_time": time.time() - start_time,
+                        }
+                    )
 
             scraper = await self._get_scraper(request)
+            # Scrapers are reused, so this one may carry another request's cookies.
+            use_cache = use_cache and scraper.config == self._browser_config(request)
             options: Dict[str, Any] = {}
             if request.handle_infinite_scroll:
                 options["infinite_scroll"] = True
@@ -271,10 +281,7 @@ class ExtractionEngine:
                     except Exception:
                         pass
 
-                if (
-                    request.enable_caching
-                    and result.status == ExtractionStatus.COMPLETED
-                ):
+                if use_cache and result.status == ExtractionStatus.COMPLETED:
                     await self.cache_manager.set(url, request.schema, result)
 
                 return result
@@ -350,22 +357,48 @@ class ExtractionEngine:
         """Determine provider selection strategy"""
         return ProviderStrategy.COST_OPTIMIZED
 
+    # The cache key is only the URL and the schema, and callers share the cache. A request
+    # that sets any field not listed here (cookies, summarize, ...) does not use the cache.
+    CACHE_NEUTRAL_FIELDS = {
+        "id",
+        "urls",
+        "schema",
+        "mode",
+        "max_retries",
+        "timeout",
+        "webhook_url",
+        "enable_caching",
+        "use_provider_bulk",
+        "bulk_min_urls",
+        "created_at",
+    }
+
+    def _can_use_cache(self, request: ExtractionRequest) -> bool:
+        """Only requests with default options may share cached results"""
+        return request.enable_caching and not request.model_dump(
+            exclude=self.CACHE_NEUTRAL_FIELDS, exclude_defaults=True
+        )
+
+    def _browser_config(self, request: ExtractionRequest) -> BrowserConfig:
+        return BrowserConfig(
+            headless=request.headless,
+            timeout=request.timeout,
+            wait_for_selector=request.wait_for_selector,
+            user_agent=request.user_agent,
+            extra_headers=request.extra_headers or {},
+            cookies=request.cookies or [],
+            device=request.device,
+            proxy_url=request.proxy_url,
+        )
+
     async def _get_scraper(self, request: ExtractionRequest) -> PlaywrightScraper:
         """Get or create a scraper instance"""
         scraper_key = f"{request.headless}_{request.timeout}_{request.device}_{bool(request.proxy_url)}"
 
         if scraper_key not in self._scrapers:
-            config = BrowserConfig(
-                headless=request.headless,
-                timeout=request.timeout,
-                wait_for_selector=request.wait_for_selector,
-                user_agent=request.user_agent,
-                extra_headers=request.extra_headers or {},
-                cookies=request.cookies or [],
-                device=request.device,
-                proxy_url=request.proxy_url,
+            self._scrapers[scraper_key] = PlaywrightScraper(
+                self._browser_config(request)
             )
-            self._scrapers[scraper_key] = PlaywrightScraper(config)
 
         return self._scrapers[scraper_key]
 

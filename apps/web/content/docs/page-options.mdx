@@ -40,4 +40,4 @@ Add these next to `urls` and `schema` in a request.
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `enable_compression` | `true` | Shorten the prompt before it is sent |
-| `enable_caching` | `true` | Reuse a recent result for the same page and schema |
+| `enable_caching` | `true` | Reuse a recent result for the same page and schema. Requests that change other options on this page, or send cookies, headers or a proxy, always read the page again. `timeout` and `max_retries` do not count |
