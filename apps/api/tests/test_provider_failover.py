@@ -36,9 +36,13 @@ class _Provider:
             cost_estimate=0.0,
             provider=self.name,
             model="m",
-            processing_time=0.001,
+            processing_time=0.001 if mode != "slow" else pm.SLOW_FAILURE_SECONDS,
             success=mode == "ok",
-            error_message=None if mode == "ok" else f"{self.name} down",
+            error_message=None
+            if mode == "ok"
+            else f"{self.name} down"
+            if mode in ("fail", "slow")
+            else mode,
         )
 
 
@@ -99,11 +103,21 @@ async def test_all_providers_down_calls_each_once(make):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "providers, calls", [(1, [4]), (2, [2, 2]), (3, [2, 1, 1]), (4, [1] * 4)]
+)
+async def test_quick_failures_are_repeated_up_to_four_attempts(make, providers, calls):
+    manager = make(*["fail"] * providers)
+    assert not (await manager.generate_with_failover(REQUEST)).success
+    assert _calls(manager) == calls
+
+
+@pytest.mark.asyncio
 async def test_first_error_is_returned_and_preferred_goes_first(make):
     manager = make("fail", "fail", "fail")
     res = await manager.generate_with_failover(REQUEST, preferred_provider="p2")
     assert res.error_message == "p2 down"
-    assert _calls(manager) == [1, 1, 1]
+    assert _calls(manager) == [1, 1, 2]
 
 
 @pytest.mark.asyncio
@@ -116,18 +130,35 @@ async def test_hanging_provider_hits_the_limit_and_fails_over(make):
 
 
 @pytest.mark.asyncio
-async def test_single_provider_gets_one_more_attempt_but_not_after_a_hang(make):
-    manager = make(["fail", "ok"])
+async def test_single_provider_is_rescued_by_the_fourth_attempt(make):
+    manager = make(["fail", "fail", "fail", "ok"])
     assert (await manager.generate_with_failover(REQUEST)).success
 
-    manager = make("fail")
-    await manager.generate_with_failover(REQUEST)
-    assert _calls(manager) == [2]
 
-    manager = make("hang")
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "hang",
+        "slow",
+        "Error code: 401 - bad key",  # OpenAI, Together
+        "403 forbidden",  # Anthropic, Google
+        "Client error '400 Bad Request' for url 'x'",  # Azure, NVIDIA
+    ],
+)
+async def test_timeouts_and_rejected_requests_are_not_repeated(make, mode):
+    manager = make(mode)
     res = await manager.generate_with_failover(REQUEST)
-    assert res.error_message == "No answer within 0.05s"
+    assert not res.success
     assert _calls(manager) == [1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["Error code: 429 - limit", "Error code: 500 - 401"])
+async def test_other_errors_are_repeated(make, mode):
+    manager = make(mode)
+    await manager.generate_with_failover(REQUEST)
+    assert _calls(manager) == [4]
 
 
 @pytest.mark.asyncio

@@ -1,4 +1,5 @@
 import asyncio
+import re
 import time
 from itertools import chain, repeat
 from typing import Collection, Dict, List, Optional, Any
@@ -20,6 +21,15 @@ logger = structlog.get_logger()
 # the other providers first instead of each waiting for it to fail again.
 REST_AFTER_FAILURES = 2
 REST_SECONDS = 60
+
+# Attempts for one request, unless there are more providers than this.
+MAX_ATTEMPTS = 4
+# A failure that took this long is not repeated. It is the client timeout of the
+# Together, Azure and NVIDIA providers.
+SLOW_FAILURE_SECONDS = 60
+# How the SDKs and httpx start the message of a 400, 401 or 403, which fails
+# again however often it is sent.
+PERMANENT_ERROR = re.compile(r"(Error code: |Client error ')?40[013]\b")
 
 
 class ProviderStrategy(Enum):
@@ -175,15 +185,16 @@ class ProviderManager:
     ) -> LLMResponse:
         """Like generate(), but after a failure try each other provider once.
 
-        If there is no other provider, the same one gets one more attempt,
-        unless it used up its time limit. If nothing works, the first failure
-        is returned.
+        Then providers whose failure may be brief are tried again, in turn, up
+        to MAX_ATTEMPTS in total. If nothing works, the first failure is
+        returned.
         """
         first = await self.generate(request, preferred_provider, strategy)
         if first.success or first.provider not in self.providers:
             return first
 
         tried = {first.provider}
+        repeat_next = [first.provider] if self._is_worth_repeating(first) else []
         for alt in chain(
             (ProviderStrategy.PERFORMANCE, ProviderStrategy.BALANCED),
             repeat(ProviderStrategy.ROUND_ROBIN),
@@ -195,15 +206,27 @@ class ProviderManager:
             response = await self._generate_with_provider(provider, request)
             if response.success:
                 return response
+            if self._is_worth_repeating(response):
+                repeat_next.append(provider.name)
 
-        if len(tried) == 1 and first.processing_time < settings.llm_timeout_seconds:
-            response = await self._generate_with_provider(
-                self.providers[first.provider], request
-            )
+        for _ in range(MAX_ATTEMPTS - len(tried)):
+            if not repeat_next:
+                break
+            name = repeat_next.pop(0)
+            response = await self._generate_with_provider(self.providers[name], request)
             if response.success:
                 return response
+            if self._is_worth_repeating(response):
+                repeat_next.append(name)
 
         return first
+
+    @staticmethod
+    def _is_worth_repeating(failure: LLMResponse) -> bool:
+        slow = min(SLOW_FAILURE_SECONDS, settings.llm_timeout_seconds)
+        return failure.processing_time < slow and not PERMANENT_ERROR.match(
+            failure.error_message or ""
+        )
 
     def _is_resting(self, name: str) -> bool:
         return time.monotonic() < self._rest_until.get(name, 0.0)
