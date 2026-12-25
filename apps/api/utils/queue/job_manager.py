@@ -123,30 +123,34 @@ class JobManager:
         """List jobs with optional filtering"""
         try:
             job_keys = await self.redis.hkeys(self.jobs_storage)
+            page_keys = job_keys[offset : offset + limit]
+            if not page_keys:
+                return []
 
+            raw_jobs = await self.redis.hmget(self.jobs_storage, page_keys)
             jobs = []
-            for job_key in job_keys[offset : offset + limit]:
-                job_data = await self.redis.hget(self.jobs_storage, job_key)
-                if job_data:
-                    job_dict = json.loads(job_data)
+            for job_data in raw_jobs:
+                if not job_data:
+                    continue
+                job_dict = json.loads(job_data)
 
-                    if status and job_dict.get("status") != status:
-                        continue
+                if status and job_dict.get("status") != status:
+                    continue
 
-                    jobs.append(
-                        {
-                            "id": job_dict["id"],
-                            "name": job_dict.get("name"),
-                            "status": job_dict["status"],
-                            "progress": job_dict["progress"],
-                            "total_urls": job_dict["total_urls"],
-                            "completed_urls": job_dict["completed_urls"],
-                            "failed_urls": job_dict["failed_urls"],
-                            "total_cost": job_dict["total_cost"],
-                            "created_at": job_dict["created_at"],
-                            "completed_at": job_dict.get("completed_at"),
-                        }
-                    )
+                jobs.append(
+                    {
+                        "id": job_dict["id"],
+                        "name": job_dict.get("name"),
+                        "status": job_dict["status"],
+                        "progress": job_dict["progress"],
+                        "total_urls": job_dict["total_urls"],
+                        "completed_urls": job_dict["completed_urls"],
+                        "failed_urls": job_dict["failed_urls"],
+                        "total_cost": job_dict["total_cost"],
+                        "created_at": job_dict["created_at"],
+                        "completed_at": job_dict.get("completed_at"),
+                    }
+                )
 
             return jobs
 
@@ -185,8 +189,10 @@ class JobManager:
                 try:
                     await self._process_job(job, worker_name)
 
-                    await self.redis.lrem(self.processing_queue, 0, job_id)
-                    await self.redis.lpush(self.completed_queue, job_id)
+                    pipe = self.redis.pipeline(transaction=False)
+                    pipe.lrem(self.processing_queue, 0, job_id)
+                    pipe.lpush(self.completed_queue, job_id)
+                    await pipe.execute()
 
                 except Exception as e:
                     logger.error(
@@ -200,8 +206,10 @@ class JobManager:
                     job.completed_at = datetime.utcnow()
                     await self.update_job(job)
 
-                    await self.redis.lrem(self.processing_queue, 0, job_id)
-                    await self.redis.lpush(self.failed_queue, job_id)
+                    pipe = self.redis.pipeline(transaction=False)
+                    pipe.lrem(self.processing_queue, 0, job_id)
+                    pipe.lpush(self.failed_queue, job_id)
+                    await pipe.execute()
 
             except asyncio.CancelledError:
                 logger.info("Worker cancelled", worker=worker_name)
@@ -324,12 +332,19 @@ class JobManager:
     async def get_queue_stats(self) -> Dict[str, int]:
         """Get queue statistics"""
         try:
+            pipe = self.redis.pipeline(transaction=False)
+            pipe.llen(self.pending_queue)
+            pipe.llen(self.processing_queue)
+            pipe.llen(self.completed_queue)
+            pipe.llen(self.failed_queue)
+            pipe.hlen(self.jobs_storage)
+            pending, processing, completed, failed, total_jobs = await pipe.execute()
             return {
-                "pending": await self.redis.llen(self.pending_queue),
-                "processing": await self.redis.llen(self.processing_queue),
-                "completed": await self.redis.llen(self.completed_queue),
-                "failed": await self.redis.llen(self.failed_queue),
-                "total_jobs": await self.redis.hlen(self.jobs_storage),
+                "pending": pending,
+                "processing": processing,
+                "completed": completed,
+                "failed": failed,
+                "total_jobs": total_jobs,
             }
         except Exception as e:
             logger.error("Failed to get queue stats", error=str(e))
