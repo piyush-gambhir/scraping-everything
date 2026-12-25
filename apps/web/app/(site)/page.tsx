@@ -60,7 +60,7 @@ export default function HomePage() {
   return (
     <>
       <section className="sky">
-        <div className="site-container pt-16 pb-20 sm:pt-20 sm:pb-28">
+        <div className="site-container pt-16 pb-16 sm:pt-20 sm:pb-20">
           <div className="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-end">
             <h1 className="display-1">Turn any web page into clean JSON</h1>
             <div>
@@ -113,7 +113,7 @@ export default function HomePage() {
       </section>
 
       <section id="batches" className="border-t">
-        <div className="site-container site-section grid items-center gap-12 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-20">
+        <div className="site-container site-section grid items-start gap-12 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-20">
           <BatchJob />
           <div className="max-lg:order-first">
             <h2 className="display-2">Send a list, collect a file</h2>
@@ -175,7 +175,7 @@ export default function HomePage() {
       </section>
 
       <section id="self-host" className="border-t">
-        <div className="site-container site-section grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] lg:gap-20">
+        <div className="site-container site-section grid items-start gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] lg:gap-20">
           <div>
             <h2 className="display-2">Run it on your own server</h2>
             <p className="lead mt-4">

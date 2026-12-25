@@ -56,7 +56,15 @@ export function Status({ status }: { status: JobStatus }) {
   );
 }
 
-export function Progress({ value, label }: { value: number; label: string }) {
+export function Progress({
+  value,
+  label,
+  failed = false,
+}: {
+  value: number;
+  label: string;
+  failed?: boolean;
+}) {
   return (
     <div
       role="progressbar"
@@ -67,7 +75,7 @@ export function Progress({ value, label }: { value: number; label: string }) {
       className="h-2 overflow-hidden rounded-full bg-surface-3"
     >
       <div
-        className="h-full rounded-full bg-brand"
+        className={`h-full rounded-full ${failed ? "bg-destructive" : "bg-brand"}`}
         style={{ width: `${value}%` }}
       />
     </div>
