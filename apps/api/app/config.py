@@ -31,9 +31,6 @@ class Settings(BaseSettings):
     azure_openai_endpoint: Optional[str] = Field(default=None)
     together_api_key: Optional[str] = Field(default=None)
     nvidia_api_key: Optional[str] = Field(default=None)
-    # Limit for one attempt at one provider, SDK retries included. 120s fits a
-    # full 4000-token answer at 34 tokens per second.
-    llm_timeout_seconds: float = Field(default=120, gt=0)
 
     headless_browser: bool = Field(default=True)
     browser_timeout: int = Field(default=30)

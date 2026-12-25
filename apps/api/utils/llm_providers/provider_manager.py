@@ -1,13 +1,15 @@
-import asyncio
-import re
-import time
-from itertools import chain, repeat
-from typing import Collection, Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any
 from enum import Enum
 import structlog
 
 from app.config import settings
-from .base import BaseLLMProvider, LLMRequest, LLMResponse
+from .base import (
+    GENERATE_LIMIT_SECONDS,
+    BaseLLMProvider,
+    LLMRequest,
+    LLMResponse,
+    generate_within_limit,
+)
 from .openai_provider import OpenAIProvider
 from .anthropic_provider import AnthropicProvider
 from .google_provider import GoogleProvider
@@ -16,20 +18,6 @@ from .together_provider import TogetherProvider
 from .nvidia_provider import NvidiaProvider
 
 logger = structlog.get_logger()
-
-# After this many failures in a row a provider rests, so that requests go to
-# the other providers first instead of each waiting for it to fail again.
-REST_AFTER_FAILURES = 2
-REST_SECONDS = 60
-
-# Attempts for one request, unless there are more providers than this.
-MAX_ATTEMPTS = 4
-# A failure that took this long is not repeated. It is the client timeout of the
-# Together, Azure and NVIDIA providers.
-SLOW_FAILURE_SECONDS = 60
-# How the SDKs and httpx start the message of a 400, 401 or 403, which fails
-# again however often it is sent.
-PERMANENT_ERROR = re.compile(r"(Error code: |Client error ')?40[013]\b")
 
 
 class ProviderStrategy(Enum):
@@ -44,8 +32,6 @@ class ProviderManager:
         self.providers: Dict[str, BaseLLMProvider] = {}
         self.provider_health: Dict[str, bool] = {}
         self.provider_stats: Dict[str, Dict[str, Any]] = {}
-        self._failures_in_a_row: Dict[str, int] = {}
-        self._rest_until: Dict[str, float] = {}
         self._initialize_providers()
 
     def _initialize_providers(self):
@@ -157,9 +143,7 @@ class ProviderManager:
 
         if preferred_provider and preferred_provider in self.providers:
             provider = self.providers[preferred_provider]
-            if self.provider_health.get(
-                preferred_provider, False
-            ) and not self._is_resting(preferred_provider):
+            if self.provider_health.get(preferred_provider, False):
                 return await self._generate_with_provider(provider, request)
 
         provider = self._select_provider(request, strategy)
@@ -185,76 +169,57 @@ class ProviderManager:
     ) -> LLMResponse:
         """Like generate(), but after a failure try each other provider once.
 
-        Then providers whose failure may be brief are tried again, in turn, up
-        to MAX_ATTEMPTS in total. If nothing works, the first failure is
-        returned.
+        Then the same providers are tried again in turn, up to 4 attempts in
+        total. Only one slow failure, such as a timeout, is tried again. If
+        nothing works, the first failure is returned.
         """
         first = await self.generate(request, preferred_provider, strategy)
         if first.success or first.provider not in self.providers:
             return first
 
-        tried = {first.provider}
-        repeat_next = [first.provider] if self._is_worth_repeating(first) else []
-        for alt in chain(
-            (ProviderStrategy.PERFORMANCE, ProviderStrategy.BALANCED),
-            repeat(ProviderStrategy.ROUND_ROBIN),
-        ):
+        failures = [first]
+        for alt in [ProviderStrategy.PERFORMANCE, ProviderStrategy.BALANCED] + [
+            ProviderStrategy.ROUND_ROBIN
+        ] * len(self.providers):
+            tried = [failure.provider for failure in failures]
             provider = self._select_provider(request, alt, exclude=tried)
             if provider is None:
                 break
-            tried.add(provider.name)
             response = await self._generate_with_provider(provider, request)
             if response.success:
                 return response
-            if self._is_worth_repeating(response):
-                repeat_next.append(provider.name)
+            failures.append(response)
 
-        for _ in range(MAX_ATTEMPTS - len(tried)):
-            if not repeat_next:
-                break
-            name = repeat_next.pop(0)
-            response = await self._generate_with_provider(self.providers[name], request)
+        attempts = len(failures)
+        repeated_slow_failure = False
+        while failures and attempts < 4:
+            failure = failures.pop(0)
+            if failure.processing_time > GENERATE_LIMIT_SECONDS / 2:
+                if repeated_slow_failure:
+                    continue
+                repeated_slow_failure = True
+            response = await self._generate_with_provider(
+                self.providers[failure.provider], request
+            )
             if response.success:
                 return response
-            if self._is_worth_repeating(response):
-                repeat_next.append(name)
+            attempts += 1
+            failures.append(response)
 
         return first
-
-    @staticmethod
-    def _is_worth_repeating(failure: LLMResponse) -> bool:
-        slow = min(SLOW_FAILURE_SECONDS, settings.llm_timeout_seconds)
-        return failure.processing_time < slow and not PERMANENT_ERROR.match(
-            failure.error_message or ""
-        )
-
-    def _is_resting(self, name: str) -> bool:
-        return time.monotonic() < self._rest_until.get(name, 0.0)
-
-    def _rest_if_failing(self, name: str) -> None:
-        if self._failures_in_a_row.get(name, 0) >= REST_AFTER_FAILURES:
-            self._rest_until[name] = time.monotonic() + REST_SECONDS
 
     def _select_provider(
         self,
         request: LLMRequest,
         strategy: ProviderStrategy,
-        exclude: Collection[str] = (),
+        exclude: Optional[List[str]] = None,
     ) -> Optional[BaseLLMProvider]:
-        """Select the best provider based on strategy
-
-        Resting providers are used only when no other provider is left.
-        """
+        """Select the best provider based on strategy"""
         available_providers = [
             (name, provider)
             for name, provider in self.providers.items()
-            if self.provider_health.get(name, False) and name not in exclude
+            if self.provider_health.get(name, False) and name not in (exclude or [])
         ]
-        available_providers = [
-            (name, provider)
-            for name, provider in available_providers
-            if not self._is_resting(name)
-        ] or available_providers
 
         if not available_providers:
             return None
@@ -343,38 +308,14 @@ class ProviderManager:
 
         try:
             self.provider_stats[provider_name]["requests"] += 1
-            # When a rest has ended, this request tests the provider: rest it
-            # again now so that others do not wait on it at the same time.
-            self._rest_if_failing(provider_name)
 
-            limit = settings.llm_timeout_seconds
-            try:
-                response = await asyncio.wait_for(
-                    provider.generate(request), timeout=limit
-                )
-            except TimeoutError:
-                response = LLMResponse(
-                    content="",
-                    tokens_used=0,
-                    cost_estimate=0.0,
-                    provider=provider_name,
-                    model=provider.default_model,
-                    processing_time=limit,
-                    success=False,
-                    error_message=f"No answer within {limit:g}s",
-                )
+            response = await generate_within_limit(provider, request)
 
             if response.success:
                 self.provider_stats[provider_name]["successes"] += 1
                 self.provider_health[provider_name] = True
-                self._failures_in_a_row[provider_name] = 0
-                self._rest_until.pop(provider_name, None)
             else:
                 self.provider_stats[provider_name]["failures"] += 1
-                self._failures_in_a_row[provider_name] = (
-                    self._failures_in_a_row.get(provider_name, 0) + 1
-                )
-                self._rest_if_failing(provider_name)
 
             stats = self.provider_stats[provider_name]
             current_avg = stats["avg_response_time"]
