@@ -5,13 +5,19 @@ import Link from "next/link";
 import { TEMPLATES, type ExtractionSchema } from "@/lib/schemas";
 import { useSavedSchemas } from "@/lib/storage";
 
-function Rows({ schemas }: { schemas: ExtractionSchema[] }) {
+function Rows({
+  schemas,
+  path,
+}: {
+  schemas: ExtractionSchema[];
+  path: string;
+}) {
   return (
     <ul className="panel divide-y">
       {schemas.map((schema) => (
         <li key={schema.name}>
           <Link
-            href={`/schemas/${encodeURIComponent(schema.name)}`}
+            href={`${path}${encodeURIComponent(schema.name)}`}
             className="grid gap-x-8 gap-y-2 p-5 transition-colors hover:bg-surface-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]"
           >
             <span>
@@ -39,12 +45,12 @@ export function SchemaList() {
       {saved.length > 0 ? (
         <section>
           <h2 className="mb-4 text-xl font-semibold">Your schemas</h2>
-          <Rows schemas={saved} />
+          <Rows schemas={saved} path="/schemas/saved?name=" />
         </section>
       ) : null}
       <section>
         <h2 className="mb-4 text-xl font-semibold">Templates</h2>
-        <Rows schemas={TEMPLATES} />
+        <Rows schemas={TEMPLATES} path="/schemas/" />
       </section>
     </div>
   );

@@ -14,6 +14,10 @@ const EXPORTS = ["results", "results.csv", "results.ndjson", "results.zip"];
 
 type Props = { params: Promise<{ id: string }> };
 
+export function generateStaticParams() {
+  return SAMPLE_JOBS.map(({ id }) => ({ id }));
+}
+
 async function findJob(params: Props["params"]) {
   const { id } = await params;
   return SAMPLE_JOBS.find((job) => job.id === id);

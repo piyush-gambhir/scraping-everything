@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { Check, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { asset } from "@/lib/asset";
 
 const TILES: { title: string; detail: string; art: ReactNode }[] = [
   {
@@ -17,7 +18,7 @@ const TILES: { title: string; detail: string; art: ReactNode }[] = [
             {["50% 40%", "20% 70%", "80% 20%"].map((position) => (
               <Image
                 key={position}
-                src="/stool.jpg"
+                src={asset("/stool.jpg")}
                 alt=""
                 width={160}
                 height={180}
