@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Menu, Moon, Sun, X } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -9,18 +9,23 @@ import { Wordmark } from "@/components/wordmark";
 import { site } from "@/lib/site";
 
 const navLink =
-  "focus-ring flex min-h-9 items-center rounded-full px-3.5 text-sm font-medium transition-colors hover:bg-foreground/5";
+  "focus-ring focus-visible:-outline-offset-2! flex min-h-9 items-center rounded-full px-3.5 text-sm font-medium transition-colors hover:bg-foreground/5";
 const iconButton =
-  "focus-ring size-9 cursor-pointer place-items-center rounded-full transition-colors hover:bg-foreground/5";
+  "focus-ring focus-visible:-outline-offset-2! size-9 cursor-pointer place-items-center rounded-full transition-colors hover:bg-foreground/5";
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { resolvedTheme, setTheme } = useTheme();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      if (menu.current?.contains(document.activeElement))
+        toggle.current?.focus();
+      setOpen(false);
     };
     const scroll = () => setScrolled(window.scrollY > 8);
     scroll();
@@ -74,13 +79,14 @@ export function SiteHeader() {
             <Moon className="size-4 dark:hidden" />
             <Sun className="hidden size-4 dark:block" />
           </button>
-          <a
+          <Link
             href={site.action.href}
             className="btn btn-primary ml-2 hidden min-h-9 px-3.5 text-sm sm:inline-flex"
           >
             {site.action.label}
-          </a>
+          </Link>
           <button
+            ref={toggle}
             type="button"
             aria-label={open ? "Close menu" : "Open menu"}
             aria-expanded={open}
@@ -95,9 +101,10 @@ export function SiteHeader() {
 
       {open ? (
         <nav
+          ref={menu}
           id="mobile-menu"
           aria-label="Mobile"
-          className="absolute inset-x-0 top-full border-b bg-background pt-2 pb-5 md:hidden"
+          className="absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] overflow-y-auto border-b bg-background pt-2 pb-5 md:hidden"
         >
           <div className="site-container flex flex-col">
             {[...site.nav, { label: "GitHub", href: site.repository }].map(
@@ -112,9 +119,12 @@ export function SiteHeader() {
                 </Link>
               ),
             )}
-            <a href={site.action.href} className="btn btn-primary mt-3 sm:hidden">
+            <Link
+              href={site.action.href}
+              className="btn btn-primary mt-3 sm:hidden"
+            >
               {site.action.label}
-            </a>
+            </Link>
           </div>
         </nav>
       ) : null}

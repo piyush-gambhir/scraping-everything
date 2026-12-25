@@ -1,7 +1,7 @@
-// The GitHub repository still has its original name.
 const repository = "https://github.com/piyush-gambhir/scraping-everything";
 
 export const site = {
+  url: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
   name: "scraping-everything",
   repository,
   footnote: "LLM web scraping that you run yourself. In development.",

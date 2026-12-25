@@ -55,4 +55,10 @@ next-env.d.ts
 
 # site assets (the root .gitignore excludes images)
 !app/icon.svg
+!app/apple-icon.png
+!public/og.png
 !public/*.jpg
+
+# cloudflare
+.cloudflare/
+.wrangler/

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { CopyButton } from "@/components/dashboard/copy-button";
@@ -14,6 +14,11 @@ const EMPTY: ExtractionSchema = {
   description: "",
   fields: [{ name: "title", type: "string", description: "", required: true }],
 };
+
+/** Saved schemas are only known to the browser, so the name is in the query. */
+export function SavedSchemaEditor() {
+  return <SchemaEditor name={useSearchParams().get("name") ?? undefined} />;
+}
 
 export function SchemaEditor({ name }: { name?: string }) {
   const saved = useSavedSchemas().find((schema) => schema.name === name);

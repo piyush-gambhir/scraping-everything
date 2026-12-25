@@ -14,6 +14,10 @@ const EXPORTS = ["results", "results.csv", "results.ndjson", "results.zip"];
 
 type Props = { params: Promise<{ id: string }> };
 
+export function generateStaticParams() {
+  return SAMPLE_JOBS.map(({ id }) => ({ id }));
+}
+
 async function findJob(params: Props["params"]) {
   const { id } = await params;
   return SAMPLE_JOBS.find((job) => job.id === id);
@@ -53,6 +57,7 @@ export default async function JobPage({ params }: Props) {
         <Progress
           value={Math.round((done / job.total_urls) * 100)}
           label="Pages processed"
+          failed={job.status === "failed"}
         />
         <dl className="mt-6 grid gap-5 border-t pt-5 sm:grid-cols-3">
           {[

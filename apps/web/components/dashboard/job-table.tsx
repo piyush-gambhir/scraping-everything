@@ -43,6 +43,7 @@ export function JobTable({ jobs }: { jobs: SampleJob[] }) {
                     <Progress
                       value={Math.round((done / job.total_urls) * 100)}
                       label={`${job.name} progress`}
+                      failed={job.status === "failed"}
                     />
                   </div>
                 </td>
