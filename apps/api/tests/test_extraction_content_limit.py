@@ -51,6 +51,9 @@ class FakeProvider:
             success=True,
         )
 
+    # The engine calls this one instead once failover lives in ProviderManager.
+    generate_with_failover = generate
+
     async def generate_batch(self, requests):
         return [await self.generate(request) for request in requests]
 
