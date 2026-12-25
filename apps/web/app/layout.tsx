@@ -1,39 +1,36 @@
-import type React from "react";
+import { RootProvider } from "fumadocs-ui/provider/next";
 import type { Metadata } from "next";
-import { Geist_Mono as GeistMono } from "next/font/google";
-import "./globals.css";
-import { AuthProvider } from "@/components/auth/AuthContext";
-import { Header } from "@/components/layout/Header";
-import { Footer } from "@/components/layout/Footer";
-import { ToastProvider } from "@/components/common/ToastProvider";
-import { CommandK } from "@/components/common/CommandK";
+import { Geist, Geist_Mono } from "next/font/google";
+import type { ReactNode } from "react";
 
-const geistMono = GeistMono({ subsets: ["latin"] });
+import { site } from "@/lib/site";
+
+import "./globals.css";
+
+const geist = Geist({
+  subsets: ["latin"],
+  variable: "--font-geist",
+});
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-geist-mono",
+});
 
 export const metadata: Metadata = {
-  title: "Intelligent Web Scraping Platform",
+  title: { default: site.name, template: `%s | ${site.name}` },
   description:
-    "Extract structured data from any website with multi-LLM intelligence and cost optimization.",
+    "Describe the data you want from a web page and get it back as checked JSON. Works with six LLM providers and runs on your own server.",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  readonly children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="dark">
-      <body
-        className={`${geistMono.className} bg-black text-white antialiased`}
-      >
-        <AuthProvider>
-          <ToastProvider>
-            <Header />
-            <CommandK />
-            {children}
-            <Footer />
-          </ToastProvider>
-        </AuthProvider>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${geist.variable} ${geistMono.variable} font-sans antialiased`}
+    >
+      <body className="flex min-h-svh flex-col">
+        <RootProvider>{children}</RootProvider>
       </body>
     </html>
   );

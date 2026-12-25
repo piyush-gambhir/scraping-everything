@@ -1,5 +1,5 @@
 [project]
-name = "the-scraping-project"
+name = "scraping-everything"
 version = "0.1.0"
 description = "Intelligent Web Scraping Platform with Multi-LLM Integration"
 readme = "README.md"
@@ -21,7 +21,6 @@ dependencies = [
     "pydantic-settings>=2.5.2",
     "celery>=5.4.0",
     "redis>=8.1.0",
-    "aioredis>=2.0.1",
     "sqlalchemy>=2.0.32",
     "alembic>=1.13.2",
     "asyncpg>=0.29.0",
@@ -50,4 +49,5 @@ dependencies = [
     "lxml>=6.0.0",
     "google-genai>=3.9.0",
     "together>=2.36.0",
+    "motor>=3.7.1",
 ]

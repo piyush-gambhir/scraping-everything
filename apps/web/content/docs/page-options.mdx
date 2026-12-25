@@ -1,0 +1,43 @@
+---
+title: Page options
+description: Control how a page is opened before it is read.
+---
+
+Add these next to `urls` and `schema` in a request.
+
+## Loading
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `handle_javascript` | `true` | Run the page's JavaScript |
+| `wait_for_selector` | not set | Wait until this element is on the page |
+| `timeout` | `30` | Seconds before giving up, from 5 to 300 |
+| `max_retries` | `3` | Further attempts after a failure, from 0 to 10 |
+| `device` | `desktop` | Kind of device to imitate |
+
+## Reaching more content
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `handle_infinite_scroll` | `false` | Scroll to load more |
+| `scroll_limit` | `5` | How many times to scroll, up to 50 |
+| `handle_pagination` | `false` | Go to the next pages |
+| `max_pages` | `3` | How many pages to read, up to 100 |
+| `close_modals` | `true` | Close cookie banners and dialogs |
+
+## What comes back
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `take_screenshot` | `false` | Take a screenshot of the page |
+| `include_metadata` | `true` | Return information about the page |
+| `include_raw_content` | `false` | Return the text that was sent to the model |
+| `summarize` | `false` | Add a short summary. Uses an extra model call |
+| `extract_entities` | `false` | Add people, places and organizations. Uses an extra model call |
+
+## Cost
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `enable_compression` | `true` | Shorten the prompt before it is sent |
+| `enable_caching` | `true` | Reuse a recent result for the same page and schema |

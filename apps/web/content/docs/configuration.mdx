@@ -1,0 +1,45 @@
+---
+title: Configuration
+description: Environment variables for the API.
+---
+
+The API reads `apps/api/.env`. For provider keys, see [providers](/docs/providers).
+
+## Service
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `REDIS_URL` | `redis://localhost:6379` | Queue for batch jobs |
+| `JOB_WORKERS` | `3` | Batch jobs that run at the same time |
+| `LOG_LEVEL` | `INFO` | How much is logged |
+
+## Browser
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `HEADLESS_BROWSER` | `true` | Run without a visible window |
+| `BROWSER_TIMEOUT` | `30` | Seconds to wait for a page |
+| `MAX_CONCURRENT_BROWSERS` | `5` | Browsers open at the same time |
+| `RESPECT_ROBOTS` | `true` | Follow `robots.txt` |
+| `PROXIES_ENABLED` | `false` | Use the proxies in `PROXY_LIST` |
+| `PROXY_LIST` | not set | Proxy addresses, separated by commas |
+
+## Cost
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `ENABLE_TOKEN_COMPRESSION` | `true` | Shorten prompts |
+| `ENABLE_CACHING` | `true` | Reuse recent results |
+| `CACHE_TTL` | `3600` | Seconds a result is reused |
+
+## Webhooks
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `WEBHOOK_SECRET` | not set | Signs webhook requests |
+| `WEBHOOK_MAX_RETRIES` | `3` | Further attempts if your server cannot be reached |
+| `WEBHOOK_BACKOFF_SECONDS` | `2` | Wait before the next attempt, longer each time |
+
+<Callout type="warn">
+Check a site's terms before you change `RESPECT_ROBOTS`. You are responsible for what you scrape.
+</Callout>

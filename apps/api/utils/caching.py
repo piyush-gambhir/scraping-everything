@@ -2,7 +2,7 @@ import json
 import hashlib
 from typing import Optional, Dict, Any
 from datetime import datetime, timedelta
-import aioredis
+from redis import asyncio as aioredis
 import structlog
 
 from app.config import settings

@@ -1,5 +1,5 @@
 import os
-from playwright.async_api import Page, PlaywrightError
+from playwright.async_api import Error as PlaywrightError, Page
 
 from utils.logger import setup_logger
 

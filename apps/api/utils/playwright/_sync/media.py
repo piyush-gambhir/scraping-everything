@@ -1,5 +1,5 @@
 import os
-from playwright.sync_api import Page, PlaywrightError
+from playwright.sync_api import Error as PlaywrightError, Page
 
 from utils.logger import setup_logger
 

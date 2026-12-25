@@ -1,0 +1,62 @@
+---
+title: Schemas
+description: Describe the fields you want, with types and rules.
+---
+
+A schema has a name, a description and a list of fields. The descriptions are sent to the model, so write them as you would explain the field to a person.
+
+```json
+{
+  "name": "product",
+  "description": "A product page in an online shop",
+  "fields": [
+    { "name": "title", "type": "string", "description": "Product name" },
+    {
+      "name": "price",
+      "type": "float",
+      "description": "Current price, without the currency",
+      "min_value": 0
+    },
+    {
+      "name": "availability",
+      "type": "string",
+      "description": "Whether it can be ordered now",
+      "required": false,
+      "allowed_values": ["in_stock", "out_of_stock", "pre_order"]
+    }
+  ]
+}
+```
+
+## Field types
+
+`string`, `integer`, `float`, `boolean`, `array`, `object`, `date`, `url` and `email`.
+
+For an `array`, set `array_item_type` to the type of its items. For an `object`, list its fields in `nested_fields`.
+
+## Rules
+
+| Property | Applies to | Purpose |
+| --- | --- | --- |
+| `required` | all types | The field must be found. `true` unless you change it |
+| `default` | all types | Value to use when nothing is found |
+| `allowed_values` | all types | A fixed list of values |
+| `min_value`, `max_value` | numbers | Allowed range |
+| `min_length`, `max_length` | strings | Allowed length |
+| `validation_regex` | strings | A pattern the value must match |
+
+A result that breaks a rule gets the status `failed`. The data that was found is still returned, with the reason in `validation_errors`.
+
+## Templates
+
+There are three ready-made schemas: `ecommerce_product`, `news_article` and `job_listing`. Get them from the API, or [open them in the editor](/schemas).
+
+```bash
+curl http://localhost:8000/api/v1/platform/schemas/templates
+```
+
+## Tips
+
+- Say which value you mean if a page has several: "current price", not "price".
+- Mention the format you want: "without the currency".
+- Mark a field as not required if some pages do not have it.

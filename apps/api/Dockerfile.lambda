@@ -2,7 +2,7 @@
 ARG FUNCTION_DIR="/function"
 
 FROM node:26.15.1-bookworm-slim AS node-runtime
-FROM mcr.microsoft.com/playwright:v1.64.0-jammy AS playwright-node26
+FROM mcr.microsoft.com/playwright:v1.66.1-jammy AS playwright-node26
 COPY --from=node-runtime /usr/local/ /usr/local/
 
 FROM playwright-node26 AS build-image

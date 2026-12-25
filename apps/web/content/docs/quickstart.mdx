@@ -1,0 +1,77 @@
+---
+title: Quickstart
+description: Start the API and extract data from one page.
+---
+
+<Callout type="warn">
+The API does not start from a clean install at the moment. The `motor` package is missing from its dependencies, and one Playwright import has to be updated. The steps below describe the intended setup.
+</Callout>
+
+## 1. Get the code
+
+```bash
+git clone https://github.com/piyush-gambhir/the-scraping-project.git
+cd the-scraping-project/apps/api
+cp .env.example .env
+```
+
+Open `.env` and add a key for at least one provider, for example `OPENAI_API_KEY`.
+
+## 2. Start the service
+
+With Docker:
+
+```bash
+make up
+```
+
+Or directly, if you have [uv](https://docs.astral.sh/uv/) and a Redis server on port 6379:
+
+```bash
+uv sync
+uv run playwright install chromium
+make start-dev
+```
+
+The API listens on `http://localhost:8000`, and `http://localhost:8000/docs` lists every endpoint.
+
+## 3. Extract something
+
+```bash
+curl http://localhost:8000/api/v1/platform/extract \
+  -H "Content-Type: application/json" \
+  -d '{
+    "urls": ["https://example.com"],
+    "schema": {
+      "name": "page",
+      "description": "A simple web page",
+      "fields": [
+        { "name": "title", "type": "string", "description": "Main heading" },
+        { "name": "link", "type": "url", "description": "First link", "required": false }
+      ]
+    }
+  }'
+```
+
+The answer has your data and what it took to get it:
+
+```json
+{
+  "url": "https://example.com",
+  "status": "completed",
+  "data": {
+    "title": "Example Domain",
+    "link": "https://www.iana.org/domains/example"
+  },
+  "provider_used": "openai",
+  "tokens_used": 412,
+  "cost_estimate": 0.0001,
+  "validation_errors": []
+}
+```
+
+Token counts and costs depend on the page and the model.
+
+## Build requests in the browser
+
+The [request page](/scraping) turns a form into a finished cURL command. Set your API address in [settings](/settings) first.

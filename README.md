@@ -1,12 +1,14 @@
-# The Scraping Project
+# Scraping Everything
 
-Monorepo for the Intelligent Web Scraping Platform.
+Monorepo for Scraping Everything, an LLM-powered web scraping platform.
 
 ```
 apps/
-  api/   FastAPI — LLM-powered scraping, batch jobs, webhooks, billing
-  web/   Next.js 15 — operator dashboard (jobs, schemas, audit logs)
+  api/   FastAPI: LLM-powered scraping, batch jobs, webhooks, billing
+  web/   Next.js 16: website, docs (/docs) and dashboard
 ```
+
+[Turborepo](https://turborepo.com) runs the workspace tasks: `pnpm build`, `pnpm lint` and `pnpm typecheck`.
 
 The web app is a [pnpm workspace](https://pnpm.io/workspaces) member; the API is a Python [uv](https://docs.astral.sh/uv/) project with its own `pyproject.toml`.
 
@@ -34,7 +36,8 @@ pnpm dev:api    # FastAPI on :8000 (needs Redis; see apps/api README)
 pnpm dev:web    # Next.js on :3000
 ```
 
-Run both for the full dashboard experience. API docs: http://localhost:8000/docs
+The website and docs run without the API. The dashboard's request builder needs it; other dashboard
+pages show labelled sample data. API docs: http://localhost:8000/docs
 
 ## Docker (API stack)
 

@@ -1,0 +1,74 @@
+---
+title: API reference
+description: Every endpoint of the service.
+---
+
+All paths start with `/api/v1`. A running server also has an interactive list at `/docs` and the OpenAPI document at `/api/v1/openapi.json`.
+
+## Extract
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /platform/extract` | Extract one page and wait for the result |
+| `POST /platform/extract/batch` | Start a background job for many pages |
+| `POST /platform/extract/bulk` | Start a job from `urls` and `schema` only |
+| `POST /platform/extract/optimize` | Suggest how to split a batch. Nothing is extracted |
+
+Required fields are `urls`, a list of addresses, and `schema`. See [schemas](/docs/schemas) and [page options](/docs/page-options) for the rest.
+
+### Result
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `completed` or `failed` |
+| `data` | The fields that were found |
+| `validation_errors` | Rules the data did not meet |
+| `error_message` | Why the page could not be read |
+| `confidence_score` | How complete the result is |
+| `provider_used`, `model_used` | Where the answer came from |
+| `tokens_used`, `cost_estimate` | Usage for this page |
+| `processing_time` | Seconds from start to finish |
+
+## Jobs
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /platform/jobs` | List jobs. Accepts `limit`, `offset` and `status` |
+| `GET /platform/jobs/{id}` | One job with its progress |
+| `GET /platform/jobs/{id}/results` | Results. Add `.csv`, `.ndjson`, `.xml` or `.zip` for other formats |
+| `DELETE /platform/jobs/{id}` | Cancel a job |
+
+## Schemas
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /platform/schemas/templates` | The three ready-made schemas |
+| `POST /platform/schemas/validate` | Check a schema and see its JSON Schema and prompt |
+
+## Providers and usage
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /platform/providers` | Providers, models and health |
+| `POST /platform/providers/{name}/test` | Send a test message |
+| `GET /platform/stats` | Totals for requests, tokens and cost |
+| `GET /platform/stats/providers` | The same for each provider |
+| `GET /platform/rate-limit` | Your current limits |
+| `GET /platform/health` | Health of the service |
+
+## Other content
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /scrape/html` | The HTML of a page. Accepts `url` and `clean` |
+| `POST /pdf/to_text` | The text of a PDF |
+
+## Keys and limits
+
+Extraction works without a key. The endpoints under `/platform/admin` need one, sent as a bearer token:
+
+```http
+Authorization: Bearer sp_…
+```
+
+By default, a client can send 60 requests per minute, 1,000 per hour and 10,000 per day, with at most 10 at once.

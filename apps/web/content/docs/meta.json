@@ -1,0 +1,19 @@
+{
+  "title": "Documentation",
+  "pages": [
+    "---Start here---",
+    "index",
+    "quickstart",
+    "---Guides---",
+    "schemas",
+    "page-options",
+    "batch-jobs",
+    "webhooks",
+    "providers",
+    "---Reference---",
+    "api-reference",
+    "configuration",
+    "---Run it yourself---",
+    "self-hosting"
+  ]
+}

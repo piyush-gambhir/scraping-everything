@@ -1,0 +1,61 @@
+---
+title: Batch jobs
+description: Send many pages, follow progress and export the results.
+---
+
+A batch job runs in the background. It needs Redis for its queue.
+
+## Start a job
+
+Send the same body as for a single page, with more URLs:
+
+```bash
+curl http://localhost:8000/api/v1/platform/extract/batch \
+  -H "Content-Type: application/json" \
+  -d '{
+    "urls": [
+      "https://shop.example/pans/carbon-steel-26",
+      "https://shop.example/kettles/enamel-camp-kettle"
+    ],
+    "schema": {
+      "name": "product",
+      "description": "A product page",
+      "fields": [
+        { "name": "title", "type": "string", "description": "Product name" },
+        { "name": "price", "type": "float", "description": "Current price" }
+      ]
+    }
+  }'
+```
+
+The response has a `job_id`.
+
+## Follow it
+
+```bash
+curl http://localhost:8000/api/v1/platform/jobs/JOB_ID
+```
+
+`status` is `pending`, `processing`, `completed`, `failed` or `cancelled`. `progress` goes from 0 to 100. A job is `completed` even if some of its pages failed. It is `failed` only when all of them did.
+
+To be told when it is done, use a [webhook](/docs/webhooks).
+
+## Get the results
+
+| Path after the job ID | Format |
+| --- | --- |
+| `/results` | JSON |
+| `/results.csv` | CSV, one row per page |
+| `/results.ndjson` | One JSON object per line |
+| `/results.xml` | XML |
+| `/results.zip` | ZIP with JSON, NDJSON and CSV |
+
+```bash
+curl http://localhost:8000/api/v1/platform/jobs/JOB_ID/results.csv -o results.csv
+```
+
+## Cancel a job
+
+```bash
+curl -X DELETE http://localhost:8000/api/v1/platform/jobs/JOB_ID
+```

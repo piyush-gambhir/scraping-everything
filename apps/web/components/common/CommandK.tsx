@@ -1,84 +1,113 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-type CmdItem = { label: string; href: string };
-
-const ITEMS: CmdItem[] = [
-  { label: "Scraping", href: "/scraping" },
-  { label: "Schemas", href: "/schemas" },
-  { label: "Providers", href: "/providers" },
+const ITEMS = [
+  { label: "New request", href: "/scraping" },
   { label: "Jobs", href: "/jobs" },
   { label: "Batches", href: "/batches" },
+  { label: "Schemas", href: "/schemas" },
+  { label: "New schema", href: "/schemas/new" },
+  { label: "Providers", href: "/providers" },
   { label: "Webhooks", href: "/webhooks" },
+  { label: "Usage", href: "/billing" },
+  { label: "Audit log", href: "/audit" },
   { label: "Status", href: "/status" },
-  { label: "Billing", href: "/billing" },
-  { label: "Audit Log", href: "/audit" },
-  { label: "Docs", href: "/docs" },
   { label: "Settings", href: "/settings" },
-  { label: "Login", href: "/login" },
-  { label: "Sign Up", href: "/signup" },
+  { label: "Docs", href: "/docs" },
+  { label: "API reference", href: "/docs/api-reference" },
 ];
 
+const OPEN_EVENT = "scraping-everything:command-menu";
+
+export function openCommandMenu() {
+  window.dispatchEvent(new Event(OPEN_EVENT));
+}
+
 export function CommandK() {
-  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const router = useRouter();
 
   useEffect(() => {
-    function onKeydown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setOpen((v) => !v);
+    const open = () => {
+      setQuery("");
+      if (!dialog.current?.open) dialog.current?.showModal();
+    };
+    // Capture runs before the docs search, which uses the same shortcut.
+    const onKeydown = (event: KeyboardEvent) => {
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== "k"
+      ) {
+        return;
       }
-      if (e.key === "Escape") setOpen(false);
-    }
-    window.addEventListener("keydown", onKeydown);
-    return () => window.removeEventListener("keydown", onKeydown);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (dialog.current?.open) dialog.current.close();
+      else open();
+    };
+    window.addEventListener("keydown", onKeydown, { capture: true });
+    window.addEventListener(OPEN_EVENT, open);
+    return () => {
+      window.removeEventListener("keydown", onKeydown, { capture: true });
+      window.removeEventListener(OPEN_EVENT, open);
+    };
   }, []);
 
   const results = useMemo(() => {
-    const q = query.toLowerCase().trim();
-    if (!q) return ITEMS;
-    return ITEMS.filter((i) => i.label.toLowerCase().includes(q));
+    const needle = query.toLowerCase().trim();
+    return ITEMS.filter((item) => item.label.toLowerCase().includes(needle));
   }, [query]);
 
-  if (!open) return null;
+  const go = (href: string) => {
+    dialog.current?.close();
+    router.push(href);
+  };
+
   return (
-    <div className="fixed inset-0 z-50" onClick={() => setOpen(false)}>
-      <div className="absolute inset-0 bg-black/50" />
-      <div
-        className="absolute left-1/2 top-[15%] w-[90vw] max-w-xl -translate-x-1/2 rounded-xl border border-neutral-800 bg-neutral-950 p-4 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
+    <dialog
+      ref={dialog}
+      aria-label="Go to a page"
+      onClick={(event) => {
+        if (event.target === dialog.current) dialog.current?.close();
+      }}
+      className="mx-auto mt-[12vh] w-[min(34rem,calc(100vw-2rem))] rounded-xl border bg-popover p-2 text-popover-foreground shadow-2xl backdrop:bg-black/40"
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (results[0]) go(results[0].href);
+        }}
       >
         <input
           autoFocus
-          placeholder="Search pages…"
+          aria-label="Page name"
+          placeholder="Go to a page"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="mb-3 w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm text-white outline-none placeholder:text-neutral-500 focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+          onChange={(event) => setQuery(event.target.value)}
+          className="h-12 w-full bg-transparent px-3 text-base outline-none placeholder:text-muted-foreground"
         />
-        <ul className="max-h-64 overflow-auto text-sm">
-          {results.map((i) => (
-            <li key={i.href}>
-              <button
-                type="button"
-                className="w-full text-left rounded-md px-3 py-2 text-neutral-300 hover:text-white hover:bg-neutral-900"
-                onClick={() => {
-                  setOpen(false);
-                  router.push(i.href);
-                }}
-              >
-                {i.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-3 text-[10px] text-neutral-500">
-          Press Esc to close • Cmd/Ctrl+K to toggle
-        </div>
-      </div>
-    </div>
+      </form>
+      <ul className="max-h-80 overflow-y-auto border-t pt-2">
+        {results.map((item) => (
+          <li key={item.href}>
+            <button
+              type="button"
+              onClick={() => go(item.href)}
+              className="w-full rounded-lg px-3 py-2.5 text-left hover:bg-surface-3 focus-visible:bg-surface-3 focus-visible:outline-none"
+            >
+              {item.label}
+            </button>
+          </li>
+        ))}
+        {results.length === 0 ? (
+          <li className="px-3 py-6 text-center text-muted-foreground">
+            No page matches “{query}”
+          </li>
+        ) : null}
+      </ul>
+    </dialog>
   );
 }

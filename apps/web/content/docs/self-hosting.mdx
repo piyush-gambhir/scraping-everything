@@ -1,0 +1,42 @@
+---
+title: Self-hosting
+description: The services in the Docker stack, and what to change before you open it up.
+---
+
+<Callout type="warn">
+The API does not start from a clean install at the moment. See the note in the [quickstart](/docs/quickstart).
+</Callout>
+
+`make up` in `apps/api` starts the whole stack with Docker Compose:
+
+| Service | Port | Purpose |
+| --- | --- | --- |
+| API | 8000 | The service itself |
+| Redis | 6379 | Queue for batch jobs |
+| PostgreSQL | 5432 | Database |
+| Prometheus | 9091 | Metrics |
+| Grafana | 3000 | Charts |
+
+`make logs` shows the logs, and `make down` stops everything.
+
+## Before other people can reach it
+
+- Change the PostgreSQL and Grafana passwords in `docker-compose.yml`. The defaults are public.
+- Only publish the API port. Keep Redis and PostgreSQL on the private network.
+- Put an HTTPS proxy with access control in front of the API. Extraction does not need a key by default, and every request costs you tokens.
+- Set `WEBHOOK_SECRET` if you use webhooks.
+
+## The website
+
+This website and the dashboard are a Next.js app in `apps/web`.
+
+```bash
+pnpm install
+pnpm dev:web
+```
+
+Grafana also uses port 3000. Run the website on another port if both are on one machine:
+
+```bash
+pnpm --filter @scraping-everything/web exec next dev -p 3001
+```

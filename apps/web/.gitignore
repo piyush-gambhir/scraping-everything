@@ -49,3 +49,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# generated docs index
+/.source/
+
+# site assets (the root .gitignore excludes images)
+!app/icon.svg

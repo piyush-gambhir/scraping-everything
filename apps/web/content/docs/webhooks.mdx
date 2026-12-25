@@ -1,0 +1,40 @@
+---
+title: Webhooks
+description: Get a request when a batch job makes progress or finishes.
+---
+
+Add `webhook_url` to a [batch job](/docs/batch-jobs). The service sends a `POST` with the event `progress` while the job runs, and `completed` at the end.
+
+```json
+{
+  "event": "completed",
+  "job_id": "3f0c1b9e-6a52-4c0e-9c5d-0a4b8f1f2f10",
+  "status": "completed",
+  "progress": 100,
+  "completed_urls": 40,
+  "failed_urls": 0,
+  "total_cost": 0.0312,
+  "timestamp": "2026-03-14T08:19:02"
+}
+```
+
+The results are not included. Request them with the `job_id`.
+
+## Check the signature
+
+Set `WEBHOOK_SECRET` on the API. Every request then has an `X-Webhook-Signature` header: the HMAC-SHA256 of the JSON body, written without spaces between items, as a hex string.
+
+```python
+import hashlib
+import hmac
+import json
+
+def is_valid(body: bytes, signature: str, secret: str) -> bool:
+    compact = json.dumps(json.loads(body), separators=(",", ":"))
+    expected = hmac.new(secret.encode(), compact.encode(), hashlib.sha256)
+    return hmac.compare_digest(expected.hexdigest(), signature)
+```
+
+## Delivery
+
+Reply with status 200 within 10 seconds. If your server cannot be reached, the request is sent again. Other status codes are logged and not sent again, so check the job itself if you miss an event.

@@ -1,0 +1,35 @@
+---
+title: Providers
+description: Add LLM providers and choose which one is used.
+---
+
+Add a key to `apps/api/.env` and restart the API. A provider without a key is not used.
+
+| Provider | Name in requests | Variables |
+| --- | --- | --- |
+| OpenAI | `openai` | `OPENAI_API_KEY` |
+| Anthropic | `anthropic` | `ANTHROPIC_API_KEY` |
+| Google Gemini | `google` | `GOOGLE_API_KEY` |
+| Azure OpenAI | `azure_openai` | `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT` |
+| Together AI | `together` | `TOGETHER_API_KEY` |
+| NVIDIA NIM | `nvidia` | `NVIDIA_API_KEY` |
+
+## Which provider is used
+
+- If a request has `preferred_provider`, that provider is used when it is healthy.
+- Otherwise, the one with the lowest estimated cost is used.
+- If the call fails, the request is tried again with other providers.
+
+The result lists `provider_used`, `model_used`, `tokens_used` and `cost_estimate`. The cost is an estimate. Your provider's bill has the exact amount.
+
+## Check your providers
+
+```bash
+curl http://localhost:8000/api/v1/platform/providers
+```
+
+This lists the models and whether each provider is healthy. To send a short test message, which costs a few tokens:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/platform/providers/openai/test
+```

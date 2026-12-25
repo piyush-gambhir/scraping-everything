@@ -1,0 +1,39 @@
+---
+title: Introduction
+description: What scraping-everything does, and where to go first.
+---
+
+scraping-everything reads web pages and returns the data you ask for as JSON. You describe the fields. An LLM finds them on the page, and the result is checked against your schema.
+
+You do not write CSS selectors, so a changed layout does not have to break your scraper.
+
+<Cards>
+  <Card title="Quickstart" href="/docs/quickstart">
+    Start the API and extract data from one page.
+  </Card>
+  <Card title="Schemas" href="/docs/schemas">
+    Describe the fields you want, with types and rules.
+  </Card>
+  <Card title="Batch jobs" href="/docs/batch-jobs">
+    Send many pages, follow progress and export the results.
+  </Card>
+  <Card title="API reference" href="/docs/api-reference">
+    Every endpoint, with its parameters.
+  </Card>
+</Cards>
+
+## What happens to a request
+
+1. The service checks `robots.txt`. A blocked page is not opened.
+2. A browser opens the page and runs its JavaScript. It can scroll, follow pagination and close pop-ups.
+3. The page content is compressed and sent to an LLM with your schema.
+4. The answer is checked. Missing fields and wrong types are reported in `validation_errors`.
+
+## What you need
+
+- A server with Docker, or Python 3.14 and Redis
+- An API key for at least one [LLM provider](/docs/providers)
+
+<Callout>
+The project is in development. The [dashboard](/scraping) builds requests for you, but its jobs, usage and status pages show sample data.
+</Callout>

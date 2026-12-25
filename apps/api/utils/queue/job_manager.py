@@ -3,7 +3,7 @@ import json
 from typing import Dict, List, Optional, Any
 from datetime import datetime, timedelta
 import structlog
-import aioredis
+from redis import asyncio as aioredis
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from ..config import settings
