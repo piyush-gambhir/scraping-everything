@@ -11,8 +11,26 @@ from ..models.extraction import BatchExtractionJob, ExtractionStatus, Extraction
 from ..core.extraction_engine import ExtractionEngine
 import hmac
 import hashlib
+from enum import Enum
 
 logger = structlog.get_logger()
+
+
+def _dump(data: Dict[str, Any]) -> str:
+    return json.dumps(
+        data, default=lambda v: v.value if isinstance(v, Enum) else str(v)
+    )
+
+
+def _load(raw: bytes) -> Dict[str, Any]:
+    """Parse a stored job. Old jobs hold enums as "ExtractionStatus.PENDING"."""
+    job = json.loads(raw)
+    enums = [(job, "status"), (job.get("request", {}), "mode")]
+    enums += [(result, "status") for result in job.get("results", [])]
+    for item, key in enums:
+        if key in item:
+            item[key] = item[key].rpartition(".")[2].lower()
+    return job
 
 
 class JobManager:
@@ -27,7 +45,15 @@ class JobManager:
         self.completed_queue = "scraping:jobs:completed"
         self.failed_queue = "scraping:jobs:failed"
 
+        # Hash of job summaries. Jobs saved by older versions also hold their request
+        # and results here; newer ones keep those under the two keys below.
         self.jobs_storage = "scraping:jobs:data"
+
+    def _request_key(self, job_id: str) -> str:
+        return f"scraping:jobs:request:{job_id}"
+
+    def _results_key(self, job_id: str) -> str:
+        return f"scraping:jobs:results:{job_id}"
 
     async def initialize(self):
         """Initialize Redis connection and start workers"""
@@ -52,9 +78,7 @@ class JobManager:
             job.status = ExtractionStatus.PENDING
             job.created_at = datetime.utcnow()
 
-            await self.redis.hset(
-                self.jobs_storage, job.id, json.dumps(job.dict(), default=str)
-            )
+            await self._write_job(job)
 
             await self.redis.lpush(self.pending_queue, job.id)
 
@@ -68,12 +92,26 @@ class JobManager:
     async def get_job(self, job_id: str) -> Optional[BatchExtractionJob]:
         """Get job by ID"""
         try:
-            job_data = await self.redis.hget(self.jobs_storage, job_id)
+            pipe = self.redis.pipeline(transaction=True)
+            pipe.hget(self.jobs_storage, job_id)
+            pipe.get(self._request_key(job_id))
+            pipe.lrange(self._results_key(job_id), 0, -1)
+            job_data, request, results = await pipe.execute()
             if not job_data:
                 return None
 
-            job_dict = json.loads(job_data)
-            return BatchExtractionJob(**job_dict)
+            job_dict = _load(job_data)
+            stored = job_dict.get("stored_results")
+            if stored is not None:
+                if not request or len(results) < stored:
+                    logger.error("Job data evicted from Redis", job_id=job_id)
+                    return None
+                job_dict["request"] = json.loads(request)
+                job_dict["results"] = [json.loads(r) for r in results[:stored]]
+
+            job = BatchExtractionJob(**job_dict)
+            job._stored_results = stored
+            return job
 
         except Exception as e:
             logger.error("Failed to get job", job_id=job_id, error=str(e))
@@ -82,11 +120,43 @@ class JobManager:
     async def update_job(self, job: BatchExtractionJob):
         """Update job in storage"""
         try:
-            await self.redis.hset(
-                self.jobs_storage, job.id, json.dumps(job.dict(), default=str)
-            )
+            await self._write_job(job)
         except Exception as e:
             logger.error("Failed to update job", job_id=job.id, error=str(e))
+
+    async def _write_job(self, job: BatchExtractionJob):
+        """Save the summary and any results not stored yet, all or nothing.
+
+        redis-py resends a transaction whose reply was lost, so the append first trims
+        the list to the results known to be stored.
+        """
+        stored, total = job._stored_results, len(job.results)
+        new_results = job.results[stored or 0 :]
+        summary = job.dict(exclude={"request", "results"})
+        summary["stored_results"] = total
+        results_key = self._results_key(job.id)
+
+        pipe = self.redis.pipeline(transaction=True)
+        if stored is None:
+            pipe.set(self._request_key(job.id), _dump(job.request.dict()))
+        else:
+            pipe.touch(self._request_key(job.id))
+        if new_results or stored is None:
+            if stored:
+                pipe.ltrim(results_key, 0, stored - 1)
+            else:
+                pipe.delete(results_key)
+        if new_results:
+            pipe.rpush(results_key, *[_dump(r.dict()) for r in new_results])
+        pipe.hset(self.jobs_storage, job.id, _dump(summary))
+        replies = await pipe.execute()
+
+        if not replies[0] or (new_results and replies[-2] != total):
+            logger.warning("Job data evicted from Redis, saving again", job_id=job.id)
+            job._stored_results = None
+            await self._write_job(job)
+        else:
+            job._stored_results = total
 
     async def cancel_job(self, job_id: str) -> bool:
         """Cancel a pending or processing job"""
@@ -132,7 +202,7 @@ class JobManager:
             for job_data in raw_jobs:
                 if not job_data:
                     continue
-                job_dict = json.loads(job_data)
+                job_dict = _load(job_data)
 
                 if status and job_dict.get("status") != status:
                     continue
@@ -367,7 +437,12 @@ class JobManager:
                     )
 
                     if created_at < cutoff_date:
-                        await self.redis.hdel(self.jobs_storage, job_key)
+                        job_id = job_dict["id"]
+                        pipe = self.redis.pipeline(transaction=True)
+                        pipe.hdel(self.jobs_storage, job_key)
+                        pipe.delete(self._request_key(job_id))
+                        pipe.delete(self._results_key(job_id))
+                        await pipe.execute()
                         cleaned_count += 1
 
             logger.info("Old jobs cleaned up", count=cleaned_count, days=days)
