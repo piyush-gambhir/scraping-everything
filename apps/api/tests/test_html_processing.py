@@ -2,6 +2,7 @@
 
 import asyncio
 import threading
+from contextlib import asynccontextmanager
 
 import pytest
 from bs4 import BeautifulSoup
@@ -52,9 +53,13 @@ class _Resource:
     async def stop(self):
         pass
 
+    def is_connected(self):
+        return True
+
 
 def _scraper(content):
     scraper = PlaywrightScraper(BrowserConfig())
+    scraper.browser = _Resource()
     scraper.context = _Resource(_Page(content))
     scraper._initialized = True
     return scraper
@@ -70,10 +75,22 @@ def _stub_browser(monkeypatch, content):
     async def launch_browser(**kwargs):
         return _Resource(), _Resource(), _Resource(), page
 
+    class SharedBrowser:
+        @asynccontextmanager
+        async def page(self):
+            try:
+                yield page
+            finally:
+                await page.close()
+
     async def navigate_to_url(**kwargs):
         pass
 
-    monkeypatch.setattr(html_scraper, "launch_browser", launch_browser)
+    # A browser per request, or the shared one: only one of the two names exists.
+    monkeypatch.setattr(html_scraper, "launch_browser", launch_browser, raising=False)
+    monkeypatch.setattr(
+        html_scraper, "get_shared_browser", SharedBrowser, raising=False
+    )
     monkeypatch.setattr(html_scraper, "navigate_to_url", navigate_to_url)
     return page
 
