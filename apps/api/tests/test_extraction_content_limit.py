@@ -10,7 +10,7 @@ from utils.models.extraction import ExtractionRequest
 
 LIMIT = ee.MAX_CHUNK_CHARS * ee.MAX_CHUNKS
 SMALL = "\n".join(f"line {i} with some text" for i in range(500))
-MEDIUM = "\n".join(f"line {i} with some text" for i in range(4_500))
+MEDIUM = "\n".join(f"line {i} with some text" for i in range(15_000))
 HUGE = "\n".join(f"line {i} with some text" for i in range(60_000))
 
 
@@ -110,22 +110,29 @@ def sent_prompt(monkeypatch, content, bulk):
 def test_chunks_are_bounded_and_lose_nothing(content):
     chunks = ee.ExtractionEngine()._chunk_content(content, 100)
     assert all(len(chunk) <= 100 for chunk in chunks)
-    assert all(len(chunk) >= 50 for chunk in chunks[:-1])
+    assert all(len(chunk) >= 90 for chunk in chunks[:-1])
     assert "".join(chunks) == content
 
 
 def test_chunks_prefer_paragraphs_then_lines():
     chunk = ee.ExtractionEngine()._chunk_content
-    assert chunk("a" * 60 + "\n\n" + "b" * 20 + "\n" + "c" * 60, 100) == [
-        "a" * 60 + "\n\n",
-        "b" * 20 + "\n" + "c" * 60,
+    assert chunk("a" * 91 + "\n\n" + "b" * 4 + "\n" + "c" * 60, 100) == [
+        "a" * 91 + "\n\n",
+        "b" * 4 + "\n" + "c" * 60,
     ]
-    assert chunk("a" * 60 + "\n" + "b" * 60, 100) == ["a" * 60 + "\n", "b" * 60]
+    assert chunk("a" * 95 + "\n" + "b" * 60, 100) == ["a" * 95 + "\n", "b" * 60]
 
 
 @pytest.mark.parametrize("bulk", [False, True])
 @pytest.mark.parametrize(
-    "content", [SMALL, MEDIUM, "x" * LIMIT, MEDIUM.replace("\n", "\n\n")[:LIMIT]]
+    "content",
+    [
+        SMALL,
+        MEDIUM,
+        "x" * LIMIT,
+        MEDIUM.replace("\n", "\n\n")[:LIMIT],
+        ("नमस्ते दुनिया\n" * LIMIT)[:LIMIT],
+    ],
 )
 def test_pages_within_the_limit_are_sent_whole(monkeypatch, content, bulk):
     assert len(content) <= LIMIT
@@ -134,9 +141,13 @@ def test_pages_within_the_limit_are_sent_whole(monkeypatch, content, bulk):
 
 
 @pytest.mark.parametrize("bulk", [False, True])
-@pytest.mark.parametrize("content", [HUGE, "x" * 1_000_000])
+@pytest.mark.parametrize(
+    "content", [HUGE, "x" * 1_000_000, "\n".join(["y" * 5_000] * 200)]
+)
 def test_huge_pages_are_cut_to_the_limit(monkeypatch, content, bulk):
     prompt = sent_prompt(monkeypatch, content, bulk)
     sent = prompt.split("Webpage content to extract from:\n\n", 1)[1]
     assert content.startswith(sent)
-    assert LIMIT * 0.99 < len(sent) <= LIMIT
+    assert LIMIT * 0.9 <= len(sent) <= LIMIT
+    # Fits a 128k-token context with max_tokens=4000 at 4 bytes per token.
+    assert len(prompt.encode()) / 4 + 4_000 < 128_000

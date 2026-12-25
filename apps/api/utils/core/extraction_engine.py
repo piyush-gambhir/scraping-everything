@@ -21,9 +21,12 @@ from app.config import settings
 
 logger = structlog.get_logger()
 
-# Page text sent to the LLM is limited to the first MAX_CHUNKS chunks.
+# Page text sent to the LLM is limited to the first MAX_CHUNKS chunks (400,000
+# characters). At about 4 characters per token that is 100,000 tokens. A 128k-token
+# context (gpt-4o-mini) minus max_tokens=4000 for the answer leaves 124,000, so
+# 24,000 stay free for the prompts, the schema and text that needs more tokens.
 MAX_CHUNK_CHARS = 40_000
-MAX_CHUNKS = 3
+MAX_CHUNKS = 10
 
 
 class ExtractionEngine:
@@ -335,14 +338,14 @@ class ExtractionEngine:
         """Split content into chunks of at most max_chars; joining them restores it.
 
         Cuts after a blank line if possible, else after a line break, else mid-line.
-        A break in the first half of a chunk is ignored, so chunks are never tiny.
+        Only breaks in the last tenth of a chunk count, so chunks stay nearly full.
         """
         chunks: list[str] = []
         start = 0
         while len(content) - start > max_chars:
             end = start + max_chars
             for separator in ("\n\n", "\n"):
-                found = content.rfind(separator, start + max_chars // 2, end)
+                found = content.rfind(separator, start + max_chars * 9 // 10, end)
                 if found != -1:
                     end = found + len(separator)
                     break
