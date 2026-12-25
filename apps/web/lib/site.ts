@@ -1,4 +1,3 @@
-// The GitHub repository still has its original name.
 const repository = "https://github.com/piyush-gambhir/scraping-everything";
 
 export const site = {

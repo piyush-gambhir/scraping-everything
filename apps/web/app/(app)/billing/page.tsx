@@ -19,7 +19,7 @@ export default function UsagePage() {
       <p className="mt-1 text-5xl font-semibold tracking-[-0.035em]">
         ${total.toFixed(2)}
       </p>
-      <div className="panel mt-8 overflow-x-auto">
+      <div className="panel relative mt-8 overflow-x-auto">
         <table className="data-table min-w-[42rem]">
           <thead>
             <tr>

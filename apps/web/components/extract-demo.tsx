@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { asset } from "@/lib/asset";
 
 type Value = string | number | string[];
 
@@ -36,7 +37,7 @@ const EXAMPLES: Example[] = [
     page: (mark) => (
       <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <Image
-          src="/stool.jpg"
+          src={asset("/stool.jpg")}
           alt=""
           width={800}
           height={900}
