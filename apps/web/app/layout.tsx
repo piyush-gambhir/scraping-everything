@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 
-import SearchDialog from "@/components/search-dialog";
+import SearchDialog from "@/components/lazy-search-dialog";
 import { site } from "@/lib/site";
 
 import "./globals.css";
