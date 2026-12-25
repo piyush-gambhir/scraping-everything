@@ -57,6 +57,7 @@ export default async function JobPage({ params }: Props) {
         <Progress
           value={Math.round((done / job.total_urls) * 100)}
           label="Pages processed"
+          failed={job.status === "failed"}
         />
         <dl className="mt-6 grid gap-5 border-t pt-5 sm:grid-cols-3">
           {[
