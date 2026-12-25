@@ -63,7 +63,12 @@ async def test_openai_batch_marks_failed_items_unsuccessful():
     file_content.read.return_value = output_line.encode("utf-8")
     provider.client.files.content = AsyncMock(return_value=file_content)
 
-    results = await provider.generate_batch([LLMRequest(prompt="hi")], poll_interval=0.0)
+    with patch("utils.llm_providers.openai_provider.settings") as mock_settings:
+        mock_settings.use_openai_batch_api = True
+        mock_settings.openai_batch_min_reqs = 1
+        mock_settings.openai_batch_poll_interval = 0
+        mock_settings.openai_batch_timeout_seconds = 10
+        results = await provider.generate_batch([LLMRequest(prompt="hi")])
     assert len(results) == 1
     assert results[0].success is False
     assert results[0].content == ""
