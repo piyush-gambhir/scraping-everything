@@ -1,4 +1,5 @@
 import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -104,6 +105,39 @@ async def test_slow_url_does_not_block_others_and_order_is_kept():
         ("progress", 12),
         ("completed", 12),
     ]
+
+
+@pytest.mark.asyncio
+async def test_slow_url_holds_back_a_limited_number_of_results():
+    pages = _Pages(60)
+    task = pages.start()
+    await pages.settle()
+    await pages.finish(*range(1, 60))
+    # 29 finished results wait for URL 0; the rest is not fetched yet.
+    assert pages.started == list(range(30))
+    assert pages.saves == []
+
+    await pages.finish(0)
+    await task
+    assert pages.started == list(range(60))
+    assert [r.url for r in pages.job.results] == pages.urls
+
+
+@pytest.mark.asyncio
+async def test_repeated_url_waits_for_the_group_before_it():
+    pages = _Pages(12)
+    pages.job.request.urls = [*pages.urls[:7], pages.urls[0]]
+    task = pages.start()
+    await pages.settle()
+    await pages.finish(1, 2, 3, 4, 5, 6)
+    # URL 0 is still running, so its copy cannot use the cached result yet.
+    assert pages.started == [0, 1, 2, 3, 4]
+
+    pages.manager.update_job = AsyncMock()
+    await pages.finish(0)
+    await task
+    assert pages.started == [0, 1, 2, 3, 4, 5, 6, 0]
+    assert [r.url for r in pages.job.results] == pages.job.request.urls
 
 
 @pytest.mark.asyncio

@@ -227,9 +227,13 @@ class JobManager:
         logger.info("Worker stopped", worker=worker_name)
 
     async def _extract_in_order(
-        self, request: ExtractionRequest, size: int
+        self, request: ExtractionRequest, size: int, ahead: int
     ) -> AsyncIterator[List[ExtractionResult]]:
-        """Yield results in URL order, `size` at a time, with up to `size` URLs in flight"""
+        """Yield results in URL order, `size` at a time, with up to `size` URLs in flight.
+
+        URLs start at most `ahead` places after the first one not yielded yet, which
+        limits how many finished results a slow page can hold back.
+        """
         urls = request.urls
 
         def extract(batch_urls: List[str]):
@@ -237,8 +241,10 @@ class JobManager:
             batch_request.urls = batch_urls
             return self.extraction_engine.extract_batch(batch_request)
 
-        # Provider bulk calls need the whole group in one request.
-        if request.use_provider_bulk and request.bulk_min_urls <= size:
+        # One group after the other: provider bulk calls need the whole group in one
+        # request, and a repeated URL can use the cached result of an earlier group.
+        bulk = request.use_provider_bulk and request.bulk_min_urls <= size
+        if bulk or len(set(urls)) < len(urls):
             for i in range(0, len(urls), size):
                 if self._shutdown:
                     return
@@ -247,21 +253,23 @@ class JobManager:
 
         slots = asyncio.Semaphore(size)
 
-        async def run(i: int, url: str) -> List[ExtractionResult]:
+        async def run(i: int) -> List[ExtractionResult]:
             async with slots:
                 if self._shutdown:
                     return []
-                results = await extract([url])
+                results = await extract([urls[i]])
             for result in results:
                 # extract_batch numbers errors by position; keep the position in the group.
                 if result.id == f"{request.id}_0":
                     result.id = f"{request.id}_{i % size}"
             return results
 
-        tasks = [asyncio.create_task(run(i, url)) for i, url in enumerate(urls)]
+        tasks: List[asyncio.Task] = []
         try:
-            for i in range(0, len(tasks), size):
-                batch = [r for task in tasks[i : i + size] for r in await task]
+            for start in range(0, len(urls), size):
+                for i in range(len(tasks), min(start + ahead, len(urls))):
+                    tasks.append(asyncio.create_task(run(i)))
+                batch = [r for t in tasks[start : start + size] for r in await t]
                 if batch:
                     yield batch
         finally:
@@ -273,7 +281,8 @@ class JobManager:
         """Process a single batch job"""
         logger.info("Starting job processing", job_id=job.id, worker=worker_name)
 
-        async with aclosing(self._extract_in_order(job.request, 5)) as batches:
+        in_order = self._extract_in_order(job.request, size=5, ahead=30)
+        async with aclosing(in_order) as batches:
             async for batch_results in batches:
                 for result in batch_results:
                     job.results.append(result)
