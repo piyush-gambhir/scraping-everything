@@ -139,42 +139,39 @@ def remove_empty_tags(
     Recursively removes empty tags from the HTML.
     A tag is considered empty if it has no meaningful text and no child tags.
     Certain tags can be exempted from removal regardless of their content.
+
+    One bottom-up pass: a tag is judged after everything inside it, so a parent
+    that only held removed tags is itself seen as empty.
     """
     if isinstance(soup, str):
         soup = BeautifulSoup(soup, "html.parser")
 
-    while True:
-        empty_tags = soup.find_all(
-            lambda tag: (
-                isinstance(tag, Tag)
-                and tag.name not in self_closing_tags
-                and tag.name not in exempt_tags
-                and not tag.get_text(strip=True)
-                and not tag.find_all(True, recursive=False)
+    tags = soup.find_all(True)
+    removed = set()
+
+    # Reversed document order visits every child before its parent.
+    for tag in reversed(tags):
+        if tag.name == "img" and tag.get("src", "") == "":
+            remove = True
+        elif tag.name == "a" and not tag.has_attr("href"):
+            remove = True
+        elif tag.name in self_closing_tags or tag.name in exempt_tags:
+            remove = False
+        else:
+            # The strings get_text() would use for this tag (no comments etc.).
+            text_types = tag.interesting_string_types or tag.MAIN_CONTENT_STRING_TYPES
+            remove = all(
+                id(child) in removed
+                if isinstance(child, Tag)
+                else not child.get_text(strip=True, types=text_types)
+                for child in tag.contents
             )
-        )
+        if remove:
+            removed.add(id(tag))
 
-        img_a_tags_to_remove = soup.find_all(
-            lambda tag: (
-                (
-                    tag.name == "img"
-                    and (
-                        not tag.has_attr("src")
-                        or tag.has_attr("src")
-                        and tag["src"] == ""
-                    )
-                )
-                or (tag.name == "a" and not tag.has_attr("href"))
-            )
-        )
-
-        if not empty_tags and not img_a_tags_to_remove:
-            break
-
-        for tag in empty_tags:
-            tag.decompose()
-
-        for tag in img_a_tags_to_remove:
+    # Document order again: removing a tag also destroys everything inside it.
+    for tag in tags:
+        if id(tag) in removed and not tag.decomposed:
             tag.decompose()
 
     logger.info(
