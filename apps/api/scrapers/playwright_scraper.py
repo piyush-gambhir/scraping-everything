@@ -16,12 +16,29 @@ class PlaywrightScraper(BaseScraper):
         self.browser: Optional[Browser] = None
         self.context: Optional[BrowserContext] = None
         self._initialized = False
+        self._lock = asyncio.Lock()
+        self._launch: Optional[asyncio.Task] = None
+        self._cleanups = 0
 
-    async def _initialize(self):
-        """Initialize Playwright browser"""
-        if self._initialized:
-            return
+    async def _initialize(self) -> BrowserContext:
+        """Return the browser context, launching the browser if it is not running"""
+        if self._initialized and self.browser.is_connected():
+            return self.context
 
+        # Concurrent callers share one launch and its outcome. The shield keeps it
+        # going for the others when one caller is cancelled.
+        if self._launch is None or self._launch.done():
+            self._launch = asyncio.create_task(self._launch_browser(self._cleanups))
+        return await asyncio.shield(self._launch)
+
+    async def _launch_browser(self, cleanups: int) -> BrowserContext:
+        async with self._lock:
+            if cleanups != self._cleanups:
+                raise RuntimeError("Playwright scraper was cleaned up")
+            await self._close()
+            return await self._start()
+
+    async def _start(self) -> BrowserContext:
         try:
             self.playwright = await async_playwright().start()
 
@@ -58,10 +75,38 @@ class PlaywrightScraper(BaseScraper):
 
             self._initialized = True
             logger.info("Playwright scraper initialized successfully")
+            return self.context
 
         except Exception as e:
             logger.error("Failed to initialize Playwright scraper", error=str(e))
+            await self._close()
             raise
+
+    async def _new_page(self, context: BrowserContext) -> Page:
+        """Open a page, relaunching the browser once if it has died"""
+        try:
+            return await context.new_page()
+        except Exception as e:
+            # Other pages may still be using the browser, so only replace a dead one.
+            if await self._is_alive(context):
+                raise
+            if self.context is context:
+                logger.warning("Browser died, relaunching", error=str(e))
+                self._initialized = False
+            elif self.context is None and self._launch.done():
+                # Closed by cleanup(), so nobody would close a new browser.
+                raise
+        context = await self._initialize()
+        return await context.new_page()
+
+    async def _is_alive(self, context: BrowserContext) -> bool:
+        # is_connected() stays true when the Playwright driver process dies, so make
+        # a cheap round trip to the browser instead.
+        try:
+            await context.cookies()
+            return True
+        except Exception:
+            return False
 
     async def scrape(
         self, url: str, mode: ScrapingMode = ScrapingMode.DYNAMIC, **kwargs
@@ -69,11 +114,11 @@ class PlaywrightScraper(BaseScraper):
         """Scrape content from URL using Playwright"""
         start_time = time.time()
 
-        await self._initialize()
+        context = await self._initialize()
 
         page = None
         try:
-            page = await self.context.new_page()
+            page = await self._new_page(context)
 
             response = await page.goto(url, timeout=self.config.timeout * 1000)
 
@@ -248,11 +293,11 @@ class PlaywrightScraper(BaseScraper):
         self, url: str, output_path: str, full_page: bool = True
     ) -> bool:
         """Take screenshot of the page"""
-        await self._initialize()
+        context = await self._initialize()
 
         page = None
         try:
-            page = await self.context.new_page()
+            page = await self._new_page(context)
             await page.goto(url, timeout=self.config.timeout * 1000)
 
             await page.wait_for_load_state("networkidle", timeout=10000)
@@ -270,11 +315,11 @@ class PlaywrightScraper(BaseScraper):
 
     async def extract_links(self, url: str) -> List[Dict[str, str]]:
         """Extract all links from the page"""
-        await self._initialize()
+        context = await self._initialize()
 
         page = None
         try:
-            page = await self.context.new_page()
+            page = await self._new_page(context)
             await page.goto(url, timeout=self.config.timeout * 1000)
 
             links = await page.evaluate("""
@@ -300,16 +345,30 @@ class PlaywrightScraper(BaseScraper):
 
     async def cleanup(self):
         """Clean up Playwright resources"""
-        try:
-            if self.context:
-                await self.context.close()
-            if self.browser:
-                await self.browser.close()
-            if self.playwright:
-                await self.playwright.stop()
+        async with self._lock:
+            try:
+                if await self._close():
+                    logger.info("Playwright scraper cleaned up successfully")
+            finally:
+                # Callers that were waiting must not launch a browser nobody closes.
+                self._cleanups += 1
 
-            self._initialized = False
-            logger.info("Playwright scraper cleaned up successfully")
-
-        except Exception as e:
-            logger.error("Cleanup failed", error=str(e))
+    async def _close(self) -> bool:
+        """Close whatever is open. One failing step does not skip the others."""
+        self._initialized = False
+        ok = True
+        for name, method in (
+            ("context", "close"),
+            ("browser", "close"),
+            ("playwright", "stop"),
+        ):
+            resource = getattr(self, name)
+            if resource is None:
+                continue
+            try:
+                await getattr(resource, method)()
+            except Exception as e:
+                ok = False
+                logger.error("Cleanup failed", resource=name, error=str(e))
+            setattr(self, name, None)
+        return ok
