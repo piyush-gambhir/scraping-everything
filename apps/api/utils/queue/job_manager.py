@@ -42,20 +42,21 @@ class JobManager:
         self._webhook_queues: Dict[str, List[Dict[str, Any]]] = {}
         self._webhook_tasks: set[asyncio.Task] = set()
 
-        self.pending_queue = "scraping:jobs:pending"
+        # Older versions cannot open jobs in the current layout and drop what they pick
+        # up, so new jobs use a queue they do not read. Their queue is still served.
+        self.pending_queue = "scraping:jobs:pending:v2"
+        self.old_pending_queue = "scraping:jobs:pending"
         self.processing_queue = "scraping:jobs:processing"
         self.completed_queue = "scraping:jobs:completed"
         self.failed_queue = "scraping:jobs:failed"
 
         # Hash of job summaries. Jobs saved by older versions also hold their request
-        # and results here; newer ones keep those under the two keys below.
+        # and results here; newer ones keep those in the list below.
         self.jobs_storage = "scraping:jobs:data"
 
-    def _request_key(self, job_id: str) -> str:
-        return f"scraping:jobs:request:{job_id}"
-
-    def _results_key(self, job_id: str) -> str:
-        return f"scraping:jobs:results:{job_id}"
+    def _items_key(self, job_id: str) -> str:
+        """List with the request of a job, followed by its results"""
+        return f"scraping:jobs:items:{job_id}"
 
     async def initialize(self):
         """Initialize Redis connection and start workers"""
@@ -96,20 +97,19 @@ class JobManager:
         try:
             pipe = self.redis.pipeline(transaction=True)
             pipe.hget(self.jobs_storage, job_id)
-            pipe.get(self._request_key(job_id))
-            pipe.lrange(self._results_key(job_id), 0, -1)
-            job_data, request, results = await pipe.execute()
+            pipe.lrange(self._items_key(job_id), 0, -1)
+            job_data, items = await pipe.execute()
             if not job_data:
                 return None
 
             job_dict = _load(job_data)
             stored = job_dict.get("stored_results")
             if stored is not None:
-                if not request or len(results) < stored:
+                if len(items) < stored + 1:
                     logger.error("Job data evicted from Redis", job_id=job_id)
                     return None
-                job_dict["request"] = json.loads(request)
-                job_dict["results"] = [json.loads(r) for r in results[:stored]]
+                request, *results = [json.loads(i) for i in items[: stored + 1]]
+                job_dict.update(request=request, results=results)
 
             job = BatchExtractionJob(**job_dict)
             job._stored_results = stored
@@ -133,27 +133,24 @@ class JobManager:
         the list to the results known to be stored.
         """
         stored, total = job._stored_results, len(job.results)
-        new_results = job.results[stored or 0 :]
+        items = [result.dict() for result in job.results[stored or 0 :]]
         summary = job.dict(exclude={"request", "results"})
         summary["stored_results"] = total
-        results_key = self._results_key(job.id)
+        key = self._items_key(job.id)
 
         pipe = self.redis.pipeline(transaction=True)
         if stored is None:
-            pipe.set(self._request_key(job.id), _dump(job.request.dict()))
-        else:
-            pipe.touch(self._request_key(job.id))
-        if new_results or stored is None:
-            if stored:
-                pipe.ltrim(results_key, 0, stored - 1)
-            else:
-                pipe.delete(results_key)
-        if new_results:
-            pipe.rpush(results_key, *[_dump(r.dict()) for r in new_results])
+            pipe.delete(key)
+            items.insert(0, job.request.dict())
+        elif items:
+            pipe.ltrim(key, 0, stored)
+        if items:
+            pipe.rpush(key, *[_dump(item) for item in items])
         pipe.hset(self.jobs_storage, job.id, _dump(summary))
-        replies = await pipe.execute()
+        pipe.llen(key)
+        *_, length = await pipe.execute()
 
-        if not replies[0] or (new_results and replies[-2] != total):
+        if length < total + 1:
             logger.warning("Job data evicted from Redis, saving again", job_id=job.id)
             job._stored_results = None
             await self._write_job(job)
@@ -175,6 +172,7 @@ class JobManager:
                 return False
 
             await self.redis.lrem(self.pending_queue, 0, job_id)
+            await self.redis.lrem(self.old_pending_queue, 0, job_id)
 
             job.status = ExtractionStatus.CANCELLED
             job.completed_at = datetime.utcnow()
@@ -239,7 +237,9 @@ class JobManager:
 
         while not self._shutdown:
             try:
-                job_data = await self.redis.brpop(self.pending_queue, timeout=5)
+                job_data = await self.redis.brpop(
+                    [self.pending_queue, self.old_pending_queue], timeout=5
+                )
 
                 if not job_data:
                     continue
@@ -441,13 +441,21 @@ class JobManager:
         try:
             pipe = self.redis.pipeline(transaction=False)
             pipe.llen(self.pending_queue)
+            pipe.llen(self.old_pending_queue)
             pipe.llen(self.processing_queue)
             pipe.llen(self.completed_queue)
             pipe.llen(self.failed_queue)
             pipe.hlen(self.jobs_storage)
-            pending, processing, completed, failed, total_jobs = await pipe.execute()
+            (
+                pending,
+                old_pending,
+                processing,
+                completed,
+                failed,
+                total_jobs,
+            ) = await pipe.execute()
             return {
-                "pending": pending,
+                "pending": pending + old_pending,
                 "processing": processing,
                 "completed": completed,
                 "failed": failed,
@@ -477,8 +485,7 @@ class JobManager:
                         job_id = job_dict["id"]
                         pipe = self.redis.pipeline(transaction=True)
                         pipe.hdel(self.jobs_storage, job_key)
-                        pipe.delete(self._request_key(job_id))
-                        pipe.delete(self._results_key(job_id))
+                        pipe.delete(self._items_key(job_id))
                         await pipe.execute()
                         cleaned_count += 1
 
