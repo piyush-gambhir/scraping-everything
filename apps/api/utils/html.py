@@ -4,6 +4,8 @@ from typing import List, Optional, Union
 import aiofiles
 import os
 
+from pathlib import Path
+
 from utils.logger import setup_logger
 
 logger = setup_logger(__name__)
@@ -15,18 +17,19 @@ async def save_html_to_file(html: str, file_path: str) -> None:
             logger.error("HTML content is empty. Cannot save.")
             return
 
-        if not file_path.startswith("/"):
-            file_path = f"./{file_path}"
-        else:
-            file_path = f".{file_path}"
+        base_dir = Path.cwd().resolve()
+        candidate = file_path.lstrip("/")
+        resolved = (base_dir / candidate).resolve()
+        if not resolved.is_relative_to(base_dir) or resolved == base_dir:
+            raise ValueError(f"Unsafe HTML output path outside working directory: {file_path!r}")
 
-        directory = os.path.dirname(file_path)
+        directory = resolved.parent
         os.makedirs(directory, exist_ok=True)
         logger.info(f"Ensured directory exists: {directory}")
 
-        async with aiofiles.open(file_path, "w", encoding="utf-8") as f:
+        async with aiofiles.open(resolved, "w", encoding="utf-8") as f:
             await f.write(html)
-        logger.info(f"HTML content successfully saved to {file_path}")
+        logger.info(f"HTML content successfully saved to {resolved}")
     except Exception as e:
         logger.error(f"Failed to save HTML content to file: {e}")
         raise
