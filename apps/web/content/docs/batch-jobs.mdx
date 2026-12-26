@@ -50,6 +50,8 @@ To be told when it is done, use a [webhook](/docs/webhooks).
 | `/results.xml` | XML |
 | `/results.zip` | ZIP with JSON, NDJSON and CSV |
 
+In CSV and XML, lists and objects are written as JSON.
+
 ```bash
 curl http://localhost:8000/api/v1/platform/jobs/JOB_ID/results.csv -o results.csv
 ```

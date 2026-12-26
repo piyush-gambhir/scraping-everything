@@ -32,7 +32,22 @@ A schema has a name, a description and a list of fields. The descriptions are se
 
 `string`, `integer`, `float`, `boolean`, `array`, `object`, `date`, `url` and `email`.
 
-For an `array`, set `array_item_type` to the type of its items. For an `object`, list its fields in `nested_fields`.
+For an `array`, set `array_item_type` to the type of its items. For an `object`, list its fields in `nested_fields`. For an array of objects, set both:
+
+```json
+{
+  "name": "reviews",
+  "type": "array",
+  "description": "Customer reviews",
+  "array_item_type": "object",
+  "nested_fields": [
+    { "name": "author", "type": "string", "description": "Who wrote it" },
+    { "name": "stars", "type": "integer", "description": "Rating from 1 to 5" }
+  ]
+}
+```
+
+If a schema has a `url` field, the model also gets the addresses of the first 20 links and 10 images on the page.
 
 ## Rules
 
@@ -45,7 +60,11 @@ For an `array`, set `array_item_type` to the type of its items. For an `object`,
 | `min_length`, `max_length` | strings | Allowed length |
 | `validation_regex` | strings | A pattern the value must match |
 
+An optional field that is not found is left out of `data`. Values are converted when nothing is lost, for example `"12.50"` to `12.5` for a `float`.
+
 A result that breaks a rule gets the status `failed`. The data that was found is still returned, with the reason in `validation_errors`.
+
+A schema that is not valid itself, for example with an unknown type, is refused with status 400 before any page is opened. The error message names the field.
 
 ## Templates
 
