@@ -20,7 +20,8 @@ class ScrapingPlatformClient:
         return headers
 
     def extract(self, urls: List[str], schema: Dict[str, Any]) -> Dict[str, Any]:
-        with httpx.Client() as c:
+        # Loading the page and the model call take longer than httpx's default 5 s.
+        with httpx.Client(timeout=600) as c:
             r = c.post(
                 f"{self.base_url}/platform/extract",
                 json={"urls": urls, "schema": schema},

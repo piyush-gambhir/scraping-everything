@@ -14,25 +14,11 @@ MEDIUM = "\n".join(f"line {i} with some text" for i in range(15_000))
 HUGE = "\n".join(f"line {i} with some text" for i in range(60_000))
 
 
-class FakeSchema:
-    """Stands in for ExtractionSchema so the tests only depend on the page text."""
-
-    def __init__(self, **_kwargs):
-        pass
-
-    def to_llm_prompt(self):
-        return "Extract the title."
-
-    def to_json_schema(self):
-        return {"properties": {"title": {"type": "string"}}}
-
-
-class FakeValidator:
-    def __init__(self, _schema):
-        pass
-
-    def validate(self, data):
-        return {"valid": True, "data": data, "errors": []}
+SCHEMA = {
+    "name": "page",
+    "description": "A page",
+    "fields": [{"name": "title", "type": "string", "description": "Title"}],
+}
 
 
 class FakeProvider:
@@ -78,21 +64,20 @@ def sent_prompt(monkeypatch, content, bulk):
     async def get_scraper(_request):
         return FakeScraper()
 
-    monkeypatch.setattr(ee, "ExtractionSchema", FakeSchema)
-    monkeypatch.setattr(ee, "SchemaValidator", FakeValidator)
     monkeypatch.setattr(ee.settings, "respect_robots", False)
     engine = ee.ExtractionEngine()
     engine.provider_manager = FakeProvider()
     engine._get_scraper = get_scraper
     request = ExtractionRequest(
         urls=["https://example.com/"],
-        schema={},
+        schema=SCHEMA,
         enable_caching=False,
         enable_compression=False,
         use_provider_bulk=bulk,
         bulk_min_urls=1,
     )
-    asyncio.run(engine.extract_batch(request))
+    [result] = asyncio.run(engine.extract_batch(request))
+    assert result.data == {"title": "x"}
     assert len(engine.provider_manager.prompts) == 1
     return engine.provider_manager.prompts[0]
 

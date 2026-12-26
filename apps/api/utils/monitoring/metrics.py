@@ -6,7 +6,7 @@ import structlog
 from prometheus_client import Counter, Histogram, Gauge, start_http_server
 
 from app.config import settings
-from ..models.extraction import ExtractionResult, ExtractionStats
+from ..models.extraction import ExtractionResult, ExtractionStats, ExtractionStatus
 
 logger = structlog.get_logger()
 
@@ -138,7 +138,8 @@ class MetricsCollector:
         """Record metrics for a completed extraction"""
         self.stats.add_result(result)
         
-        status = 'success' if result.success else 'failure'
+        success = result.status == ExtractionStatus.COMPLETED
+        status = 'success' if success else 'failure'
         provider = result.provider_used or 'unknown'
         
         self.prom_requests_total.labels(provider=provider, status=status).inc()
@@ -155,7 +156,7 @@ class MetricsCollector:
         if provider != 'unknown':
             perf = self.provider_performance[provider]
             perf['response_times'].append(result.processing_time)
-            perf['success_rate'].append(1.0 if result.success else 0.0)
+            perf['success_rate'].append(1.0 if success else 0.0)
         
         logger.debug("Extraction metrics recorded", 
                     provider=provider, 

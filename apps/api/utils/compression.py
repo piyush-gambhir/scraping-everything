@@ -129,6 +129,10 @@ class TokenCompressor:
         
         return compressed.strip()
     
+    def clean_text(self, text: str) -> str:
+        """compress() without the abbreviations, for text that must keep its words"""
+        return self._apply_content_patterns(text).strip()
+    
     def _apply_content_patterns(self, text: str) -> str:
         """Collapse whitespace, remove comments and scripts, decode entities"""
         # Unlike the \s+ regex this also drops whitespace at both ends, which
@@ -200,47 +204,6 @@ class TokenCompressor:
             return [self.compress_json_schema(item) for item in schema]
         else:
             return schema
-    
-    def create_field_mapping(self, original_schema: Dict) -> Dict[str, str]:
-        """Create mapping of original field names to compressed versions"""
-        mapping = {}
-        
-        def extract_fields(obj, prefix=""):
-            if isinstance(obj, dict):
-                for key, value in obj.items():
-                    full_key = f"{prefix}.{key}" if prefix else key
-                    
-                    if key not in self.schema_mappings:
-                        abbrev = self._create_field_abbreviation(key)
-                        mapping[full_key] = abbrev
-                    
-                    extract_fields(value, full_key)
-            elif isinstance(obj, list):
-                for i, item in enumerate(obj):
-                    extract_fields(item, f"{prefix}[{i}]")
-        
-        extract_fields(original_schema)
-        return mapping
-    
-    def _create_field_abbreviation(self, field_name: str) -> str:
-        """Create abbreviation for custom field names"""
-        field_name = re.sub(r'^(get|set|is|has|can|should|will|could)_?', '', field_name, flags=re.IGNORECASE)
-        field_name = re.sub(r'_(name|id|url|date|time|count|list|info|data)$', '', field_name, flags=re.IGNORECASE)
-        
-        words = re.findall(r'[A-Z][a-z]*|[a-z]+|\d+', field_name)
-        
-        if not words:
-            return field_name[:3]
-        
-        if len(words) == 1:
-            return words[0][:4].lower()
-        
-        abbrev = ''.join(word[0].lower() for word in words)
-        
-        if len(abbrev) < 2:
-            abbrev = field_name[:3].lower()
-        
-        return abbrev
     
     def estimate_compression_ratio(self, original: str, compressed: str) -> float:
         """Estimate compression ratio achieved"""

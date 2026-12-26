@@ -1,12 +1,13 @@
 from typing import Dict, Any, List, Optional, Union, Type
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 from enum import Enum
-import json
-import jsonschema
+import math
+import re
 from jsonschema import validate, ValidationError
 
 
-class FieldType(Enum):
+# str because ExtractionField holds the plain value ("string"), see use_enum_values.
+class FieldType(str, Enum):
     STRING = "string"
     INTEGER = "integer"
     FLOAT = "float"
@@ -30,11 +31,21 @@ class ExtractionField(BaseModel):
     min_value: Optional[Union[int, float]] = Field(default=None, description="Minimum numeric value")
     max_value: Optional[Union[int, float]] = Field(default=None, description="Maximum numeric value")
     allowed_values: Optional[List[Any]] = Field(default=None, description="List of allowed values")
-    nested_fields: Optional[List['ExtractionField']] = Field(default=None, description="Nested fields for objects")
+    nested_fields: Optional[List['ExtractionField']] = Field(default=None, description="Nested fields of an object, or of the objects in an array")
     array_item_type: Optional[FieldType] = Field(default=None, description="Type of array items")
     
     class Config:
         use_enum_values = True
+
+    @field_validator("validation_regex")
+    @classmethod
+    def _regex_compiles(cls, value: Optional[str]) -> Optional[str]:
+        if value:
+            try:
+                re.compile(value)
+            except re.error as e:
+                raise ValueError(f"not a valid regular expression: {e}") from e
+        return value
 
 
 class ExtractionSchema(BaseModel):
@@ -107,7 +118,9 @@ class ExtractionSchema(BaseModel):
         if field.type == FieldType.ARRAY and field.array_item_type:
             schema["items"] = {"type": type_mapping[field.array_item_type]}
         
-        if field.type == FieldType.OBJECT and field.nested_fields:
+        # Nested fields describe the object itself, or each object in an array.
+        object_schema = self._object_schema(field, schema)
+        if object_schema is not None:
             nested_properties = {}
             nested_required = []
             
@@ -116,13 +129,26 @@ class ExtractionSchema(BaseModel):
                 if nested_field.required:
                     nested_required.append(nested_field.name)
             
-            schema["properties"] = nested_properties
-            schema["required"] = nested_required
+            object_schema["properties"] = nested_properties
+            object_schema["required"] = nested_required
         
         if field.default is not None:
             schema["default"] = field.default
         
         return schema
+    
+    @staticmethod
+    def _object_schema(
+        field: ExtractionField, schema: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
+        """The part of a field's JSON Schema that its nested fields belong to"""
+        if not field.nested_fields:
+            return None
+        if field.type == FieldType.OBJECT:
+            return schema
+        if field.type == FieldType.ARRAY and field.array_item_type == FieldType.OBJECT:
+            return schema["items"]
+        return None
     
     def to_llm_prompt(self) -> str:
         """Convert schema to LLM-friendly prompt format"""
@@ -143,7 +169,10 @@ class ExtractionSchema(BaseModel):
     def _field_to_prompt(self, field: ExtractionField, indent: int = 0) -> str:
         """Convert field to prompt description"""
         indent_str = "  " * indent
-        prompt = f"{indent_str}- {field.name} ({field.type.value})"
+        field_type = field.type
+        if field_type == FieldType.ARRAY and field.array_item_type:
+            field_type = f"array of {field.array_item_type}"
+        prompt = f"{indent_str}- {field.name} ({field_type})"
         
         if field.required:
             prompt += " [REQUIRED]"
@@ -189,65 +218,87 @@ class SchemaValidator:
         self.json_schema = schema.to_json_schema()
     
     def validate(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Validate and clean extracted data"""
+        """Clean extracted data, then check it against the schema"""
         try:
+            data = self._clean_object(data, self.schema.fields)
             validate(instance=data, schema=self.json_schema)
-            
-            cleaned_data = self._apply_custom_validations(data)
-            
-            return {
-                "valid": True,
-                "data": cleaned_data,
-                "errors": []
-            }
-            
+            return {"valid": True, "data": data, "errors": []}
         except ValidationError as e:
-            return {
-                "valid": False,
-                "data": data,
-                "errors": [str(e)]
-            }
+            return {"valid": False, "data": data, "errors": [str(e)]}
         except Exception as e:
             return {
                 "valid": False,
                 "data": data,
-                "errors": [f"Validation error: {str(e)}"]
+                "errors": [f"Validation error: {str(e)}"],
             }
     
-    def _apply_custom_validations(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Apply custom validation rules"""
-        cleaned_data = data.copy()
+    def _clean_object(self, data: Any, fields: List[ExtractionField]) -> Any:
+        """Fill in defaults, leave out optional fields without a value, clean the rest.
+
+        A required field without a value stays null or missing, so validation reports it.
+        """
+        if not isinstance(data, dict):
+            return data
         
-        for field in self.schema.fields:
-            if field.name in cleaned_data:
-                cleaned_data[field.name] = self._clean_field_value(
-                    cleaned_data[field.name], field
-                )
-        
-        return cleaned_data
+        cleaned = dict(data)
+        for field in fields:
+            if cleaned.get(field.name) is not None:
+                cleaned[field.name] = self._clean_field_value(cleaned[field.name], field)
+            elif field.default is not None:
+                cleaned[field.name] = field.default
+            elif not field.required:
+                cleaned.pop(field.name, None)
+        return cleaned
     
     def _clean_field_value(self, value: Any, field: ExtractionField) -> Any:
-        """Clean and convert field value"""
-        if value is None:
-            return field.default if field.default is not None else None
+        """Convert a value to the type of its field.
+
+        A value that does not convert stays as it is, so validation reports it.
+        """
+        if field.type == FieldType.ARRAY and isinstance(value, list):
+            return [self._clean_item(item, field) for item in value]
+        if field.type == FieldType.OBJECT and field.nested_fields:
+            return self._clean_object(value, field.nested_fields)
+        return self._clean_scalar(value, field.type)
+    
+    def _clean_item(self, item: Any, field: ExtractionField) -> Any:
+        if field.array_item_type == FieldType.OBJECT and field.nested_fields:
+            return self._clean_object(item, field.nested_fields)
+        return self._clean_scalar(item, field.array_item_type)
+    
+    @staticmethod
+    def _clean_scalar(value: Any, field_type: Optional[str]) -> Any:
+        is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+        text = value.strip() if isinstance(value, str) else None
         
-        if field.type == FieldType.STRING:
-            value = str(value).strip()
-        elif field.type == FieldType.INTEGER:
-            try:
-                value = int(value)
-            except (ValueError, TypeError):
-                return field.default
-        elif field.type == FieldType.FLOAT:
-            try:
-                value = float(value)
-            except (ValueError, TypeError):
-                return field.default
-        elif field.type == FieldType.BOOLEAN:
-            if isinstance(value, str):
-                value = value.lower() in ('true', '1', 'yes', 'on')
-            else:
-                value = bool(value)
+        if field_type in (
+            FieldType.STRING,
+            FieldType.DATE,
+            FieldType.URL,
+            FieldType.EMAIL,
+        ):
+            if text is not None:
+                return text
+            if is_number and field_type == FieldType.STRING:
+                return str(value)
+        elif field_type in (FieldType.INTEGER, FieldType.FLOAT):
+            if text is not None:
+                try:
+                    if field_type == FieldType.INTEGER:
+                        return int(text)
+                    number = float(text)
+                    # JSON has no NaN or infinity
+                    return number if math.isfinite(number) else value
+                except ValueError:
+                    return value
+        elif field_type == FieldType.BOOLEAN:
+            if text is not None:
+                if text.lower() in ("true", "1", "yes", "on"):
+                    return True
+                if text.lower() in ("false", "0", "no", "off"):
+                    return False
+            elif is_number and value in (0, 1):
+                return bool(value)
         
         return value
 
