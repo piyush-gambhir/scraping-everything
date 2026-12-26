@@ -207,6 +207,46 @@ export function ExtractDemo() {
     return () => clearTimeout(timer);
   }, [active, index, touched, visible]);
 
+  // The value lifts off the page and lands in the JSON.
+  useEffect(() => {
+    if (!visible || !window.matchMedia("(min-width: 64rem)").matches) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const find = (side: string) =>
+      root.current?.querySelector<HTMLElement>(`[data-${side}="${active}"]`);
+    const from = find("from");
+    const to = find("to");
+    if (!root.current || !from || !to) return;
+    const base = root.current.getBoundingClientRect();
+    const start = from.getBoundingClientRect();
+    const end = to.getBoundingClientRect();
+    const chip = document.createElement("span");
+    chip.className = "flying-value";
+    chip.setAttribute("aria-hidden", "true");
+    chip.textContent = from.textContent;
+    chip.style.left = `${start.left - base.left}px`;
+    chip.style.top = `${start.top - base.top}px`;
+    root.current.append(chip);
+    const x = end.left - start.left + 8;
+    const y = end.top - start.top;
+    const flight = chip.animate(
+      [
+        { transform: "none", opacity: 1 },
+        {
+          transform: `translate(${x / 2}px, ${y / 2 - 28}px) scale(1.06)`,
+          opacity: 1,
+          offset: 0.5,
+        },
+        { transform: `translate(${x}px, ${y}px) scale(0.8)`, opacity: 0 },
+      ],
+      { duration: 720, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
+    );
+    flight.onfinish = () => chip.remove();
+    return () => {
+      flight.cancel();
+      chip.remove();
+    };
+  }, [active, index, visible]);
+
   const choose = (field: string) => {
     setTouched(true);
     setActive(field);
@@ -215,6 +255,7 @@ export function ExtractDemo() {
   const mark: Mark = (field, children, className = "") => (
     <button
       type="button"
+      data-from={field}
       aria-label={`Show ${field} in the result`}
       onMouseEnter={() => choose(field)}
       onFocus={() => choose(field)}
@@ -230,7 +271,7 @@ export function ExtractDemo() {
   );
 
   return (
-    <div ref={root} className="frame">
+    <div ref={root} className="frame relative">
       <div
         role="group"
         aria-label="Example page"
@@ -272,6 +313,7 @@ export function ExtractDemo() {
               <button
                 key={field}
                 type="button"
+                data-to={field}
                 aria-label={`Show ${field} on the page`}
                 onMouseEnter={() => choose(field)}
                 onFocus={() => choose(field)}
@@ -283,9 +325,7 @@ export function ExtractDemo() {
                 <span className="text-muted-foreground">
                   &quot;{field}&quot;:
                 </span>{" "}
-                <span
-                  className={typeof value === "number" ? "text-brand" : ""}
-                >
+                <span className={typeof value === "number" ? "text-brand" : ""}>
                   {Array.isArray(value)
                     ? `[${value.map((item) => JSON.stringify(item)).join(", ")}]`
                     : JSON.stringify(value)}
