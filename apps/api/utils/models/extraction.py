@@ -5,7 +5,8 @@ from datetime import datetime
 import uuid
 
 
-class ExtractionStatus(Enum):
+# str makes json.dumps write the value ("completed"), so stored results load again.
+class ExtractionStatus(str, Enum):
     PENDING = "pending"
     PROCESSING = "processing"
     COMPLETED = "completed"
@@ -13,7 +14,7 @@ class ExtractionStatus(Enum):
     CANCELLED = "cancelled"
 
 
-class ProcessingMode(Enum):
+class ProcessingMode(str, Enum):
     SINGLE = "single"
     BATCH = "batch"
     STREAMING = "streaming"
