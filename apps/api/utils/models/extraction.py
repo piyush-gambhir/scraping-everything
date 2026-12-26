@@ -106,6 +106,8 @@ class BatchExtractionJob(BaseModel):
 
     # How many results JobManager has stored; None if not in the current storage layout.
     _stored_results: Optional[int] = None
+    # Whether a cancel request was found when the job was last saved.
+    _cancel_requested: bool = False
 
     def update_progress(self):
         """Update job progress based on completed results"""

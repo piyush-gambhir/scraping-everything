@@ -238,6 +238,9 @@ class _Redis:
     async def lrem(self, *args):
         pass
 
+    async def set(self, *args, **kwargs):
+        pass
+
     async def lpush(self, key, job_id):
         pass
 

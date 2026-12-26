@@ -27,6 +27,9 @@ logger = structlog.get_logger()
 REDIS_SOCKET_TIMEOUT = 5
 QUEUE_WAIT_TIMEOUT = REDIS_SOCKET_TIMEOUT - 3
 
+# How long a cancel request waits for the worker of a running job to see it.
+CANCEL_REQUEST_SECONDS = 24 * 60 * 60
+
 
 def _dump(data: Dict[str, Any]) -> str:
     return json.dumps(
@@ -69,6 +72,10 @@ class JobManager:
     def _items_key(self, job_id: str) -> str:
         """List with the request of a job, followed by its results"""
         return f"scraping:jobs:items:{job_id}"
+
+    def _cancel_key(self, job_id: str) -> str:
+        """Set while a cancel request is waiting for the worker of a job"""
+        return f"scraping:jobs:cancel:{job_id}"
 
     async def initialize(self):
         """Initialize Redis connection and start workers"""
@@ -161,8 +168,10 @@ class JobManager:
         if items:
             pipe.rpush(key, *[_dump(item) for item in items])
         pipe.hset(self.jobs_storage, job.id, _dump(summary))
+        pipe.exists(self._cancel_key(job.id))
         pipe.llen(key)
-        *_, length = await pipe.execute()
+        *_, cancel_requested, length = await pipe.execute()
+        job._cancel_requested = bool(cancel_requested)
 
         if length < total + 1:
             logger.warning("Job data evicted from Redis, saving again", job_id=job.id)
@@ -185,6 +194,11 @@ class JobManager:
             ]:
                 return False
 
+            # A worker that has the job overwrites the status below, but sees this
+            # with its next save and then stops.
+            await self.redis.set(
+                self._cancel_key(job_id), 1, ex=CANCEL_REQUEST_SECONDS
+            )
             await self.redis.lrem(self.pending_queue, 0, job_id)
             await self.redis.lrem(self.old_pending_queue, 0, job_id)
 
@@ -260,43 +274,12 @@ class JobManager:
                     continue
 
                 job_id = job_data[1].decode("utf-8")
-                logger.info("Processing job", worker=worker_name, job_id=job_id)
-
-                job = await self.get_job(job_id)
-                if not job:
-                    logger.error("Job not found", job_id=job_id)
-                    continue
-
-                job.status = ExtractionStatus.PROCESSING
-                job.started_at = datetime.utcnow()
-                await self.update_job(job)
-
-                await self.redis.lpush(self.processing_queue, job_id)
-
+                done = False
                 try:
-                    await self._process_job(job, worker_name)
-
-                    pipe = self.redis.pipeline(transaction=False)
-                    pipe.lrem(self.processing_queue, 0, job_id)
-                    pipe.lpush(self.completed_queue, job_id)
-                    await pipe.execute()
-
-                except Exception as e:
-                    logger.error(
-                        "Job processing failed",
-                        worker=worker_name,
-                        job_id=job_id,
-                        error=str(e),
-                    )
-
-                    job.status = ExtractionStatus.FAILED
-                    job.completed_at = datetime.utcnow()
-                    await self.update_job(job)
-
-                    pipe = self.redis.pipeline(transaction=False)
-                    pipe.lrem(self.processing_queue, 0, job_id)
-                    pipe.lpush(self.failed_queue, job_id)
-                    await pipe.execute()
+                    done = await self._run_job(job_id, worker_name)
+                finally:
+                    if self._shutdown and not done:
+                        await self._requeue_unfinished(job_id)
 
             except asyncio.CancelledError:
                 logger.info("Worker cancelled", worker=worker_name)
@@ -306,6 +289,88 @@ class JobManager:
                 await asyncio.sleep(5)
 
         logger.info("Worker stopped", worker=worker_name)
+
+    async def _run_job(self, job_id: str, worker_name: str) -> bool:
+        """Run a job taken from the queue and file it as completed or failed.
+
+        Returns False if a shutdown stopped it halfway.
+        """
+        logger.info("Processing job", worker=worker_name, job_id=job_id)
+
+        job = await self.get_job(job_id)
+        if not job:
+            logger.error("Job not found", job_id=job_id)
+            return True
+        if job.status == ExtractionStatus.CANCELLED:
+            return True
+
+        job.status = ExtractionStatus.PROCESSING
+        job.started_at = job.started_at or datetime.utcnow()
+        await self.update_job(job)
+
+        await self.redis.lpush(self.processing_queue, job_id)
+
+        try:
+            if not job._cancel_requested:
+                await self._process_job(job, worker_name)
+            finished_queue = self.completed_queue
+
+        except Exception as e:
+            logger.error(
+                "Job processing failed",
+                worker=worker_name,
+                job_id=job_id,
+                error=str(e),
+            )
+
+            job.status = ExtractionStatus.FAILED
+            job.completed_at = datetime.utcnow()
+            await self.update_job(job)
+            finished_queue = self.failed_queue
+
+        if job.status == ExtractionStatus.PROCESSING and self._shutdown:
+            return False
+
+        if job._cancel_requested:
+            logger.info("Job stopped by a cancel request", job_id=job_id)
+            job.status = ExtractionStatus.CANCELLED
+            job.completed_at = datetime.utcnow()
+            await self.update_job(job)
+
+        pipe = self.redis.pipeline(transaction=False)
+        pipe.lrem(self.processing_queue, 0, job_id)
+        if not job._cancel_requested:  # cancel_job() has filed it already
+            pipe.lpush(finished_queue, job_id)
+        await pipe.execute()
+        return True
+
+    async def _requeue_unfinished(self, job_id: str):
+        """Put a job back that shutdown interrupted.
+
+        The next worker continues after the results stored so far.
+        """
+        try:
+            async with asyncio.timeout(REDIS_SOCKET_TIMEOUT):
+                job = await self.get_job(job_id)
+                if not job:
+                    return
+
+                if job.status != ExtractionStatus.CANCELLED:
+                    job.status = ExtractionStatus.PENDING
+                    await self._write_job(job)
+                    if job._cancel_requested:
+                        job.status = ExtractionStatus.CANCELLED
+                        job.completed_at = datetime.utcnow()
+                        await self._write_job(job)
+
+                pipe = self.redis.pipeline(transaction=True)
+                pipe.lrem(self.processing_queue, 0, job_id)
+                if job.status == ExtractionStatus.PENDING:
+                    pipe.rpush(self.pending_queue, job_id)  # first in line
+                await pipe.execute()
+            logger.info("Shutdown interrupted a job", job_id=job_id, status=job.status.value)
+        except Exception as e:
+            logger.error("Failed to requeue job", job_id=job_id, error=repr(e))
 
     async def _extract_in_order(
         self, request: ExtractionRequest, size: int, ahead: int
@@ -362,7 +427,11 @@ class JobManager:
         """Process a single batch job"""
         logger.info("Starting job processing", job_id=job.id, worker=worker_name)
 
-        in_order = self._extract_in_order(job.request, size=5, ahead=30)
+        # A job that a shutdown interrupted already has the results of its first URLs.
+        request = job.request.model_copy(
+            update={"urls": job.request.urls[len(job.results) :]}
+        )
+        in_order = self._extract_in_order(request, size=5, ahead=30)
         async with aclosing(in_order) as batches:
             async for batch_results in batches:
                 for result in batch_results:
@@ -375,6 +444,8 @@ class JobManager:
 
                 job.update_progress()
                 await self.update_job(job)
+                if job._cancel_requested:
+                    return
 
                 if job.request.webhook_url:
                     await self._send_webhook_notification(job, "progress")
@@ -388,8 +459,15 @@ class JobManager:
                     failed=job.failed_urls,
                 )
 
+        if self._shutdown and len(job.results) < len(job.request.urls):
+            return
+        if job.results and job.status == ExtractionStatus.PROCESSING:
+            job.update_progress()  # interrupted after its last URL
+
         job.completed_at = datetime.utcnow()
         await self.update_job(job)
+        if job._cancel_requested:
+            return
 
         if job.request.webhook_url:
             await self._send_webhook_notification(job, "completed")
@@ -540,7 +618,7 @@ class JobManager:
                         job_id = job_dict["id"]
                         pipe = self.redis.pipeline(transaction=True)
                         pipe.hdel(self.jobs_storage, job_key)
-                        pipe.delete(self._items_key(job_id))
+                        pipe.delete(self._items_key(job_id), self._cancel_key(job_id))
                         await pipe.execute()
                         cleaned_count += 1
 
