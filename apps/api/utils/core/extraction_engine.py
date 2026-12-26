@@ -1,10 +1,12 @@
 import asyncio
 import time
 import json
+import re
 from typing import Dict, Any, List, Optional
+from urllib.parse import urljoin
 import structlog
 
-from utils.models.schema import ExtractionSchema, SchemaValidator
+from utils.models.schema import ExtractionSchema, FieldType, SchemaValidator
 from utils.models.extraction import (
     ExtractionRequest,
     ExtractionResult,
@@ -13,7 +15,7 @@ from utils.models.extraction import (
 from utils.llm_providers.provider_manager import ProviderManager, ProviderStrategy
 from utils.llm_providers.base import LLMRequest
 from scrapers.playwright_scraper import PlaywrightScraper
-from scrapers.base_scraper import BrowserConfig, ScrapingMode
+from scrapers.base_scraper import BrowserConfig, ScrapingMode, ScrapingResult
 from utils.playwright._async.shared_browser import SharedBrowser
 from utils.compression import TokenCompressor
 from utils.caching import CacheManager
@@ -28,6 +30,26 @@ logger = structlog.get_logger()
 # 24,000 stay free for the prompts, the schema and text that needs more tokens.
 MAX_CHUNK_CHARS = 40_000
 MAX_CHUNKS = 10
+
+
+def parse_llm_json(content: str) -> Any:
+    """Parse a JSON answer, also inside a ``` block, as Claude and Gemini often send it"""
+    text = content.strip()
+    if not text.startswith(("{", "[")):
+        block = re.search(r"```(?:json)?\s*(.*)```", text, re.DOTALL | re.IGNORECASE)
+        text = block[1] if block else text
+
+    def reject(constant: str):
+        raise ValueError(f"{constant} is not valid JSON")
+
+    return json.loads(text, parse_constant=reject)
+
+
+def parse_llm_object(content: str) -> Dict[str, Any]:
+    data = parse_llm_json(content)
+    if not isinstance(data, dict):
+        raise ValueError("expected an object with the fields of the schema")
+    return data
 
 
 class ExtractionEngine:
@@ -155,12 +177,12 @@ class ExtractionEngine:
                     processing_time=time.time() - start_time,
                 )
 
-            content_for_llm = self._limit_content(scraping_result.content)
-
-            llm_prompt = self._build_extraction_prompt(schema, content_for_llm)
-
-            if request.enable_compression:
-                llm_prompt = self.token_compressor.compress(llm_prompt)
+            llm_prompt = self._build_extraction_prompt(
+                schema,
+                self._content_for_llm(
+                    schema, url, scraping_result.content, scraping_result.metadata, request
+                ),
+            )
 
             llm_request = LLMRequest(
                 prompt=llm_prompt,
@@ -189,18 +211,7 @@ class ExtractionEngine:
                 )
 
             try:
-                extracted_data = json.loads(llm_response.content)
-                if isinstance(extracted_data, dict) and "_map" in extracted_data:
-                    alias_map = extracted_data.get("_map") or {}
-                    restored: Dict[str, Any] = {}
-                    for k, v in extracted_data.items():
-                        if k == "_map":
-                            continue
-                        original = next(
-                            (orig for orig, alias in alias_map.items() if alias == k), k
-                        )
-                        restored[original] = v
-                    extracted_data = restored
+                extracted_data = parse_llm_object(llm_response.content)
                 validation_result = validator.validate(extracted_data)
 
                 result = ExtractionResult(
@@ -245,8 +256,8 @@ class ExtractionEngine:
                         if request.extract_entities:
                             entities_req = LLMRequest(
                                 prompt=(
-                                    "Extract a simple JSON list of unique named entities (people, organizations, places)\n"
-                                    "from the following content. Return only JSON array of strings.\n\n"
+                                    "Extract the unique named entities (people, organizations, places)\n"
+                                    'from the following content. Return only JSON: {"entities": ["name", ...]}\n\n'
                                     f"{scraping_result.content[:4000]}"
                                 ),
                                 system_prompt="You are an expert NER assistant.",
@@ -259,7 +270,13 @@ class ExtractionEngine:
                             )
                             if entities_resp.success:
                                 try:
-                                    result.entities = json.loads(entities_resp.content)
+                                    # JSON mode only allows objects, other models may send a list.
+                                    entities = parse_llm_json(entities_resp.content)
+                                    if isinstance(entities, dict):
+                                        entities = entities["entities"]
+                                    result.entities = [
+                                        e for e in entities if isinstance(e, str)
+                                    ]
                                 except Exception:
                                     pass
                     except Exception:
@@ -270,7 +287,7 @@ class ExtractionEngine:
 
                 return result
 
-            except json.JSONDecodeError as e:
+            except ValueError as e:
                 return ExtractionResult(
                     id=result_id,
                     url=url,
@@ -314,28 +331,48 @@ class ExtractionEngine:
 
     def _build_extraction_prompt(self, schema: ExtractionSchema, content: str) -> str:
         """Build the extraction prompt for LLM"""
-        prompt = schema.to_llm_prompt()
-        compressed_prompt = self.token_compressor.compress(prompt)
-        json_schema = schema.to_json_schema()
-        field_map = self.token_compressor.create_field_mapping(json_schema)
-        numeric_map = {}
-        idx = 1
-        for field_name in json_schema.get("properties", {}).keys():
-            alias = f"f{idx}"
-            numeric_map[field_name] = alias
-            idx += 1
-
-        mapping_instructions = (
-            "Return JSON where top-level keys use these aliases to reduce tokens: "
+        return (
+            f"{schema.to_llm_prompt()}\n\nWebpage content to extract from:\n\n{content}"
         )
-        mapping_instructions += ", ".join([f"{k}=>{v}" for k, v in numeric_map.items()])
-        mapping_instructions += ". Include a companion object '_map' mapping aliases back to original names."
 
-        final_prompt = (
-            f"{compressed_prompt}\n\n{mapping_instructions}\n\n"
-            f"Webpage content to extract from:\n\n{content}"
-        )
-        return final_prompt
+    def _content_for_llm(
+        self,
+        schema: ExtractionSchema,
+        url: str,
+        content: str,
+        metadata: Dict[str, Any],
+        request: ExtractionRequest,
+    ) -> str:
+        """The page text for the prompt, and its links if the schema asks for a URL.
+
+        Compression only removes text that carries no data. It must not shorten words:
+        the values in the answer are copied from this text.
+        """
+        content = self._limit_content(content)
+        if request.enable_compression:
+            content = self.token_compressor.clean_text(content)
+
+        def wants_url(fields) -> bool:
+            return any(
+                FieldType.URL in (field.type, field.array_item_type)
+                or wants_url(field.nested_fields or [])
+                for field in fields
+            )
+
+        if wants_url(schema.fields):
+            # The text of a page has no addresses, only the metadata has some of them.
+            for title, key, address, label in (
+                ("Links", "links", "href", "text"),
+                ("Images", "images", "src", "alt"),
+            ):
+                lines = [
+                    f"- {' '.join(item.get(label, '').split())}: {urljoin(url, item[address])}"
+                    for item in metadata.get(key, [])
+                    if item.get(address) and not item[address].startswith("data:")
+                ]
+                if lines:
+                    content += f"\n\n{title} on the page:\n" + "\n".join(lines)
+        return content
 
     def _limit_content(self, content: str) -> str:
         """Keep the start of the page, up to MAX_CHUNKS chunks of MAX_CHUNK_CHARS."""
@@ -425,7 +462,7 @@ class ExtractionEngine:
 
         semaphore = asyncio.Semaphore(5)
 
-        async def scrape_only(url: str) -> tuple[str, str, Dict[str, Any]]:
+        async def scrape_only(url: str) -> tuple[str, ScrapingResult]:
             async with semaphore:
                 scraper = await self._get_scraper(request)
                 sr = await scraper.scrape(
@@ -434,11 +471,7 @@ class ExtractionEngine:
                     if request.handle_javascript
                     else ScrapingMode.STATIC,
                 )
-                return (
-                    url,
-                    sr.content if sr.success else "",
-                    sr.metadata if sr.success else {},
-                )
+                return url, sr
 
         scraped = await asyncio.gather(*[scrape_only(u) for u in request.urls])
 
@@ -456,26 +489,41 @@ class ExtractionEngine:
                 for i, (url, *_rest) in enumerate(scraped)
             ]
 
+        # One result per URL. A page that did not load is not sent: the model would
+        # make up data for it.
+        results: List[Optional[ExtractionResult]] = []
+        positions: List[int] = []
         llm_requests: List[LLMRequest] = []
-        ids: List[str] = []
-        for url, content, _meta in scraped:
-            rid = f"{request.id}_{hash(url)}"
-            ids.append(rid)
-            content_for_llm = self._limit_content(content)
-
-            prompt = self._build_extraction_prompt(schema, content_for_llm)
-            if request.enable_compression:
-                prompt = self.token_compressor.compress(prompt)
+        for i, (url, page) in enumerate(scraped):
+            if not page.success:
+                results.append(
+                    ExtractionResult(
+                        id=f"{request.id}_{hash(url)}",
+                        url=url,
+                        status=ExtractionStatus.FAILED,
+                        error_message=f"Scraping failed: {page.error_message}",
+                    )
+                )
+                continue
+            results.append(None)
+            positions.append(i)
+            prompt = self._build_extraction_prompt(
+                schema,
+                self._content_for_llm(schema, url, page.content, page.metadata, request),
+            )
 
             llm_requests.append(
                 LLMRequest(
                     prompt=prompt,
-                    system_prompt="You are an expert data extraction assistant. Extract structured data per schema and alias map.",
+                    system_prompt="You are an expert data extraction assistant. Extract structured data from web content according to the provided schema. Return only valid JSON.",
                     max_tokens=4000,
                     temperature=0.1,
                     json_mode=True,
                 )
             )
+
+        if not llm_requests:
+            return results
 
         provider = self.provider_manager
         provider_strategy = self._get_provider_strategy(request)
@@ -489,55 +537,48 @@ class ExtractionEngine:
 
         responses = await selected_provider.generate_batch(llm_requests)
 
-        results: List[ExtractionResult] = []
-        for i, resp in enumerate(responses):
+        for i, resp in zip(positions, responses):
             url = request.urls[i]
-            rid = ids[i]
+            rid = f"{request.id}_{hash(url)}"
             if not resp.success:
-                results.append(
-                    ExtractionResult(
-                        id=rid,
-                        url=url,
-                        status=ExtractionStatus.FAILED,
-                        error_message=f"LLM processing failed: {resp.error_message}",
-                        provider_used=resp.provider,
-                        model_used=resp.model,
-                        tokens_used=resp.tokens_used,
-                        cost_estimate=resp.cost_estimate,
-                    )
+                results[i] = ExtractionResult(
+                    id=rid,
+                    url=url,
+                    status=ExtractionStatus.FAILED,
+                    error_message=f"LLM processing failed: {resp.error_message}",
+                    provider_used=resp.provider,
+                    model_used=resp.model,
+                    tokens_used=resp.tokens_used,
+                    cost_estimate=resp.cost_estimate,
                 )
                 continue
 
             try:
-                extracted_data = json.loads(resp.content)
+                extracted_data = parse_llm_object(resp.content)
                 validation_result = validator.validate(extracted_data)
-                results.append(
-                    ExtractionResult(
-                        id=rid,
-                        url=url,
-                        status=ExtractionStatus.COMPLETED
-                        if validation_result["valid"]
-                        else ExtractionStatus.FAILED,
-                        data=validation_result["data"],
-                        validation_errors=validation_result["errors"],
-                        provider_used=resp.provider,
-                        model_used=resp.model,
-                        tokens_used=resp.tokens_used,
-                        cost_estimate=resp.cost_estimate,
-                    )
+                results[i] = ExtractionResult(
+                    id=rid,
+                    url=url,
+                    status=ExtractionStatus.COMPLETED
+                    if validation_result["valid"]
+                    else ExtractionStatus.FAILED,
+                    data=validation_result["data"],
+                    validation_errors=validation_result["errors"],
+                    provider_used=resp.provider,
+                    model_used=resp.model,
+                    tokens_used=resp.tokens_used,
+                    cost_estimate=resp.cost_estimate,
                 )
             except Exception as e:
-                results.append(
-                    ExtractionResult(
-                        id=rid,
-                        url=url,
-                        status=ExtractionStatus.FAILED,
-                        error_message=f"Invalid JSON response: {str(e)}",
-                        provider_used=resp.provider,
-                        model_used=resp.model,
-                        tokens_used=resp.tokens_used,
-                        cost_estimate=resp.cost_estimate,
-                    )
+                results[i] = ExtractionResult(
+                    id=rid,
+                    url=url,
+                    status=ExtractionStatus.FAILED,
+                    error_message=f"Invalid JSON response: {str(e)}",
+                    provider_used=resp.provider,
+                    model_used=resp.model,
+                    tokens_used=resp.tokens_used,
+                    cost_estimate=resp.cost_estimate,
                 )
 
         return results

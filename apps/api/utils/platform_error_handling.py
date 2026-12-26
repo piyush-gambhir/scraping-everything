@@ -1,11 +1,15 @@
 from typing import Dict, Any, Optional, List
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
+import pydantic
 import structlog
 from enum import Enum
 import traceback
 import uuid
 from datetime import datetime
+
+from utils.models.extraction import ExtractionRequest
+from utils.models.schema import ExtractionSchema
 
 logger = structlog.get_logger()
 
@@ -113,8 +117,11 @@ def create_error_response(
 ) -> Dict[str, Any]:
     """Create standardized error response"""
     
+    # Same envelope as the handlers in utils/error_handling/handlers.py
     response = {
+        "success": False,
         "error": {
+            "type": "platform_error",
             "code": error.error_code.value,
             "message": error.message,
             "error_id": error.error_id,
@@ -225,7 +232,7 @@ def validate_url(url: str) -> str:
     
     url_pattern = re.compile(
         r'^https?://'
-        r'(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,6}\.?|'
+        r'(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z][A-Z0-9-]{0,61}[A-Z0-9]\.?|'
         r'localhost|'
         r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'
         r'(?::\d+)?'
@@ -240,55 +247,35 @@ def validate_url(url: str) -> str:
     return url
 
 
-def validate_schema_data(schema_data: Dict[str, Any]) -> Dict[str, Any]:
-    """Validate schema data structure"""
+def _describe(error: pydantic.ValidationError) -> str:
+    """The problems pydantic found, as "fields.0.type: Input should be ..."."""
+    return "; ".join(
+        f"{'.'.join(map(str, e['loc']))}: {e['msg']}" if e["loc"] else e["msg"]
+        for e in error.errors()
+    )
+
+
+def validate_schema_data(schema_data: Any) -> Any:
+    """Raise a SchemaError that says what is wrong, before any page is opened"""
+    try:
+        schema = ExtractionSchema.model_validate(schema_data)
+    except pydantic.ValidationError as e:
+        raise SchemaError(f"Invalid schema: {_describe(e)}") from e
     
-    required_fields = ['name', 'description', 'fields']
-    
-    for field in required_fields:
-        if field not in schema_data:
-            raise SchemaError(f"Missing required field: {field}")
-    
-    if not isinstance(schema_data['fields'], list):
-        raise SchemaError("Schema fields must be a list")
-    
-    if not schema_data['fields']:
-        raise SchemaError("Schema must have at least one field")
-    
-    for i, field in enumerate(schema_data['fields']):
-        validate_schema_field(field, f"fields[{i}]")
+    if not schema.fields:
+        raise SchemaError("Invalid schema: it must have at least one field")
     
     return schema_data
-
-
-def validate_schema_field(field: Dict[str, Any], path: str = "field") -> Dict[str, Any]:
-    """Validate individual schema field"""
-    
-    required_field_attrs = ['name', 'type', 'description']
-    
-    for attr in required_field_attrs:
-        if attr not in field:
-            raise SchemaError(f"Missing required attribute '{attr}' in {path}")
-    
-    valid_types = ['string', 'integer', 'float', 'boolean', 'array', 'object', 'date', 'url', 'email']
-    if field['type'] not in valid_types:
-        raise SchemaError(f"Invalid field type '{field['type']}' in {path}. Valid types: {valid_types}")
-    
-    if field['type'] == 'object' and 'nested_fields' in field:
-        if not isinstance(field['nested_fields'], list):
-            raise SchemaError(f"nested_fields must be a list in {path}")
-        
-        for i, nested_field in enumerate(field['nested_fields']):
-            validate_schema_field(nested_field, f"{path}.nested_fields[{i}]")
-    
-    return field
 
 
 def validate_extraction_request(request_data: Dict[str, Any]) -> Dict[str, Any]:
     """Validate extraction request data"""
     
-    if 'urls' not in request_data or not request_data['urls']:
+    urls = request_data.get('urls')
+    if not urls:
         raise ValidationError("At least one URL is required")
+    if not isinstance(urls, list) or not all(isinstance(url, str) for url in urls):
+        raise ValidationError("urls must be a list of strings")
     
     validated_urls = []
     for i, url in enumerate(request_data['urls']):
@@ -304,15 +291,10 @@ def validate_extraction_request(request_data: Dict[str, Any]) -> Dict[str, Any]:
     
     validate_schema_data(request_data['schema'])
     
-    if 'timeout' in request_data:
-        timeout = request_data['timeout']
-        if not isinstance(timeout, int) or timeout < 5 or timeout > 300:
-            raise ValidationError("Timeout must be between 5 and 300 seconds")
-    
-    if 'max_retries' in request_data:
-        retries = request_data['max_retries']
-        if not isinstance(retries, int) or retries < 0 or retries > 10:
-            raise ValidationError("Max retries must be between 0 and 10")
+    try:
+        ExtractionRequest.model_validate(request_data)
+    except pydantic.ValidationError as e:
+        raise ValidationError(f"Invalid request: {_describe(e)}") from e
     
     return request_data
 

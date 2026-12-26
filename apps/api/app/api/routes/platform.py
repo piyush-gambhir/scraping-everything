@@ -1,3 +1,4 @@
+import json
 from typing import List, Dict, Any, Optional
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
@@ -20,6 +21,7 @@ from utils.auth.rate_limiting import apply_rate_limit
 from utils.platform_error_handling import (
     ValidationError,
     validate_extraction_request,
+    validate_schema_data,
 )
 from utils.batch_optimizer import BatchOptimizer
 from utils.logging_config import extraction_logger
@@ -32,6 +34,15 @@ from app.api.dependencies import (
 
 
 router = APIRouter(prefix="/platform", tags=["platform"])
+
+
+def _to_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _to_cell(value: Any) -> Any:
+    """Lists and objects as JSON, so that CSV and XML exports can be read back"""
+    return _to_json(value) if isinstance(value, (list, dict)) else value
 
 
 @router.get("/")
@@ -99,16 +110,17 @@ async def extract_single(
     return result
 
 
-@router.post("/extract/batch", response_model=Dict[str, str])
+@router.post("/extract/batch", response_model=Dict[str, Any])
 async def extract_batch(
     request: ExtractionRequest,
     _background_tasks: BackgroundTasks,
     job_manager: JobManager = Depends(get_job_manager),
 ):
-    try:
-        if not request.urls:
-            raise HTTPException(status_code=400, detail="No URLs provided")
+    if not request.urls:
+        raise HTTPException(status_code=400, detail="No URLs provided")
+    validate_schema_data(request.schema)
 
+    try:
         job = BatchExtractionJob(request=request, total_urls=len(request.urls))
         job_id = await job_manager.submit_job(job)
 
@@ -131,20 +143,20 @@ async def export_job_results_zip(
         if not job:
             raise HTTPException(status_code=404, detail="Job not found")
 
-        import io, json, csv, zipfile
+        import io, csv, zipfile
 
         memfile = io.BytesIO()
         with zipfile.ZipFile(memfile, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
             zf.writestr(
                 "results.json",
-                json.dumps([r.dict() for r in job.results], ensure_ascii=False).encode(
+                _to_json([r.model_dump(mode="json") for r in job.results]).encode(
                     "utf-8"
                 ),
             )
 
             ndjson_buf = io.StringIO()
             for r in job.results:
-                ndjson_buf.write(json.dumps(r.dict()))
+                ndjson_buf.write(_to_json(r.model_dump(mode="json")))
                 ndjson_buf.write("\n")
             zf.writestr("results.ndjson", ndjson_buf.getvalue().encode("utf-8"))
 
@@ -161,7 +173,7 @@ async def export_job_results_zip(
                     "processing_time": r.processing_time,
                 }
                 data = r.data or {}
-                rows.append({**base, **{f"data.{k}": v for k, v in data.items()}})
+                rows.append({**base, **{f"data.{k}": _to_cell(v) for k, v in data.items()}})
 
             csv_buf = io.StringIO()
             fieldnames = sorted({k for row in rows for k in row.keys()}) or [
@@ -254,7 +266,7 @@ async def export_job_results_csv(
                 else "",
             }
             data = r.data or {}
-            flat = {**base, **{f"data.{k}": v for k, v in data.items()}}
+            flat = {**base, **{f"data.{k}": _to_cell(v) for k, v in data.items()}}
             rows.append(flat)
 
         import io, csv
@@ -301,7 +313,7 @@ async def export_job_results_xml(
                 data_el = SubElement(item, "data")
                 for k, v in r.data.items():
                     field = SubElement(data_el, k)
-                    field.text = str(v)
+                    field.text = str(_to_cell(v))
 
         xml_bytes = tostring(root, encoding="utf-8")
         return Response(content=xml_bytes, media_type="application/xml")
@@ -321,10 +333,8 @@ async def stream_job_results_ndjson(
             raise HTTPException(status_code=404, detail="Job not found")
 
         async def iterator():
-            import json
-
             for r in job.results:
-                yield json.dumps(r.dict()) + "\n"
+                yield _to_json(r.model_dump(mode="json")) + "\n"
 
         return StreamingResponse(iterator(), media_type="application/x-ndjson")
     except HTTPException:
@@ -404,10 +414,11 @@ async def extract_bulk_urls(
     _background_tasks: BackgroundTasks,
     job_manager: JobManager = Depends(get_job_manager),
 ):
-    try:
-        if not urls:
-            raise HTTPException(status_code=400, detail="No URLs provided")
+    if not urls:
+        raise HTTPException(status_code=400, detail="No URLs provided")
+    validate_schema_data(schema.dict())
 
+    try:
         request = ExtractionRequest(urls=urls, schema=schema.dict(), mode="batch")
         job = BatchExtractionJob(request=request, total_urls=len(urls))
         job_id = await job_manager.submit_job(job)

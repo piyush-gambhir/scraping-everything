@@ -14,6 +14,10 @@ from utils.error_handling.handlers import (
 )
 
 from utils.logging_config import setup_logging
+from utils.platform_error_handling import (
+    ScrapingPlatformError,
+    handle_scraping_platform_error,
+)
 from utils.logger import setup_logger
 
 
@@ -42,6 +46,7 @@ app = FastAPI(
 
 app.include_router(api_router, prefix=settings.api_v1_str)
 
+app.add_exception_handler(ScrapingPlatformError, handle_scraping_platform_error)
 app.add_exception_handler(HTTPException, app_exception_handler)
 app.add_exception_handler(RequestValidationError, request_validation_exception_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)

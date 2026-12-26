@@ -31,7 +31,7 @@ Add these next to `urls` and `schema` in a request.
 | --- | --- | --- |
 | `take_screenshot` | `false` | Take a screenshot of the page |
 | `include_metadata` | `true` | Return information about the page |
-| `include_raw_content` | `false` | Return the text that was sent to the model |
+| `include_raw_content` | `false` | Return the text of the page |
 | `summarize` | `false` | Add a short summary. Uses an extra model call |
 | `extract_entities` | `false` | Add people, places and organizations. Uses an extra model call |
 
@@ -39,5 +39,5 @@ Add these next to `urls` and `schema` in a request.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `enable_compression` | `true` | Shorten the prompt before it is sent |
+| `enable_compression` | `true` | Remove line breaks, extra spaces, comments and scripts from the page text before it is sent |
 | `enable_caching` | `true` | Reuse a recent result for the same page and schema. Requests that change other options on this page, or send cookies, headers or a proxy, always read the page again. `timeout` and `max_retries` do not count |
