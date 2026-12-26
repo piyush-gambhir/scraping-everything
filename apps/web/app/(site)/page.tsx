@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BatchJob } from "@/components/batch-job";
 import { CodeTabs } from "@/components/code-tabs";
 import { ExtractDemo } from "@/components/extract-demo";
+import { Rise } from "@/components/rise";
 import { StepTiles } from "@/components/step-tiles";
 import { PROVIDERS, SELECTION } from "@/lib/providers";
 import { site } from "@/lib/site";
@@ -60,9 +61,11 @@ export default function HomePage() {
   return (
     <>
       <section className="sky">
-        <div className="site-container pt-16 pb-16 sm:pt-20 sm:pb-20">
-          <div className="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-end">
-            <h1 className="display-1">Turn any web page into clean JSON</h1>
+        <div className="site-container pt-16 pb-20 sm:pt-24 sm:pb-28">
+          <div className="grid gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] lg:items-end">
+            <h1 className="display-1">
+              <Rise>Turn any web page into clean JSON</Rise>
+            </h1>
             <div>
               <p className="lead">
                 Name the fields you want. An LLM finds them on the page, and the
@@ -78,15 +81,15 @@ export default function HomePage() {
               </div>
             </div>
           </div>
-          <div className="mt-12 sm:mt-16">
+          <div className="hero-stage mt-14 sm:mt-20">
             <ExtractDemo />
           </div>
         </div>
       </section>
 
-      <section id="how-it-works" className="border-t">
+      <section id="how-it-works">
         <div className="site-container site-section">
-          <div className="max-w-2xl">
+          <div className="max-w-3xl">
             <h2 className="display-2">Describe the data, not the page</h2>
             <p className="lead mt-4">
               The same schema works on every page that contains that
@@ -112,7 +115,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="batches" className="border-t">
+      <section id="batches" className="band dark">
         <div className="site-container site-section grid items-start gap-12 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-20">
           <BatchJob />
           <div className="max-lg:order-first">
@@ -142,26 +145,26 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="providers" className="border-t">
+      <section id="providers">
         <div className="site-container site-section">
-          <div className="max-w-2xl">
+          <div className="max-w-3xl">
             <h2 className="display-2">Bring your own model keys</h2>
             <p className="lead mt-4">
               Add keys for one provider or all six. Choose a provider for each
               request, or let the service find the cheapest one that is healthy.
             </p>
           </div>
-          <ul className="mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-3">
+          <ul className="mt-14 grid border-t sm:grid-cols-2 sm:gap-x-10">
             {PROVIDERS.map((provider) => (
               <li
                 key={provider.id}
-                className="bg-surface-2 px-5 py-7 text-center font-medium tracking-[-0.01em] sm:py-9 sm:text-lg"
+                className="border-b py-5 text-[clamp(1.75rem,3.6vw,3rem)] leading-tight font-semibold tracking-[-0.045em] sm:py-7"
               >
                 {provider.name}
               </li>
             ))}
           </ul>
-          <dl className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+          <dl className="mt-14 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
             {SELECTION.map((step) => (
               <div key={step.title}>
                 <dt className="display-3">{step.title}</dt>
@@ -174,7 +177,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="self-host" className="border-t">
+      <section id="self-host">
         <div className="site-container site-section grid items-start gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] lg:gap-20">
           <div>
             <h2 className="display-2">Run it on your own server</h2>
