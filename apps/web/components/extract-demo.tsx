@@ -105,7 +105,7 @@ const EXAMPLES: Example[] = [
           {mark("author", "By Ines Okafor", "font-medium")}
           {mark("publish_date", "14 March 2026", "text-[#6b6b6b]")}
         </div>
-        <div className="w-full space-y-2.5 border-t border-[#e5e5e5] pt-5">
+        <div className="w-full space-y-2.5 pt-3">
           {[100, 96, 98, 62].map((width) => (
             <div
               key={width}
@@ -152,7 +152,7 @@ const EXAMPLES: Example[] = [
           to
           {mark("salary_max", "€78,000")}
         </p>
-        <div className="w-full border-t border-[#e5e5e5] pt-5">
+        <div className="w-full pt-3">
           <p className="mb-2 font-semibold">What you bring</p>
           {mark(
             "requirements",
@@ -275,7 +275,7 @@ export function ExtractDemo() {
       <div
         role="group"
         aria-label="Example page"
-        className="scroll-none flex gap-1 overflow-x-auto border-b px-3 py-2.5"
+        className="scroll-none flex gap-1 overflow-x-auto px-3 py-2.5"
       >
         {EXAMPLES.map((item, itemIndex) => (
           <button
@@ -295,7 +295,7 @@ export function ExtractDemo() {
 
       <div className="grid lg:grid-cols-2">
         <div className="flex min-w-0 flex-col bg-white text-[#171717]">
-          <p className="truncate border-b border-[#ebebeb] px-5 py-3 font-mono text-xs text-[#6b6b6b]">
+          <p className="truncate bg-[#f4f4f2] px-5 py-3 font-mono text-xs text-[#6b6b6b]">
             {example.url}
           </p>
           <div className="flex min-h-[23rem] flex-1 flex-col justify-center p-5 sm:p-8 lg:h-[26rem]">
@@ -303,8 +303,8 @@ export function ExtractDemo() {
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-col border-t bg-surface-1 lg:border-t-0 lg:border-l">
-          <p className="border-b px-5 py-3 font-mono text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-col bg-surface-1">
+          <p className="px-5 py-3 font-mono text-xs text-muted-foreground">
             {example.schema}.json
           </p>
           <div className="flex flex-1 flex-col justify-center px-3 py-5 font-mono text-[0.8125rem] leading-relaxed">
