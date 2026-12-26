@@ -27,6 +27,8 @@ class JobManager:
         self.extraction_engine: Optional[ExtractionEngine] = None
         self._workers: List[asyncio.Task] = []
         self._shutdown = False
+        self._webhook_queues: Dict[str, List[Dict[str, Any]]] = {}
+        self._webhook_tasks: set[asyncio.Task] = set()
 
         self.pending_queue = "scraping:jobs:pending"
         self.processing_queue = "scraping:jobs:processing"
@@ -282,62 +284,97 @@ class JobManager:
     async def _send_webhook_notification(
         self, job: BatchExtractionJob, event_type: str
     ):
-        """Send webhook notification for job events"""
+        """Queue a webhook for a job event. Never waits for the endpoint.
+
+        Each job has one sender task, so its events arrive in order.
+        """
+        payload = {
+            "event": event_type,
+            "job_id": job.id,
+            "status": job.status.value,
+            "progress": job.progress,
+            "completed_urls": job.completed_urls,
+            "failed_urls": job.failed_urls,
+            "total_cost": job.total_cost,
+            "timestamp": datetime.utcnow().isoformat(),
+        }
+
+        queue = self._webhook_queues.get(job.id)
+        if queue is not None:
+            queue.append(payload)
+            return
+
+        queue = self._webhook_queues[job.id] = [payload]
+        task = asyncio.create_task(
+            self._send_queued_webhooks(job.id, job.request.webhook_url, queue)
+        )
+        self._webhook_tasks.add(task)
+        task.add_done_callback(self._webhook_tasks.discard)
+
+    async def _send_queued_webhooks(
+        self, job_id: str, url: str, queue: List[Dict[str, Any]]
+    ):
+        """Send a job's queued webhooks in order, then stop"""
         try:
-            import httpx
+            while queue:
+                if not await self._deliver_webhook(url, queue.pop(0)):
+                    # The endpoint is down. Each event carries the full totals, so
+                    # only the newest one ("completed" once the job ends) matters.
+                    del queue[:-1]
+        finally:
+            del self._webhook_queues[job_id]
 
-            payload = {
-                "event": event_type,
-                "job_id": job.id,
-                "status": job.status.value,
-                "progress": job.progress,
-                "completed_urls": job.completed_urls,
-                "failed_urls": job.failed_urls,
-                "total_cost": job.total_cost,
-                "timestamp": datetime.utcnow().isoformat(),
-            }
+    async def _deliver_webhook(self, url: str, payload: Dict[str, Any]) -> bool:
+        """Send one webhook. Returns False if the endpoint could not be reached."""
+        import httpx
 
-            headers = {}
-            if settings.webhook_secret:
-                body = json.dumps(payload, separators=(",", ":"))
-                signature = hmac.new(
-                    key=settings.webhook_secret.encode("utf-8"),
-                    msg=body.encode("utf-8"),
-                    digestmod=hashlib.sha256,
-                ).hexdigest()
-                headers["X-Webhook-Signature"] = signature
+        headers = {}
+        if settings.webhook_secret:
+            body = json.dumps(payload, separators=(",", ":"))
+            signature = hmac.new(
+                key=settings.webhook_secret.encode("utf-8"),
+                msg=body.encode("utf-8"),
+                digestmod=hashlib.sha256,
+            ).hexdigest()
+            headers["X-Webhook-Signature"] = signature
 
-            async with httpx.AsyncClient() as client:
-                response = await client.post(
-                    job.request.webhook_url,
-                    json=payload,
-                    headers=headers,
-                    timeout=10,
-                )
-
-                if response.status_code == 200:
-                    logger.info("Webhook sent", job_id=job.id, event=event_type)
-                else:
-                    logger.warning(
-                        "Webhook failed", job_id=job.id, status=response.status_code
+        job_id = payload["job_id"]
+        attempt = 0
+        async with httpx.AsyncClient() as client:
+            while True:
+                try:
+                    response = await client.post(
+                        url, json=payload, headers=headers, timeout=10
                     )
+                    break
+                except Exception as e:
+                    logger.error("Webhook error", job_id=job_id, error=str(e))
 
-        except Exception as e:
-            logger.error("Webhook error", job_id=job.id, error=str(e))
-            try:
-                max_retries = getattr(settings, "webhook_max_retries", 3)
-                backoff = getattr(settings, "webhook_backoff_seconds", 2)
-                import asyncio
+                attempt += 1
+                if attempt > settings.webhook_max_retries:
+                    return False
+                await asyncio.sleep(settings.webhook_backoff_seconds * attempt)
 
-                for attempt in range(1, max_retries + 1):
-                    await asyncio.sleep(backoff * attempt)
-                    try:
-                        await self._send_webhook_notification(job, event_type)
-                        break
-                    except Exception:
-                        continue
-            except Exception:
-                pass
+        if response.status_code == 200:
+            logger.info("Webhook sent", job_id=job_id, event_type=payload["event"])
+        else:
+            logger.warning("Webhook failed", job_id=job_id, status=response.status_code)
+        return True
+
+    async def _flush_webhooks(self, timeout: float = 10):
+        """Give each job's newest webhook a last chance to go out at shutdown"""
+        if not self._webhook_tasks:
+            return
+
+        for queue in self._webhook_queues.values():
+            del queue[:-1]
+
+        _, unsent = await asyncio.wait(self._webhook_tasks, timeout=timeout)
+        if unsent:
+            logger.warning("Webhooks dropped at shutdown", jobs=len(unsent))
+            for task in unsent:
+                task.cancel()
+            await asyncio.gather(*unsent, return_exceptions=True)
 
     async def get_queue_stats(self) -> Dict[str, int]:
         """Get queue statistics"""
@@ -394,6 +431,8 @@ class JobManager:
 
         if self._workers:
             await asyncio.gather(*self._workers, return_exceptions=True)
+
+        await self._flush_webhooks()
 
         if self.redis:
             await self.redis.close()
