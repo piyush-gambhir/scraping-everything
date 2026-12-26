@@ -14,7 +14,7 @@ const TILES: { title: string; detail: string; art: ReactNode }[] = [
     art: (
       <>
         <div className="tile-card absolute inset-x-[10%] top-[14%] overflow-hidden">
-          <p className="border-b px-4 py-2.5 font-mono text-xs text-muted-foreground">
+          <p className="bg-surface-3 px-4 py-2.5 font-mono text-xs text-muted-foreground">
             shop.example/seating
           </p>
           <div className="grid grid-cols-3 gap-2.5 p-3">
@@ -43,14 +43,14 @@ const TILES: { title: string; detail: string; art: ReactNode }[] = [
     detail:
       "The page is compressed first, so fewer tokens go to the model. Then the model fills in your fields.",
     art: (
-      <dl className="tile-card absolute inset-x-[12%] top-[16%] divide-y text-sm">
+      <dl className="tile-card absolute inset-x-[12%] top-[16%] py-1.5 text-sm">
         {[
           ["title", "string", "Product name"],
           ["price", "float", "Current price"],
           ["rating", "float", "Average rating"],
           ["in_stock", "boolean", "Can be ordered"],
         ].map(([name, type, description], index) => (
-          <div key={name} className="flex justify-between gap-3 px-4 py-3">
+          <div key={name} className="flex justify-between gap-3 px-4 py-2.5">
             <dt>
               <span className="font-mono text-[0.8125rem]">{name}</span>
               <span className="ml-2 text-muted-foreground max-lg:hidden">
@@ -70,7 +70,7 @@ const TILES: { title: string; detail: string; art: ReactNode }[] = [
     detail:
       "Types, required fields, ranges and allowed values. Anything that fails is listed in validation_errors.",
     art: (
-      <ul className="tile-card absolute inset-x-[12%] top-[16%] divide-y text-sm">
+      <ul className="tile-card absolute inset-x-[12%] top-[16%] py-1.5 text-sm">
         {[
           ["title is text", true],
           ["price is above 0", true],
@@ -79,7 +79,7 @@ const TILES: { title: string; detail: string; art: ReactNode }[] = [
         ].map(([label, passed], index) => (
           <li
             key={String(label)}
-            className="flex items-center justify-between gap-3 px-4 py-3"
+            className="flex items-center justify-between gap-3 px-4 py-2.5"
           >
             {label}
             {passed ? (

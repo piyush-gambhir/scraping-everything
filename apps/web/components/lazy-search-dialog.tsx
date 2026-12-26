@@ -83,7 +83,7 @@ function LoadingDialog({
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className="fixed left-1/2 top-4 md:top-[max(--spacing(4),calc(50%-250px))] w-[calc(100%-1rem)] max-w-screen-sm -translate-x-1/2 rounded-xl border bg-fd-popover text-fd-popover-foreground shadow-2xl backdrop:bg-fd-overlay backdrop:backdrop-blur-xs"
+      className="fixed left-1/2 top-4 md:top-[max(--spacing(4),calc(50%-250px))] w-[calc(100%-1rem)] max-w-screen-sm -translate-x-1/2 rounded-xl bg-fd-popover text-fd-popover-foreground shadow-2xl backdrop:bg-fd-overlay backdrop:backdrop-blur-xs"
     >
       <div className="flex items-center gap-2 p-3">
         <Search className="size-5 text-fd-muted-foreground" />
@@ -104,14 +104,14 @@ function LoadingDialog({
           type="button"
           aria-label="Close search"
           onClick={onClose}
-          className="rounded-md border px-2 py-1.5 font-mono text-xs text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground"
+          className="rounded-md bg-surface-3 px-2 py-1.5 font-mono text-xs text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground"
         >
           ESC
         </button>
       </div>
       <p
         role="status"
-        className="border-t py-12 text-center text-sm text-fd-muted-foreground"
+        className="py-12 text-center text-sm text-fd-muted-foreground"
       >
         {failed
           ? "Search failed to load. Type to try again, or reload the page."
