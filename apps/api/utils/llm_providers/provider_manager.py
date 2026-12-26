@@ -1,4 +1,6 @@
-from typing import Dict, List, Optional, Any
+import asyncio
+from time import monotonic
+from typing import Dict, List, Optional, Any, Tuple
 from enum import Enum
 import structlog
 
@@ -19,6 +21,13 @@ from .nvidia_provider import NvidiaProvider
 
 logger = structlog.get_logger()
 
+# Checking a provider is a real, paid generation, and Docker asks for the health
+# every 30 s with a 10 s limit. A working provider is therefore checked rarely.
+# A failing one gets no extractions, so it is retried on every Docker check.
+HEALTH_CHECK_TIMEOUT_SECONDS = 5
+HEALTHY_RECHECK_SECONDS = 15 * 60
+UNHEALTHY_RECHECK_SECONDS = 20
+
 
 class ProviderStrategy(Enum):
     COST_OPTIMIZED = "cost_optimized"
@@ -32,6 +41,9 @@ class ProviderManager:
         self.providers: Dict[str, BaseLLMProvider] = {}
         self.provider_health: Dict[str, bool] = {}
         self.provider_stats: Dict[str, Dict[str, Any]] = {}
+        # Per provider: when it was last checked, and its failure count then.
+        self._last_checks: Dict[str, Tuple[float, int]] = {}
+        self._running_check: Optional[asyncio.Future] = None
         self._initialize_providers()
 
     def _initialize_providers(self):
@@ -358,21 +370,50 @@ class ProviderManager:
         }
 
     async def health_check(self) -> Dict[str, bool]:
-        """Perform health check on all providers"""
-        health_results = {}
+        """Report provider health, checking only providers whose result is too old"""
+        if self._running_check is None or self._running_check.done():
+            due = [name for name in self.providers if self._is_check_due(name)]
+            self._running_check = (
+                asyncio.gather(*(self._check_provider(name) for name in due))
+                if due
+                else None
+            )
 
+        if self._running_check is not None:
+            # Shielded: a caller that goes away must not cancel the check that
+            # other callers are waiting for.
+            await asyncio.shield(self._running_check)
+
+        return {name: self.provider_health[name] for name in self.providers}
+
+    def _is_check_due(self, name: str) -> bool:
+        if name not in self._last_checks:
+            return True
+
+        checked_at, failures = self._last_checks[name]
+        # An extraction that failed since the last check puts a healthy result in
+        # doubt, so an outage under traffic is not hidden for the long period.
+        trusted = (
+            self.provider_health[name]
+            and self.provider_stats[name]["failures"] == failures
+        )
+        period = HEALTHY_RECHECK_SECONDS if trusted else UNHEALTHY_RECHECK_SECONDS
+        return monotonic() - checked_at >= period
+
+    async def _check_provider(self, name: str) -> None:
         test_request = LLMRequest(
             prompt="Hello, this is a health check.", max_tokens=10
         )
+        failures = self.provider_stats[name]["failures"]
 
-        for name, provider in self.providers.items():
-            try:
-                response = await provider.generate(test_request)
-                health_results[name] = response.success
-                self.provider_health[name] = response.success
-            except Exception as e:
-                health_results[name] = False
-                self.provider_health[name] = False
-                logger.error(f"Health check failed for {name}", error=str(e))
+        try:
+            response = await asyncio.wait_for(
+                self.providers[name].generate(test_request),
+                HEALTH_CHECK_TIMEOUT_SECONDS,
+            )
+            self.provider_health[name] = response.success
+        except Exception as e:
+            self.provider_health[name] = False
+            logger.error(f"Health check failed for {name}", error=repr(e))
 
-        return health_results
+        self._last_checks[name] = (monotonic(), failures)
