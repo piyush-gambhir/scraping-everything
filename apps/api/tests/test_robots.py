@@ -2,11 +2,14 @@ import asyncio
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 
 import pytest
 
 from helpers.sitemaps import robots
 from helpers.sitemaps.robots import is_allowed_by_robots
+from utils.core.extraction_engine import ExtractionEngine
+from utils.models.extraction import ExtractionRequest
 
 RULES = b"User-agent: *\nDisallow: /private\n\nUser-agent: badbot\nDisallow: /\n"
 
@@ -204,7 +207,7 @@ def test_time_limit_covers_servers_that_never_finish(site, monkeypatch, reply):
 
     async def check():
         async with asyncio.timeout(5):
-            assert await is_allowed_by_robots(f"{site.url}/private/a")
+            assert not await is_allowed_by_robots(f"{site.url}/a")
             # The fetching thread ends too, and the failure is kept only briefly.
             await _until(lambda: site.url not in robots._robots_fetches)
 
@@ -226,21 +229,21 @@ async def test_stuck_lookup_does_not_hold_callers_or_pile_up_threads(monkeypatch
     monkeypatch.setattr(robots, "_fetch_robots", stuck)
     async with asyncio.timeout(5):
         for i in range(5):
-            assert await is_allowed_by_robots(f"http://stuck.invalid/{i}")
+            assert not await is_allowed_by_robots(f"http://stuck.invalid/{i}")
         assert len(calls) == 1
         release.set()
         await _until(lambda: not robots._robots_fetches)
 
 
 @pytest.mark.asyncio
-async def test_failing_to_start_a_thread_allows_and_recovers(site, monkeypatch):
+async def test_failing_to_start_a_thread_blocks_and_recovers(site, monkeypatch):
     def fail(self):
         raise RuntimeError("can't start new thread")
 
     with monkeypatch.context() as patch:
         patch.setattr(robots.threading.Thread, "start", fail)
-        assert await is_allowed_by_robots(f"{site.url}/private/a")
-    assert not await is_allowed_by_robots(f"{site.url}/private/a")
+        assert not await is_allowed_by_robots(f"{site.url}/a")
+    assert await is_allowed_by_robots(f"{site.url}/a")
 
 
 def test_cache_is_bounded(site, monkeypatch):
@@ -256,3 +259,31 @@ def test_cache_is_bounded(site, monkeypatch):
     robots._robots_cache.clear()
     assert not _check(f"{site.url}/private/a")
     assert not robots._robots_cache
+
+
+@pytest.mark.asyncio
+async def test_provider_bulk_batch_does_not_open_blocked_pages(site, monkeypatch):
+    engine = ExtractionEngine()
+    opened = []
+
+    class Scraper:
+        async def scrape(self, url, **_):
+            opened.append(url)
+            return SimpleNamespace(success=True, content="text", metadata={})
+
+    async def get_scraper(request):
+        return Scraper()
+
+    monkeypatch.setattr(engine, "_get_scraper", get_scraper)
+    monkeypatch.setattr(robots.settings, "respect_robots", True)
+    urls = [f"{site.url}{path}" for path in ("/a", "/private/b", "/c", "/private/b")]
+    request = ExtractionRequest(
+        urls=urls, schema={}, use_provider_bulk=True, bulk_min_urls=1
+    )
+
+    results = await engine.extract_batch(request)
+
+    assert sorted(opened) == [urls[0], urls[2]]
+    assert [r.url for r in results] == urls
+    blocked = [r.error_message == "Blocked by robots.txt" for r in results]
+    assert blocked == [False, True, False, True]

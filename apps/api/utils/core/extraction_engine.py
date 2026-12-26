@@ -96,12 +96,8 @@ class ExtractionEngine:
         try:
             if getattr(settings, "respect_robots", True):
                 if not await is_allowed_by_robots(url):
-                    return ExtractionResult(
-                        id=result_id,
-                        url=url,
-                        status=ExtractionStatus.FAILED,
-                        error_message="Blocked by robots.txt",
-                        processing_time=time.time() - start_time,
+                    return self._blocked_result(
+                        result_id, url, time.time() - start_time
                     )
 
             use_cache = self._can_use_cache(request)
@@ -297,6 +293,25 @@ class ExtractionEngine:
                 processing_time=time.time() - start_time,
             )
 
+    def _blocked_result(
+        self, result_id: str, url: str, processing_time: float = 0.0
+    ) -> ExtractionResult:
+        return ExtractionResult(
+            id=result_id,
+            url=url,
+            status=ExtractionStatus.FAILED,
+            error_message="Blocked by robots.txt",
+            processing_time=processing_time,
+        )
+
+    async def _blocked_by_robots(self, request: ExtractionRequest) -> set[str]:
+        """The URLs of a request that robots.txt does not allow"""
+        if not getattr(settings, "respect_robots", True):
+            return set()
+        urls = list(dict.fromkeys(request.urls))
+        allowed = await asyncio.gather(*[is_allowed_by_robots(url) for url in urls])
+        return {url for url, is_allowed in zip(urls, allowed) if not is_allowed}
+
     def _build_extraction_prompt(self, schema: ExtractionSchema, content: str) -> str:
         """Build the extraction prompt for LLM"""
         prompt = schema.to_llm_prompt()
@@ -396,6 +411,18 @@ class ExtractionEngine:
         Current implementation still operates per-URL scraping, but combines
         LLM generations when possible via provider.generate_batch(...).
         """
+        blocked = await self._blocked_by_robots(request)
+        if blocked:
+            urls = [url for url in request.urls if url not in blocked]
+            results = await self.extract_batch(request.model_copy(update={"urls": urls}))
+            rest = iter(results)
+            return [
+                self._blocked_result(f"{request.id}_{hash(url)}", url)
+                if url in blocked
+                else next(rest)
+                for url in request.urls
+            ]
+
         semaphore = asyncio.Semaphore(5)
 
         async def scrape_only(url: str) -> tuple[str, str, Dict[str, Any]]:
