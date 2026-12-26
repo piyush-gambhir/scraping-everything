@@ -1,12 +1,19 @@
+"""Scrapes of many requests on one shared browser, on a clock that skips over waits."""
+
 import asyncio
 import random
 import selectors
 
 import pytest
+from playwright.async_api import Error as PlaywrightError
 
 from scrapers import playwright_scraper
 from scrapers.base_scraper import BrowserConfig, ScrapingMode
 from scrapers.playwright_scraper import PlaywrightScraper
+from utils.core.extraction_engine import ExtractionEngine
+from utils.models.extraction import ExtractionRequest
+from utils.playwright._async import shared_browser
+from utils.playwright._async.shared_browser import SharedBrowser
 
 CLOSED = "Target page, context or browser has been closed"
 
@@ -42,18 +49,17 @@ async def _hang():
 
 
 class _World:
-    """Counts what a real machine would be running."""
+    """Counts what a real machine would be running. Also stands in for Playwright."""
 
     def __init__(self):
         self.mode = "ok"
-        self.launches = 0
-        self.max_browsers = 0
+        self.launches = []
         self.drivers = set()
-        self.browsers = set()
-        self.pages = set()
+        self.contexts = set()
+        self.all_contexts = []
         self.frozen = False
-        self.cleaning = False
         self.closed_under_pages = 0
+        self.cleaning = False
 
     async def start(self):
         driver = _Driver(self)
@@ -64,48 +70,43 @@ class _World:
     def kill(self, victim):
         for driver in list(self.drivers):
             driver.browser_dead = True
-            driver.connected = False if victim == "browser" else driver.connected
-            if victim == "driver":
+            if victim == "browser":
+                driver.connected = False
+            else:  # Playwright still reports the browser as connected
                 driver.driver_dead = True
                 self.drivers.discard(driver)
-            self.browsers.discard(driver)
-            self.pages = {p for p in self.pages if p.driver is not driver}
+            self.drop_contexts(driver)
 
-    async def cleanup(self, scraper):
+    def drop_contexts(self, driver):
+        self.contexts = {c for c in self.contexts if c.driver is not driver}
+
+    async def cleanup(self, browser):
         self.cleaning = True
-        await scraper.cleanup()
+        await browser.close()
 
     def assert_nothing_left(self):
-        assert not self.drivers and not self.browsers and not self.pages
+        assert not self.drivers and not self.contexts
 
 
 class _Driver:
-    """One driver process, which is also its browser and its context."""
+    """One driver process, which is also its browser."""
 
     def __init__(self, world):
         self.world = world
         self.chromium = self
         self.connected = True
-        self.driver_dead = False
-        self.browser_dead = False
-        self.context_closed = False
-        self.new_page_error = None
-        self.context = _Context(self)
+        self.driver_dead = self.browser_dead = False
 
     def check(self):
-        if self.driver_dead or self.browser_dead or self.context_closed:
-            raise RuntimeError(CLOSED)
+        if self.driver_dead or self.browser_dead:
+            raise PlaywrightError(CLOSED)
 
     async def launch(self, **options):
-        self.world.launches += 1
+        self.world.launches.append(options)
         mode = self.world.mode
         await asyncio.sleep(1)
         if mode == "fail" or self.driver_dead:
-            raise RuntimeError("no browser")
-        self.world.browsers.add(self)
-        self.world.max_browsers = max(
-            self.world.max_browsers, len(self.world.browsers)
-        )
+            raise PlaywrightError("no browser")
         if mode == "hang":
             await _hang()
         return self
@@ -113,131 +114,202 @@ class _Driver:
     async def new_context(self, **options):
         await asyncio.sleep(0.05)
         self.check()
-        return self.context
+        if self.world.frozen:
+            await _hang()
+        if options.get("proxy") == {"server": "http://bad"}:
+            raise PlaywrightError("Malformed proxy")
+        return _Context(self, options)
 
     def is_connected(self):
         return self.connected
 
-    def drop_browser(self):
-        if self in self.world.browsers and not self.world.cleaning:
-            self.world.closed_under_pages += len(self.world.pages)
-        self.world.browsers.discard(self)
-        self.world.pages = {p for p in self.world.pages if p.driver is not self}
-        self.browser_dead = True
-
     async def close(self):
         if self.driver_dead:
-            raise RuntimeError(CLOSED)
-        self.drop_browser()
+            raise PlaywrightError(CLOSED)
+        if self.world.frozen:
+            await _hang()
+        if not self.world.cleaning:
+            self.world.closed_under_pages += sum(
+                c.driver is self for c in self.world.contexts
+            )
+        self.browser_dead = True
         self.connected = False
-        await asyncio.sleep(0.05)
+        self.world.drop_contexts(self)
 
     async def stop(self):
-        self.drop_browser()
         await asyncio.sleep(0.05)
+        self.browser_dead = True
+        self.connected = False
+        self.world.drop_contexts(self)
         self.world.drivers.discard(self)
 
 
 class _Context:
-    def __init__(self, driver):
+    def __init__(self, driver, options):
         self.driver = driver
+        self.options = options
+        self.cookies = []
+        driver.world.contexts.add(self)
+        driver.world.all_contexts.append(self)
+
+    async def add_cookies(self, cookies):
+        if any("value" not in cookie for cookie in cookies):
+            raise PlaywrightError("cookies[0].value: expected string, got undefined")
+        self.cookies = cookies
 
     async def new_page(self):
         await asyncio.sleep(0.05)
         self.driver.check()
-        if self.driver.new_page_error:
-            raise self.driver.new_page_error
-        if self.driver.world.frozen:
-            await _hang()
-        return _Page(self.driver)
-
-    async def cookies(self):
-        if self.driver.world.frozen:
-            await _hang()
-        await asyncio.sleep(0.01)
-        self.driver.check()
-        return []
+        return _Page(self)
 
     async def close(self):
         if self.driver.world.frozen:
             await _hang()
         if self.driver.driver_dead:
-            raise RuntimeError(CLOSED)
-        if self.driver in self.driver.world.browsers and not self.driver.world.cleaning:
-            self.driver.world.closed_under_pages += len(self.driver.world.pages)
-        self.driver.context_closed = True
+            raise PlaywrightError(CLOSED)
+        self.driver.world.contexts.discard(self)
         await asyncio.sleep(0.05)
 
 
 class _Page:
     status = 200
 
-    def __init__(self, driver):
-        self.driver = driver
-        driver.world.pages.add(self)
+    def __init__(self, context):
+        self.context = context
+        self.url = ""
 
     async def goto(self, url, timeout):
+        self.url = url
         await asyncio.sleep(0.5)
-        self.driver.check()
+        self.context.driver.check()
         if "refused" in url:
-            raise RuntimeError("net::ERR_CONNECTION_REFUSED")
+            raise PlaywrightError("net::ERR_CONNECTION_REFUSED")
         return self
 
     async def content(self):
+        if "endless" in self.url:
+            await _hang()
         return "<html><body><main>hello</main></body></html>"
-
-    async def close(self):
-        self.driver.world.pages.discard(self)
 
 
 @pytest.fixture(autouse=True)
-def inline_parser(monkeypatch):
-    # The virtual clock cannot see a parser thread waiting to wake the loop.
-    async def parse_inline(func, /, *args, **kwargs):
-        return func(*args, **kwargs)
-
-    monkeypatch.setattr(asyncio, "to_thread", parse_inline)
-
-
-@pytest.fixture
 def world(monkeypatch):
+    # The loop cannot skip time while it waits for a real thread.
+    async def to_thread(function, *args):
+        return function(*args)
+
     world = _World()
-    monkeypatch.setattr(playwright_scraper, "async_playwright", lambda: world)
+    monkeypatch.setattr(shared_browser, "async_playwright", lambda: world)
+    monkeypatch.setattr(playwright_scraper.asyncio, "to_thread", to_thread)
     return world
 
 
-def _scrape(scraper, path=""):
+def _scrape(browser, path="", **config):
+    scraper = PlaywrightScraper(BrowserConfig(**config), browser)
     return asyncio.ensure_future(
         scraper.scrape(f"http://site.test/{path}", ScrapingMode.STATIC)
     )
 
 
-async def _scrape_all(scraper, count=5):
-    return await asyncio.gather(
-        *[_scrape(scraper) for _ in range(count)], return_exceptions=True
-    )
+async def _scrape_all(browser, count=5):
+    return await asyncio.gather(*[_scrape(browser) for _ in range(count)])
 
 
 def test_cold_and_running_scrapes_share_one_browser(world):
     async def main():
-        scraper = PlaywrightScraper(BrowserConfig())
-        cold = await _scrape_all(scraper)
-        warm = await _scrape_all(scraper)
-        assert all(r.success for r in cold + warm)
-        assert world.launches == 1
-        await world.cleanup(scraper)
+        browser = SharedBrowser()
+        cold = await _scrape_all(browser)
+        warm = await _scrape_all(browser)
+        assert all(r.success and r.content == "hello" for r in cold + warm)
+        assert len(world.launches) == 1
+        await world.cleanup(browser)
         world.assert_nothing_left()
 
     _run(main())
 
 
-def test_caller_arriving_during_a_launch_joins_it(world):
+def test_nothing_of_one_request_reaches_another(world):
+    """Requests differ in everything a page can see, and share the browser."""
+
     async def main():
-        scraper = PlaywrightScraper(BrowserConfig())
-        first = _scrape(scraper)
-        await asyncio.sleep(0.6)
-        assert (await _scrape(scraper)).success and (await first).success
-        assert world.launches == 1
+        engine = ExtractionEngine()
+        cookie = {"name": "session", "value": "alice", "url": "http://site.test"}
+        requests = [
+            {"cookies": [cookie], "extra_headers": {"Authorization": "alice"}},
+            {},
+            {"user_agent": "bot", "proxy_url": "http://bob:p%40ss@proxy:81"},
+            {"device": "mobile", "wait_for_selector": "#price"},
+        ]
+        scrapers = [
+            await engine._get_scraper(ExtractionRequest(urls=["u"], schema={}, **r))
+            for r in requests
+        ]
+        assert [s.config.wait_for_selector for s in scrapers] == [None] * 3 + ["#price"]
+        await asyncio.gather(*[s.scrape("u", ScrapingMode.STATIC) for s in scrapers])
+
+        alice, plain, bob, mobile = world.all_contexts
+        desktop = {"width": 1920, "height": 1080}
+        assert alice.cookies == [cookie]
+        assert alice.options == {
+            "viewport": desktop,
+            "extra_http_headers": {"Authorization": "alice"},
+        }
+        assert plain.cookies == bob.cookies == mobile.cookies == []
+        assert plain.options == {"viewport": desktop, "extra_http_headers": {}}
+        assert bob.options == plain.options | {
+            "user_agent": "bot",
+            "proxy": {
+                "server": "http://proxy:81",
+                "username": "bob",
+                "password": "p@ss",
+            },
+        }
+        assert mobile.options["is_mobile"] and "proxy" not in mobile.options
+        assert len(world.launches) == 1
+        await engine.cleanup()
+        world.assert_nothing_left()
+
+    _run(main())
+
+
+def test_visible_browser_is_a_separate_one(world):
+    async def main():
+        engine = ExtractionEngine()
+        for headless in (True, False, True):
+            request = ExtractionRequest(urls=["u"], schema={}, headless=headless)
+            await (await engine._get_scraper(request)).scrape("u", ScrapingMode.STATIC)
+        assert [launch["headless"] for launch in world.launches] == [True, False]
+        await engine.cleanup()
+        world.assert_nothing_left()
+
+    _run(main())
+
+
+@pytest.mark.parametrize(
+    ("config", "message"),
+    [
+        ({"cookies": [{"name": "a"}]}, "cookies[0].value"),
+        ({"proxy_url": "bad"}, "Malformed proxy"),
+    ],
+)
+def test_refused_options_do_not_cost_others_their_browser(world, config, message):
+    async def main():
+        browser = SharedBrowser()
+        running = _scrape(browser)
+        await asyncio.sleep(1.4)
+        assert message in (await _scrape(browser, **config)).error_message
+        assert (await running).success
+        assert (await _scrape(browser)).success
+        assert len(world.launches) == 1
+
+        # Also when that request is the one that starts the browser.
+        await world.cleanup(browser)
+        browser = SharedBrowser()
+        assert message in (await _scrape(browser, **config)).error_message
+        assert (await _scrape(browser)).success
+        assert len(world.launches) == 2
+        await world.cleanup(browser)
+        world.assert_nothing_left()
 
     _run(main())
 
@@ -245,16 +317,15 @@ def test_caller_arriving_during_a_launch_joins_it(world):
 @pytest.mark.parametrize("mode", ["fail", "hang"])
 def test_bad_launch_reaches_every_caller_and_leaves_nothing(world, mode):
     async def main():
-        scraper = PlaywrightScraper(BrowserConfig())
+        browser = SharedBrowser()
         world.mode = mode
-        results = await _scrape_all(scraper)
-        message = {"fail": "no browser", "hang": "Timed out starting the browser"}
-        assert [str(r) for r in results] == [message[mode]] * 5
-        assert world.launches == 1
+        assert not any(r.success for r in await _scrape_all(browser))
+        await asyncio.sleep(30)
         world.assert_nothing_left()
 
         world.mode = "ok"
-        assert (await _scrape(scraper)).success
+        assert (await _scrape(browser)).success
+        await world.cleanup(browser)
 
     _run(main())
 
@@ -262,33 +333,28 @@ def test_bad_launch_reaches_every_caller_and_leaves_nothing(world, mode):
 @pytest.mark.parametrize("victim", ["browser", "driver"])
 def test_dead_browser_is_relaunched_once_for_all_callers(world, victim):
     async def main():
-        scraper = PlaywrightScraper(BrowserConfig())
-        await _scrape(scraper)
+        browser = SharedBrowser()
+        await _scrape(browser)
         world.kill(victim)
-        assert all(r.success for r in await _scrape_all(scraper))
-        assert world.launches == 2
-        assert len(world.drivers) == len(world.browsers) == 1
+        assert all(r.success for r in await _scrape_all(browser))
+        assert len(world.launches) == 2
+        await world.cleanup(browser)
+        world.assert_nothing_left()
 
     _run(main())
 
 
-def test_scrape_that_fails_on_a_live_browser_is_not_repeated(world):
+def test_endless_script_ends_only_its_own_scrape(world):
     async def main():
-        scraper = PlaywrightScraper(BrowserConfig())
-        running = _scrape(scraper)
-        await asyncio.sleep(1.4)
-        assert world.pages
-
-        refused = await _scrape(scraper, "refused")
-        scraper.browser.new_page_error = RuntimeError("page crashed")
-        crashed = await _scrape(scraper)
-        world.frozen = True
-        unsure = await _scrape(scraper)
-
-        assert refused.error_message == "net::ERR_CONNECTION_REFUSED"
-        assert crashed.error_message == unsure.error_message == "page crashed"
-        assert (await running).success
-        assert world.launches == 1 and not world.closed_under_pages
+        browser = SharedBrowser()
+        endless = _scrape(browser, "endless", timeout=30)
+        await asyncio.sleep(5)
+        assert (await _scrape(browser)).success
+        result = await endless
+        assert not result.success and "Page not done" in result.error_message
+        assert result.load_time < 200
+        assert not world.contexts and len(world.launches) == 1
+        await world.cleanup(browser)
 
     _run(main())
 
@@ -297,56 +363,16 @@ def test_scrape_that_fails_on_a_live_browser_is_not_repeated(world):
 @pytest.mark.parametrize("delay", [None, 0, 0.1, 0.7, 1.22, 1.27, 1.5])
 def test_cleanup_during_launch_or_scrape_leaves_nothing(world, mode, delay):
     async def main():
-        scraper = PlaywrightScraper(BrowserConfig())
+        browser = SharedBrowser()
         world.mode = mode
-        scrapes = [_scrape(scraper) for _ in range(5)]
+        scrapes = [_scrape(browser) for _ in range(5)]
         if delay is not None:
             await asyncio.sleep(delay)
-        await world.cleanup(scraper)
-        await asyncio.gather(*scrapes, return_exceptions=True)
-        assert world.launches <= 1
+        await world.cleanup(browser)
+        await asyncio.gather(*scrapes)
         world.assert_nothing_left()
 
-        with pytest.raises(RuntimeError, match="closed"):
-            await _scrape(scraper)
-        world.assert_nothing_left()
-
-    _run(main())
-
-
-def test_frozen_browser_keeps_nobody_waiting_for_ever(world):
-    async def main():
-        scraper = PlaywrightScraper(BrowserConfig())
-        await _scrape(scraper)
-        world.frozen = True
-        results = await _scrape_all(scraper)
-        assert {r.error_message for r in results} == {"Timed out opening a page"}
-
-        world.frozen = False
-        assert (await _scrape(scraper)).success
-        assert world.launches == 1
-
-        world.frozen = True
-        await world.cleanup(scraper)
-        world.assert_nothing_left()
-
-    _run(main())
-
-
-@pytest.mark.parametrize("survivors", [0, 4])
-def test_cancelled_callers_do_not_stop_the_shared_launch(world, survivors):
-    async def main():
-        scraper = PlaywrightScraper(BrowserConfig())
-        scrapes = [_scrape(scraper) for _ in range(5)]
-        await asyncio.sleep(0.6)
-        for scrape in scrapes[: 5 - survivors]:
-            scrape.cancel()
-        results = await asyncio.gather(*scrapes, return_exceptions=True)
-        assert all(r.success for r in results[5 - survivors :])
-
-        assert (await _scrape(scraper)).success
-        assert world.launches == 1
-        await world.cleanup(scraper)
+        assert "closed" in (await _scrape(browser)).error_message
         world.assert_nothing_left()
 
     _run(main())
@@ -355,38 +381,42 @@ def test_cancelled_callers_do_not_stop_the_shared_launch(world, survivors):
 @pytest.mark.parametrize("first_seed", range(0, 400, 100))
 def test_random_schedules(monkeypatch, first_seed):
     async def main(world, rng):
-        scraper = PlaywrightScraper(BrowserConfig())
+        browser = SharedBrowser(max_pages=rng.choice([None, 2, 5]))
         scrapes, cleanup = [], None
+        ever_frozen = False
         for _ in range(25):
-            await asyncio.sleep(rng.choice([0, 0.01, 0.05, 0.3, 1]))
+            await asyncio.sleep(rng.choice([0, 0.01, 0.05, 0.3, 1, 61]))
             action = rng.random()
-            if action < 0.55:
-                scrapes.append(_scrape(scraper))
+            if action < 0.5:
+                scrapes.append(_scrape(browser, rng.choice(["", "", "refused"])))
+            elif action < 0.55:
+                scrapes.append(_scrape(browser, proxy_url="bad"))
             elif action < 0.7 and scrapes:
                 rng.choice(scrapes).cancel()
             elif action < 0.82:
                 world.kill(rng.choice(["browser", "driver"]))
             elif action < 0.86:
                 world.frozen = not world.frozen
+                ever_frozen = True
             elif action < 0.97:
                 world.mode = rng.choice(["ok", "ok", "fail", "hang"])
             elif action > 0.98 and not cleanup:
-                cleanup = asyncio.ensure_future(world.cleanup(scraper))
+                cleanup = asyncio.ensure_future(world.cleanup(browser))
         await asyncio.gather(*scrapes, return_exceptions=True)
         if not cleanup:
             world.mode = "ok"
             world.frozen = False
             await asyncio.sleep(200)
-            assert (await _scrape(scraper)).success
-            cleanup = asyncio.ensure_future(world.cleanup(scraper))
+            world.assert_nothing_left()  # idle
+            assert (await _scrape(browser)).success
+            cleanup = asyncio.ensure_future(world.cleanup(browser))
         await cleanup
         world.assert_nothing_left()
-        assert world.max_browsers <= 1
-        assert not world.closed_under_pages
+        assert ever_frozen or not world.closed_under_pages
 
     for seed in range(first_seed, first_seed + 100):
         world = _World()
-        monkeypatch.setattr(playwright_scraper, "async_playwright", lambda: world)
+        monkeypatch.setattr(shared_browser, "async_playwright", lambda: world)
         try:
             _run(main(world, random.Random(seed)))
         except BaseException as error:

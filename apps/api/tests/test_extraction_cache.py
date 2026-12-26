@@ -59,7 +59,7 @@ class FakeRedis:
 
 
 class FakeScraper:
-    def __init__(self, config):
+    def __init__(self, config, browser):
         self.config = config
 
     async def scrape(self, url, mode=None, **options):
@@ -164,14 +164,12 @@ async def test_requests_with_options_neither_read_nor_fill_the_cache(
 
 
 @pytest.mark.asyncio
-async def test_page_read_with_another_callers_cookies_is_not_cached(make_engine):
+async def test_cookies_of_another_caller_are_not_used(make_engine):
     engine = make_engine()
-    await engine.extract_single(_request(cookies=OPTIONS["cookies"]))
-    # Same scraper, so this page is still read with the cookies of the first request.
-    result = await engine.extract_single(_request())
+    result = await engine.extract_single(_request(cookies=OPTIONS["cookies"]))
     assert "alice" in result.data["seen"]
 
-    result = await make_engine().extract_single(_request())
+    result = await engine.extract_single(_request())
     assert result.data == {"seen": "page for everyone"}
 
 

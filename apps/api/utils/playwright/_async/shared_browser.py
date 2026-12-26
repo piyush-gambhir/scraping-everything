@@ -1,6 +1,7 @@
 """One warm Chromium per process, with a new isolated context for every caller."""
 
 import asyncio
+import sys
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
@@ -24,7 +25,8 @@ CLOSE_TIMEOUT = 10
 class _Chromium:
     """One Chromium and its driver. Starts when created; await `ready` to use it."""
 
-    def __init__(self) -> None:
+    def __init__(self, headless: bool) -> None:
+        self.headless = headless
         self.playwright = None
         self.browser = None
         self.pages = 0
@@ -36,7 +38,7 @@ class _Chromium:
     async def _start(self) -> None:
         self.playwright = await async_playwright().start()
         self.browser = await self.playwright.chromium.launch(
-            headless=True, args=DEFAULT_ARGS
+            headless=self.headless, args=DEFAULT_ARGS
         )
 
     def usable(self) -> bool:
@@ -77,13 +79,21 @@ class SharedBrowser:
     """
     Opens pages in one shared Chromium. Belongs to the event loop it is used on.
 
-    At most `max_pages` pages are open at a time; further callers wait their turn in
-    order of arrival. Chromium starts on first use, is replaced when it has died, and
+    At most `max_pages` pages are open at a time (None: no limit); further callers wait
+    their turn in order of arrival. Chromium starts on first use, is replaced when it has died, and
     is closed after `idle_seconds` without a page.
     """
 
-    def __init__(self, max_pages: int, idle_seconds: float = IDLE_SECONDS) -> None:
-        self._slots = asyncio.Semaphore(max(1, max_pages))
+    def __init__(
+        self,
+        max_pages: int | None = None,
+        idle_seconds: float = IDLE_SECONDS,
+        headless: bool = True,
+    ) -> None:
+        self._slots = asyncio.Semaphore(
+            sys.maxsize if max_pages is None else max(1, max_pages)
+        )
+        self._headless = headless
         self._idle_seconds = idle_seconds
         self._idle_timer: asyncio.TimerHandle | None = None
         self._current: _Chromium | None = None
@@ -92,19 +102,27 @@ class SharedBrowser:
         self._closed = False
 
     @asynccontextmanager
-    async def page(self) -> AsyncIterator[Page]:
-        """A page in its own context. The context is always closed afterwards."""
+    async def page(
+        self, context_options: dict | None = None, timeout: float | None = None
+    ) -> AsyncIterator[Page]:
+        """A page in its own context. The context is always closed afterwards.
+
+        `context_options` are the arguments of new_context(), plus `cookies`. Without
+        them the context only gets the next proxy of PROXY_LIST. The caller has
+        `timeout` seconds (default PAGE_TIMEOUT) to use the page.
+        """
+        timeout = PAGE_TIMEOUT if timeout is None else timeout
         await self._slots.acquire()
         # Opening and closing run in tasks of their own: if the caller is cancelled,
         # a context that is still being created is closed too.
-        opening = asyncio.create_task(self._open())
+        opening = asyncio.create_task(self._open(context_options))
         try:
             _, _, page = await asyncio.shield(opening)
             try:
-                async with asyncio.timeout(PAGE_TIMEOUT):
+                async with asyncio.timeout(timeout):
                     yield page
             except TimeoutError as e:
-                raise TimeoutError(f"Page not done after {PAGE_TIMEOUT} s") from e
+                raise TimeoutError(f"Page not done after {timeout} s") from e
         finally:
             release = asyncio.create_task(self._release(opening))
             self._releases.add(release)
@@ -118,7 +136,7 @@ class SharedBrowser:
         await asyncio.gather(*[self._stop(chromium) for chromium in self._running])
         await asyncio.gather(*self._releases, return_exceptions=True)
 
-    async def _open(self):
+    async def _open(self, context_options: dict | None):
         while True:
             if self._closed:
                 raise RuntimeError("The shared browser is closed")
@@ -128,23 +146,44 @@ class SharedBrowser:
             if not reused:
                 if chromium:
                     self._retire(chromium)
-                chromium = self._current = _Chromium()
+                chromium = self._current = _Chromium(self._headless)
                 self._running.add(chromium)
             chromium.pages += 1
             context = None
             try:
                 async with asyncio.timeout(OPEN_TIMEOUT):
                     await asyncio.shield(chromium.ready)
-                    context = await chromium.browser.new_context(proxy=next_proxy())
+                    options = (
+                        {"proxy": next_proxy()}
+                        if context_options is None
+                        else dict(context_options)
+                    )
+                    cookies = options.pop("cookies", None)
+                    context = await chromium.browser.new_context(**options)
+                    if cookies:
+                        await context.add_cookies(cookies)
                     return chromium, context, await context.new_page()
             except BaseException as e:
                 # A dead driver only shows when it is used, so the browser is replaced
-                # on any error here. Callers that did not start it themselves try again.
+                # on any error here, unless it still works: then the caller's options
+                # were refused, such as a malformed cookie. Callers that did not start
+                # the browser themselves try again.
                 if context:
                     await self._close_context(context)
+                refused = (
+                    context_options is not None
+                    and isinstance(e, Exception)
+                    and not isinstance(e, TimeoutError)
+                    and await self._works(chromium)
+                )
                 chromium.pages -= 1
+                if refused and not chromium.retired:
+                    raise
                 self._retire(chromium)
-                if not (reused and isinstance(e, PlaywrightError)):
+                if isinstance(e, asyncio.CancelledError) and chromium.ready.cancelled():
+                    # close() gave up on the launch. The caller was not cancelled.
+                    raise RuntimeError("The shared browser is closed") from e
+                if refused or not (reused and isinstance(e, PlaywrightError)):
                     raise
                 logger.warning("Shared browser is gone, starting a new one: %s", e)
 
@@ -161,6 +200,16 @@ class SharedBrowser:
         finally:
             self._slots.release()
             self._start_idle_timer()
+
+    async def _works(self, chromium: _Chromium) -> bool:
+        if not chromium.usable() or not chromium.ready.done():
+            return False
+        try:
+            async with asyncio.timeout(CLOSE_TIMEOUT):
+                await (await chromium.browser.new_context()).close()
+            return True
+        except Exception:
+            return False
 
     async def _close_context(self, context) -> bool:
         try:

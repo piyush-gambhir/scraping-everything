@@ -14,6 +14,7 @@ from utils.llm_providers.provider_manager import ProviderManager, ProviderStrate
 from utils.llm_providers.base import LLMRequest
 from scrapers.playwright_scraper import PlaywrightScraper
 from scrapers.base_scraper import BrowserConfig, ScrapingMode
+from utils.playwright._async.shared_browser import SharedBrowser
 from utils.compression import TokenCompressor
 from utils.caching import CacheManager
 from helpers.sitemaps.robots import extract_sitemaps_from_robots, is_allowed_by_robots
@@ -34,7 +35,10 @@ class ExtractionEngine:
         self.provider_manager = ProviderManager()
         self.token_compressor = TokenCompressor()
         self.cache_manager = CacheManager()
-        self._scrapers: Dict[str, PlaywrightScraper] = {}
+        # Chromium only starts when a page is opened, and stops when idle.
+        self._browsers = {
+            headless: SharedBrowser(headless=headless) for headless in (True, False)
+        }
 
     async def extract_single(self, request: ExtractionRequest) -> ExtractionResult:
         """Extract data from a single URL"""
@@ -115,8 +119,6 @@ class ExtractionEngine:
                     )
 
             scraper = await self._get_scraper(request)
-            # Scrapers are reused, so this one may carry another request's cookies.
-            use_cache = use_cache and scraper.config == self._browser_config(request)
             options: Dict[str, Any] = {}
             if request.handle_infinite_scroll:
                 options["infinite_scroll"] = True
@@ -372,8 +374,9 @@ class ExtractionEngine:
             exclude=self.CACHE_NEUTRAL_FIELDS, exclude_defaults=True
         )
 
-    def _browser_config(self, request: ExtractionRequest) -> BrowserConfig:
-        return BrowserConfig(
+    async def _get_scraper(self, request: ExtractionRequest) -> PlaywrightScraper:
+        """A scraper with the options of this request, on the shared browser"""
+        config = BrowserConfig(
             headless=request.headless,
             timeout=request.timeout,
             wait_for_selector=request.wait_for_selector,
@@ -383,17 +386,7 @@ class ExtractionEngine:
             device=request.device,
             proxy_url=request.proxy_url,
         )
-
-    async def _get_scraper(self, request: ExtractionRequest) -> PlaywrightScraper:
-        """Get or create a scraper instance"""
-        scraper_key = f"{request.headless}_{request.timeout}_{request.device}_{bool(request.proxy_url)}"
-
-        if scraper_key not in self._scrapers:
-            self._scrapers[scraper_key] = PlaywrightScraper(
-                self._browser_config(request)
-            )
-
-        return self._scrapers[scraper_key]
+        return PlaywrightScraper(config, self._browsers[request.headless])
 
     async def _extract_batch_with_provider_bulk(
         self, request: ExtractionRequest
@@ -543,6 +536,5 @@ class ExtractionEngine:
 
     async def cleanup(self):
         """Clean up resources"""
-        for scraper in self._scrapers.values():
-            await scraper.cleanup()
-        self._scrapers.clear()
+        for browser in self._browsers.values():
+            await browser.close()
