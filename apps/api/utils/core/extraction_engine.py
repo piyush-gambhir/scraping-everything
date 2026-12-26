@@ -14,6 +14,7 @@ from utils.llm_providers.provider_manager import ProviderManager, ProviderStrate
 from utils.llm_providers.base import LLMRequest
 from scrapers.playwright_scraper import PlaywrightScraper
 from scrapers.base_scraper import BrowserConfig, ScrapingMode
+from utils.playwright._async.shared_browser import SharedBrowser
 from utils.compression import TokenCompressor
 from utils.caching import CacheManager
 from helpers.sitemaps.robots import extract_sitemaps_from_robots, is_allowed_by_robots
@@ -34,7 +35,10 @@ class ExtractionEngine:
         self.provider_manager = ProviderManager()
         self.token_compressor = TokenCompressor()
         self.cache_manager = CacheManager()
-        self._scrapers: Dict[str, PlaywrightScraper] = {}
+        # Chromium only starts when a page is opened, and stops when idle.
+        self._browsers = {
+            headless: SharedBrowser(headless=headless) for headless in (True, False)
+        }
 
     async def extract_single(self, request: ExtractionRequest) -> ExtractionResult:
         """Extract data from a single URL"""
@@ -92,19 +96,23 @@ class ExtractionEngine:
         try:
             if getattr(settings, "respect_robots", True):
                 if not await is_allowed_by_robots(url):
-                    return ExtractionResult(
-                        id=result_id,
-                        url=url,
-                        status=ExtractionStatus.FAILED,
-                        error_message="Blocked by robots.txt",
-                        processing_time=time.time() - start_time,
+                    return self._blocked_result(
+                        result_id, url, time.time() - start_time
                     )
 
-            if request.enable_caching:
+            use_cache = self._can_use_cache(request)
+            if use_cache:
                 cached_result = await self.cache_manager.get(url, request.schema)
                 if cached_result:
                     logger.info("Cache hit", url=url)
-                    return cached_result
+                    return cached_result.model_copy(
+                        update={
+                            "id": result_id,
+                            "tokens_used": 0,
+                            "cost_estimate": 0.0,
+                            "processing_time": time.time() - start_time,
+                        }
+                    )
 
             scraper = await self._get_scraper(request)
             options: Dict[str, Any] = {}
@@ -257,10 +265,7 @@ class ExtractionEngine:
                     except Exception:
                         pass
 
-                if (
-                    request.enable_caching
-                    and result.status == ExtractionStatus.COMPLETED
-                ):
+                if use_cache and result.status == ExtractionStatus.COMPLETED:
                     await self.cache_manager.set(url, request.schema, result)
 
                 return result
@@ -287,6 +292,25 @@ class ExtractionEngine:
                 error_message=f"Unexpected error: {str(e)}",
                 processing_time=time.time() - start_time,
             )
+
+    def _blocked_result(
+        self, result_id: str, url: str, processing_time: float = 0.0
+    ) -> ExtractionResult:
+        return ExtractionResult(
+            id=result_id,
+            url=url,
+            status=ExtractionStatus.FAILED,
+            error_message="Blocked by robots.txt",
+            processing_time=processing_time,
+        )
+
+    async def _blocked_by_robots(self, request: ExtractionRequest) -> set[str]:
+        """The URLs of a request that robots.txt does not allow"""
+        if not getattr(settings, "respect_robots", True):
+            return set()
+        urls = list(dict.fromkeys(request.urls))
+        allowed = await asyncio.gather(*[is_allowed_by_robots(url) for url in urls])
+        return {url for url, is_allowed in zip(urls, allowed) if not is_allowed}
 
     def _build_extraction_prompt(self, schema: ExtractionSchema, content: str) -> str:
         """Build the extraction prompt for LLM"""
@@ -343,24 +367,41 @@ class ExtractionEngine:
         """Determine provider selection strategy"""
         return ProviderStrategy.COST_OPTIMIZED
 
+    # The cache key is only the URL and the schema, and callers share the cache. A request
+    # that sets any field not listed here (cookies, summarize, ...) does not use the cache.
+    CACHE_NEUTRAL_FIELDS = {
+        "id",
+        "urls",
+        "schema",
+        "mode",
+        "max_retries",
+        "timeout",
+        "webhook_url",
+        "enable_caching",
+        "use_provider_bulk",
+        "bulk_min_urls",
+        "created_at",
+    }
+
+    def _can_use_cache(self, request: ExtractionRequest) -> bool:
+        """Only requests with default options may share cached results"""
+        return request.enable_caching and not request.model_dump(
+            exclude=self.CACHE_NEUTRAL_FIELDS, exclude_defaults=True
+        )
+
     async def _get_scraper(self, request: ExtractionRequest) -> PlaywrightScraper:
-        """Get or create a scraper instance"""
-        scraper_key = f"{request.headless}_{request.timeout}_{request.device}_{bool(request.proxy_url)}"
-
-        if scraper_key not in self._scrapers:
-            config = BrowserConfig(
-                headless=request.headless,
-                timeout=request.timeout,
-                wait_for_selector=request.wait_for_selector,
-                user_agent=request.user_agent,
-                extra_headers=request.extra_headers or {},
-                cookies=request.cookies or [],
-                device=request.device,
-                proxy_url=request.proxy_url,
-            )
-            self._scrapers[scraper_key] = PlaywrightScraper(config)
-
-        return self._scrapers[scraper_key]
+        """A scraper with the options of this request, on the shared browser"""
+        config = BrowserConfig(
+            headless=request.headless,
+            timeout=request.timeout,
+            wait_for_selector=request.wait_for_selector,
+            user_agent=request.user_agent,
+            extra_headers=request.extra_headers or {},
+            cookies=request.cookies or [],
+            device=request.device,
+            proxy_url=request.proxy_url,
+        )
+        return PlaywrightScraper(config, self._browsers[request.headless])
 
     async def _extract_batch_with_provider_bulk(
         self, request: ExtractionRequest
@@ -370,6 +411,18 @@ class ExtractionEngine:
         Current implementation still operates per-URL scraping, but combines
         LLM generations when possible via provider.generate_batch(...).
         """
+        blocked = await self._blocked_by_robots(request)
+        if blocked:
+            urls = [url for url in request.urls if url not in blocked]
+            results = await self.extract_batch(request.model_copy(update={"urls": urls}))
+            rest = iter(results)
+            return [
+                self._blocked_result(f"{request.id}_{hash(url)}", url)
+                if url in blocked
+                else next(rest)
+                for url in request.urls
+            ]
+
         semaphore = asyncio.Semaphore(5)
 
         async def scrape_only(url: str) -> tuple[str, str, Dict[str, Any]]:
@@ -510,6 +563,5 @@ class ExtractionEngine:
 
     async def cleanup(self):
         """Clean up resources"""
-        for scraper in self._scrapers.values():
-            await scraper.cleanup()
-        self._scrapers.clear()
+        for browser in self._browsers.values():
+            await browser.close()

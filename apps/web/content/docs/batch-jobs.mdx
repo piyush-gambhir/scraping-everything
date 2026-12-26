@@ -59,3 +59,9 @@ curl http://localhost:8000/api/v1/platform/jobs/JOB_ID/results.csv -o results.cs
 ```bash
 curl -X DELETE http://localhost:8000/api/v1/platform/jobs/JOB_ID
 ```
+
+A running job stops after the pages it is reading. The results it already has stay available, and no `completed` webhook is sent.
+
+## Restarts
+
+When the API shuts down normally, a running job goes back into the queue and continues where it stopped. If the process is killed, the job stays at `processing` and you have to send it again.

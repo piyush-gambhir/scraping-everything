@@ -5,7 +5,8 @@ from datetime import datetime
 import uuid
 
 
-class ExtractionStatus(Enum):
+# str makes json.dumps write the value ("completed"), so stored results load again.
+class ExtractionStatus(str, Enum):
     PENDING = "pending"
     PROCESSING = "processing"
     COMPLETED = "completed"
@@ -13,7 +14,7 @@ class ExtractionStatus(Enum):
     CANCELLED = "cancelled"
 
 
-class ProcessingMode(Enum):
+class ProcessingMode(str, Enum):
     SINGLE = "single"
     BATCH = "batch"
     STREAMING = "streaming"
@@ -105,6 +106,8 @@ class BatchExtractionJob(BaseModel):
 
     # How many results JobManager has stored; None if not in the current storage layout.
     _stored_results: Optional[int] = None
+    # Whether a cancel request was found when the job was last saved.
+    _cancel_requested: bool = False
 
     def update_progress(self):
         """Update job progress based on completed results"""

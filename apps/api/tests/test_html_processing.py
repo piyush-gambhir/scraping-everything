@@ -40,29 +40,22 @@ class _Page:
         self.closed = True
 
 
-class _Resource:
-    def __init__(self, page=None):
-        self.page = page
+class _Browser:
+    """Stands in for SharedBrowser, with one page."""
 
-    async def new_page(self):
-        return self.page
+    def __init__(self, page):
+        self.only_page = page
 
-    async def close(self):
-        pass
-
-    async def stop(self):
-        pass
-
-    def is_connected(self):
-        return True
+    @asynccontextmanager
+    async def page(self, *args):
+        try:
+            yield self.only_page
+        finally:
+            await self.only_page.close()
 
 
 def _scraper(content):
-    scraper = PlaywrightScraper(BrowserConfig())
-    scraper.browser = _Resource()
-    scraper.context = _Resource(_Page(content))
-    scraper._initialized = True
-    return scraper
+    return PlaywrightScraper(BrowserConfig(), _Browser(_Page(content)))
 
 
 def _rejecting_parser(*args, **kwargs):
@@ -72,25 +65,10 @@ def _rejecting_parser(*args, **kwargs):
 def _stub_browser(monkeypatch, content):
     page = _Page(content)
 
-    async def launch_browser(**kwargs):
-        return _Resource(), _Resource(), _Resource(), page
-
-    class SharedBrowser:
-        @asynccontextmanager
-        async def page(self):
-            try:
-                yield page
-            finally:
-                await page.close()
-
     async def navigate_to_url(**kwargs):
         pass
 
-    # A browser per request, or the shared one: only one of the two names exists.
-    monkeypatch.setattr(html_scraper, "launch_browser", launch_browser, raising=False)
-    monkeypatch.setattr(
-        html_scraper, "get_shared_browser", SharedBrowser, raising=False
-    )
+    monkeypatch.setattr(html_scraper, "get_shared_browser", lambda: _Browser(page))
     monkeypatch.setattr(html_scraper, "navigate_to_url", navigate_to_url)
     return page
 
@@ -218,7 +196,7 @@ async def test_cancelling_during_a_parse_closes_the_page(monkeypatch):
     try:
         with pytest.raises(asyncio.CancelledError):
             await task
-        assert scraper.context.page.closed
+        assert scraper.browser.only_page.closed
     finally:
         release.set()
 

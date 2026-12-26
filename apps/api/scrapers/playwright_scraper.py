@@ -1,128 +1,80 @@
 import time
 import asyncio
 from typing import Optional, Dict, Any, List
-from playwright.async_api import async_playwright, Page, Browser, BrowserContext
+from urllib.parse import unquote, urlsplit
+
+from playwright.async_api import Page
 import structlog
 
+from utils.playwright._async.shared_browser import SharedBrowser
 from .base_scraper import BaseScraper, BrowserConfig, ScrapingResult, ScrapingMode
 
 logger = structlog.get_logger()
 
 
+def _proxy(url: str) -> Dict[str, str]:
+    """Playwright proxy settings. Chromium ignores credentials inside the address."""
+    if "://" not in url:
+        url = f"http://{url}"
+    parts = urlsplit(url)
+    if parts.username is None:
+        return {"server": url}
+    return {
+        "server": f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}",
+        "username": unquote(parts.username),
+        "password": unquote(parts.password or ""),
+    }
+
+
 class PlaywrightScraper(BaseScraper):
-    def __init__(self, config: BrowserConfig):
+    """Scrapes with the settings of one request.
+
+    The browser can be shared with other scrapers. Every page gets its own context, so
+    cookies, headers, storage and proxy never reach another request.
+    """
+
+    def __init__(self, config: BrowserConfig, browser: Optional[SharedBrowser] = None):
         super().__init__(config)
-        self.playwright = None
-        self.browser: Optional[Browser] = None
-        self.context: Optional[BrowserContext] = None
-        self._initialized = False
-        self._lock = asyncio.Lock()
-        self._launch: Optional[asyncio.Task] = None
-        self._closed = False
+        self._owns_browser = browser is None
+        self.browser = browser or SharedBrowser(headless=config.headless)
 
-    async def _initialize(self) -> BrowserContext:
-        """Return the browser context, launching the browser if it is not running"""
-        if self._initialized and self.browser.is_connected():
-            return self.context
+    def _context_options(self) -> Dict[str, Any]:
+        options: Dict[str, Any] = {
+            "viewport": {
+                "width": self.config.viewport_width,
+                "height": self.config.viewport_height,
+            },
+            "extra_http_headers": self.config.extra_headers,
+        }
+        if self.config.user_agent:
+            options["user_agent"] = self.config.user_agent
+        if self.config.device == "mobile":
+            options["viewport"] = {"width": 390, "height": 844}
+            options["is_mobile"] = True
+            options["device_scale_factor"] = 2
+        if self.config.proxy_url:
+            options["proxy"] = _proxy(self.config.proxy_url)
+        if self.config.cookies:
+            options["cookies"] = self.config.cookies
+        return options
 
-        # Concurrent callers share one launch and its outcome. The shield keeps it
-        # going for the others when one caller is cancelled.
-        if self._launch is None or self._launch.done():
-            self._launch = asyncio.create_task(self._launch_browser())
-        return await asyncio.shield(self._launch)
+    def _page(self, extra_seconds: float = 0):
+        # Every step has its own limit, except reading the page: a script that never
+        # ends blocks that for good. So this only has to be longer than all steps.
+        limit = self.config.timeout + self.config.wait_for_timeout / 1000 + 60
+        return self.browser.page(self._context_options(), limit + extra_seconds)
 
-    async def _launch_browser(self) -> BrowserContext:
-        async with self._lock:
-            if self._closed:
-                raise RuntimeError("Playwright scraper is closed")
-            await self._close()
-            try:
-                # launch() has its own time limit, but the steps around it have none,
-                # and every caller is waiting for this one attempt.
-                async with asyncio.timeout(self.config.timeout + 30):
-                    return await self._start()
-            except BaseException as e:
-                await self._close()
-                if isinstance(e, TimeoutError):
-                    raise RuntimeError("Timed out starting the browser") from e
-                raise
-
-    async def _start(self) -> BrowserContext:
-        try:
-            self.playwright = await async_playwright().start()
-
-            launch_options = {
-                "headless": self.config.headless,
-                "timeout": self.config.timeout * 1000,
-            }
-
-            self.browser = await self.playwright.chromium.launch(**launch_options)
-
-            context_options = {
-                "viewport": {
-                    "width": self.config.viewport_width,
-                    "height": self.config.viewport_height,
-                },
-                "extra_http_headers": self.config.extra_headers,
-            }
-
-            if self.config.user_agent:
-                context_options["user_agent"] = self.config.user_agent
-
-            if self.config.device == "mobile":
-                context_options["viewport"] = {"width": 390, "height": 844}
-                context_options["is_mobile"] = True
-                context_options["device_scale_factor"] = 2
-
-            if self.config.proxy_url:
-                launch_options["proxy"] = {"server": self.config.proxy_url}
-
-            self.context = await self.browser.new_context(**context_options)
-
-            if self.config.cookies:
-                await self.context.add_cookies(self.config.cookies)
-
-            self._initialized = True
-            logger.info("Playwright scraper initialized successfully")
-            return self.context
-
-        except Exception as e:
-            logger.error("Failed to initialize Playwright scraper", error=str(e))
-            raise
-
-    async def _new_page(self, context: BrowserContext) -> Page:
-        """Open a page, relaunching the browser once if it has died"""
-        try:
-            return await self._open_page(context)
-        except Exception as e:
-            # Other pages may still be using the browser, so only replace a dead one.
-            if not await self._is_dead(context):
-                raise
-            if self.context is context:
-                logger.warning("Browser is gone, relaunching", error=str(e))
-                self._initialized = False
-        context = await self._initialize()
-        return await self._open_page(context)
-
-    async def _open_page(self, context: BrowserContext) -> Page:
-        # new_page() has no time limit of its own, so a frozen browser would keep
-        # every caller waiting for ever.
-        try:
-            async with asyncio.timeout(self.config.timeout + 30):
-                return await context.new_page()
-        except TimeoutError as e:
-            raise RuntimeError("Timed out opening a page") from e
-
-    async def _is_dead(self, context: BrowserContext) -> bool:
-        # is_connected() stays true when the Playwright driver process dies, so make
-        # a cheap round trip instead. Only a "closed" error is proof: a browser that
-        # is slow or reports something else may still be serving other pages.
-        try:
-            async with asyncio.timeout(5):
-                await context.cookies()
-            return False
-        except Exception as e:
-            return "closed" in str(e)
+    @staticmethod
+    def _extra_seconds(mode: ScrapingMode, options: Dict[str, Any]) -> float:
+        """The longest time the optional steps of a scrape can take"""
+        if mode == ScrapingMode.DYNAMIC and options.get("infinite_scroll"):
+            return 10 * options.get("scroll_limit", 5)
+        if mode == ScrapingMode.INTERACTIVE:
+            seconds = 200 + 35 * len(options.get("dropdown_selectors") or [])
+            if options.get("handle_pagination"):
+                seconds += 65 * options.get("max_pages", 3)
+            return seconds
+        return 0
 
     async def scrape(
         self, url: str, mode: ScrapingMode = ScrapingMode.DYNAMIC, **kwargs
@@ -130,25 +82,21 @@ class PlaywrightScraper(BaseScraper):
         """Scrape content from URL using Playwright"""
         start_time = time.time()
 
-        context = await self._initialize()
-
-        page = None
         try:
-            page = await self._new_page(context)
+            async with self._page(self._extra_seconds(mode, kwargs)) as page:
+                response = await page.goto(url, timeout=self.config.timeout * 1000)
 
-            response = await page.goto(url, timeout=self.config.timeout * 1000)
+                if not response:
+                    raise Exception("Failed to load page - no response")
 
-            if not response:
-                raise Exception("Failed to load page - no response")
+                status_code = response.status
 
-            status_code = response.status
-
-            if mode == ScrapingMode.STATIC:
-                content = await self._scrape_static(page)
-            elif mode == ScrapingMode.DYNAMIC:
-                content = await self._scrape_dynamic(page, kwargs)
-            else:
-                content = await self._scrape_interactive(page, kwargs)
+                if mode == ScrapingMode.STATIC:
+                    content = await self._scrape_static(page)
+                elif mode == ScrapingMode.DYNAMIC:
+                    content = await self._scrape_dynamic(page, kwargs)
+                else:
+                    content = await self._scrape_interactive(page, kwargs)
 
             # Parsing a big page takes seconds of CPU: keep it off the event loop.
             metadata, cleaned_content = await asyncio.to_thread(
@@ -180,10 +128,6 @@ class PlaywrightScraper(BaseScraper):
                 load_time=load_time,
                 content_length=0,
             )
-
-        finally:
-            if page:
-                await page.close()
 
     async def _scrape_static(self, page: Page) -> str:
         """Simple static content extraction"""
@@ -310,77 +254,41 @@ class PlaywrightScraper(BaseScraper):
         self, url: str, output_path: str, full_page: bool = True
     ) -> bool:
         """Take screenshot of the page"""
-        context = await self._initialize()
-
-        page = None
         try:
-            page = await self._new_page(context)
-            await page.goto(url, timeout=self.config.timeout * 1000)
+            async with self._page() as page:
+                await page.goto(url, timeout=self.config.timeout * 1000)
 
-            await page.wait_for_load_state("networkidle", timeout=10000)
+                await page.wait_for_load_state("networkidle", timeout=10000)
 
-            await page.screenshot(path=output_path, full_page=full_page)
+                await page.screenshot(path=output_path, full_page=full_page)
             return True
 
         except Exception as e:
             logger.error("Screenshot failed", url=url, error=str(e))
             return False
 
-        finally:
-            if page:
-                await page.close()
-
     async def extract_links(self, url: str) -> List[Dict[str, str]]:
         """Extract all links from the page"""
-        context = await self._initialize()
-
-        page = None
         try:
-            page = await self._new_page(context)
-            await page.goto(url, timeout=self.config.timeout * 1000)
+            async with self._page() as page:
+                await page.goto(url, timeout=self.config.timeout * 1000)
 
-            links = await page.evaluate("""
-                () => {
-                    const links = Array.from(document.querySelectorAll('a[href]'));
-                    return links.map(link => ({
-                        href: link.href,
-                        text: link.textContent.trim(),
-                        title: link.title || ''
-                    }));
-                }
-            """)
-
-            return links
+                return await page.evaluate("""
+                    () => {
+                        const links = Array.from(document.querySelectorAll('a[href]'));
+                        return links.map(link => ({
+                            href: link.href,
+                            text: link.textContent.trim(),
+                            title: link.title || ''
+                        }));
+                    }
+                """)
 
         except Exception as e:
             logger.error("Link extraction failed", url=url, error=str(e))
             return []
 
-        finally:
-            if page:
-                await page.close()
-
     async def cleanup(self):
-        """Close the browser for good, after any launch that is still running"""
-        self._closed = True
-        async with self._lock:
-            await self._close()
-        logger.info("Playwright scraper cleaned up")
-
-    async def _close(self):
-        """Close whatever is open. One failing step does not skip the others."""
-        self._initialized = False
-        for name, method in (
-            ("context", "close"),
-            ("browser", "close"),
-            ("playwright", "stop"),
-        ):
-            resource = getattr(self, name)
-            if resource is None:
-                continue
-            try:
-                async with asyncio.timeout(10):
-                    await getattr(resource, method)()
-            except Exception as e:
-                logger.error("Cleanup failed", resource=name, error=repr(e))
-            setattr(self, name, None)
+        """Close the browser, unless it is shared with other scrapers"""
+        if self._owns_browser:
+            await self.browser.close()

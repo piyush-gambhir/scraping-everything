@@ -55,6 +55,12 @@ class FakeRedis:
     def _llen(self, key):
         return len(self.data.get(key, []))
 
+    def _exists(self, key):
+        return int(key in self.data)
+
+    def _set(self, key, value):
+        self.data[key] = value
+
     def _delete(self, *keys):
         return sum(self.data.pop(key, None) is not None for key in keys)
 

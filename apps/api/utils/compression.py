@@ -2,6 +2,37 @@ import re
 from typing import Dict, List, Tuple
 import json
 
+# re.IGNORECASE also matches these letters as "s" and "i"; str.lower() does not
+# turn them into "s" and "i".
+_CASE_FOLDS = str.maketrans({"\u017f": "s", "\u0131": "i", "\u0130": "i"})
+
+
+def _remove_spans(text: str, opener: str, closer: str, tag: bool = True) -> str:
+    """Same as re.sub(opener + "[^>]*>.*?" + closer, "", text), or without the
+    "[^>]*>" if tag is False, but in linear time.
+
+    The regex reads to the end of the text again for every opener that has no
+    closer. Here the first opener without one ends the search: a later opener
+    cannot have one either.
+    """
+    kept = []
+    position = 0
+    start = text.find(opener)
+    while start >= 0:
+        body = start + len(opener)
+        if tag:
+            body = text.find(">", body) + 1
+            if not body:
+                break
+        end = text.find(closer, body)
+        if end < 0:
+            break
+        kept.append(text[position:start])
+        position = end + len(closer)
+        start = text.find(opener, position)
+    kept.append(text[position:])
+    return "".join(kept)
+
 
 class TokenCompressor:
     """Compress prompts and content to reduce LLM token usage"""
@@ -54,6 +85,8 @@ class TokenCompressor:
             "items": "itm"
         }
         
+        # What _apply_content_patterns does, as regexes. It does not run them, because
+        # the ones with ".*?" are quadratic; the tests check that both agree.
         self.content_patterns = [
             (r'\s+', ' '),
             (r'\n\s*\n', '\n'),
@@ -68,6 +101,20 @@ class TokenCompressor:
             (r'&quot;', '"'),
             (r'&#39;', "'"),
         ]
+
+        # One pass gives the same text as one pass per term: no abbreviation is itself
+        # a term, and none changes where a word starts or ends. The lookahead only
+        # makes other words fail fast.
+        html_terms = "|".join(map(re.escape, self.html_mappings))
+        html_initials = "".join(sorted({term[0] for term in self.html_mappings}))
+        schema_terms = "|".join(map(re.escape, self.schema_mappings))
+        self._terms = re.compile(
+            rf"\b(?:(?i:(?=[{html_initials}])(?:{html_terms}))|{schema_terms})\b"
+        )
+        self._abbreviations = {
+            **{term.lower(): abbrev for term, abbrev in self.html_mappings.items()},
+            **self.schema_mappings,
+        }
     
     def compress(self, text: str, aggressive: bool = False) -> str:
         """Compress text to reduce token count"""
@@ -75,9 +122,7 @@ class TokenCompressor:
         
         compressed = self._apply_content_patterns(compressed)
         
-        compressed = self._compress_html_js(compressed)
-        
-        compressed = self._compress_schema_terms(compressed)
+        compressed = self._terms.sub(self._abbreviate, compressed)
         
         if aggressive:
             compressed = self._aggressive_compression(compressed)
@@ -85,27 +130,31 @@ class TokenCompressor:
         return compressed.strip()
     
     def _apply_content_patterns(self, text: str) -> str:
-        """Apply regex patterns to clean and compress content"""
-        for pattern, replacement, *flags in self.content_patterns:
-            if flags:
-                text = re.sub(pattern, replacement, text, flags=flags[0])
-            else:
-                text = re.sub(pattern, replacement, text)
+        """Collapse whitespace, remove comments and scripts, decode entities"""
+        # Unlike the \s+ regex this also drops whitespace at both ends, which
+        # compress() strips anyway.
+        text = " ".join(text.split())
+        text = _remove_spans(text, "<!--", "-->", tag=False)
+        for name in ("script", "style", "noscript"):
+            text = _remove_spans(text, f"<{name}", f"</{name}>")
+        for entity, character in (
+            ("&nbsp;", " "),
+            ("&amp;", "&"),
+            ("&lt;", "<"),
+            ("&gt;", ">"),
+            ("&quot;", '"'),
+            ("&#39;", "'"),
+        ):
+            text = text.replace(entity, character)
         return text
     
-    def _compress_html_js(self, text: str) -> str:
-        """Compress HTML and JavaScript terms"""
-        for full_term, abbrev in self.html_mappings.items():
-            pattern = r'\b' + re.escape(full_term) + r'\b'
-            text = re.sub(pattern, abbrev, text, flags=re.IGNORECASE)
-        return text
-    
-    def _compress_schema_terms(self, text: str) -> str:
-        """Compress schema-related terminology"""
-        for full_term, abbrev in self.schema_mappings.items():
-            pattern = r'\b' + re.escape(full_term) + r'\b'
-            text = re.sub(pattern, abbrev, text)
-        return text
+    def _abbreviate(self, match: re.Match) -> str:
+        """Abbreviation for an HTML, JavaScript or schema term"""
+        term = match[0]
+        return (
+            self._abbreviations.get(term)
+            or self._abbreviations[term.translate(_CASE_FOLDS).lower()]
+        )
     
     def _aggressive_compression(self, text: str) -> str:
         """Apply aggressive compression techniques"""

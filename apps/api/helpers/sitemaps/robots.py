@@ -22,7 +22,7 @@ from utils.url import ensure_protocol
 
 logger = setup_logger(__name__)
 
-ROBOTS_FETCH_TIMEOUT_SECONDS = 5.0
+ROBOTS_FETCH_TIMEOUT_SECONDS = 10.0
 ROBOTS_FAILURE_TTL_SECONDS = 30.0
 ROBOTS_CACHE_MAX_ORIGINS = 256
 # Bigger files are used but not kept, so a few huge ones cannot fill the memory.
@@ -135,6 +135,14 @@ class _Robots(NamedTuple):
     ttl: float
 
 
+def _no_answer(ttl: float) -> _Robots:
+    """For rules that may exist but did not arrive in time: allow nothing for now.
+
+    An unread parser disallows everything, as after a 5xx answer.
+    """
+    return _Robots(robotparser.RobotFileParser(), ttl)
+
+
 def _fetch_robots(base: str) -> _Robots:
     """RobotFileParser.read() with a time limit and a cache lifetime. Blocks."""
     full_ttl = float(settings.robots_cache_ttl_seconds)
@@ -158,11 +166,14 @@ def _fetch_robots(base: str) -> _Robots:
             # Otherwise the parser stays unread, which disallows everything.
             if not 400 <= err.code < 500 or err.code in (408, 429):
                 ttl = failure_ttl
-        except Exception:
+        except Exception as err:
+            reason = getattr(err, "reason", err)
+            if deadline.expired or isinstance(reason, TimeoutError):
+                return _no_answer(failure_ttl)
             return _Robots(None, failure_ttl)
         # A connection cut by the deadline can look like a complete, shorter answer.
         if deadline.expired:
-            return _Robots(None, failure_ttl)
+            return _no_answer(failure_ttl)
     if raw is not None:
         parser.parse(raw.decode("utf-8", "surrogateescape").splitlines())
         if len(raw) > ROBOTS_CACHE_MAX_BYTES:
@@ -192,7 +203,7 @@ def _finish_fetch(base: str, future: "Future[_Robots]", robots: _Robots) -> None
 
 
 def _run_fetch(base: str, future: "Future[_Robots]") -> None:
-    robots = _Robots(None, 0.0)
+    robots = _no_answer(0.0)
     try:
         robots = _fetch_robots(base)
     except Exception as e:
@@ -232,20 +243,21 @@ async def _get_robots(base: str) -> _Robots:
                 daemon=True,
             ).start()
         except RuntimeError:  # the process is out of threads
-            _finish_fetch(base, fetch.future, _Robots(None, 0.0))
+            _finish_fetch(base, fetch.future, _no_answer(0.0))
     try:
         # The thread can outlive the limit in a DNS lookup, which cannot be interrupted.
         return await asyncio.wait_for(
             asyncio.wrap_future(fetch.future), fetch.give_up_at - time.monotonic()
         )
     except TimeoutError:
-        return _Robots(None, 0.0)
+        return _no_answer(0.0)
 
 
 async def is_allowed_by_robots(url: str, user_agent: str = "*") -> bool:
     """Check robots.txt allow rules for a given URL.
 
-    Fallback to allowing if robots cannot be fetched or parsed.
+    Fallback to allowing if the site cannot be reached or the file cannot be parsed.
+    A site that does not answer in time is not allowed.
     """
     try:
         parsed = urlparse(url)
