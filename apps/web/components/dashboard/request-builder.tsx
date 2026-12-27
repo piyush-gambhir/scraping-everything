@@ -45,6 +45,15 @@ type OptionKey = (typeof PAGE_OPTIONS)[number]["key"];
 
 const quote = (value: string) => value.replaceAll("'", "'\\''");
 
+function isPageAddress(value: string) {
+  try {
+    const url = new URL(value);
+    return /^https?:\/\//i.test(value) && !!url.hostname && !/\s/.test(value);
+  } catch {
+    return false;
+  }
+}
+
 export function RequestBuilder() {
   const apiUrl = useApiUrl();
   const saved = useSavedSchemas();
@@ -54,7 +63,8 @@ export function RequestBuilder() {
   );
   const [schema, setSchema] = useState<ExtractionSchema>(TEMPLATES[0]);
   const [provider, setProvider] = useState("");
-  const [timeout, setTimeout] = useState(30);
+  const [seconds, setSeconds] = useState("30");
+  const timeout = seconds === "" ? 30 : Number(seconds);
   const [webhook, setWebhook] = useState("");
   const [format, setFormat] = useState<"curl" | "json">("curl");
   const [options, setOptions] = useState(
@@ -69,16 +79,26 @@ export function RequestBuilder() {
     .map((url) => url.trim())
     .filter(Boolean);
   const mode = urlList.length > 1 ? "batch" : pageMode;
-  const problem =
-    urlList.length === 0
-      ? "Add at least one page address."
-      : urlList.some((url) => !/^https?:\/\/\S+\.\S+/.test(url))
-        ? "Each address must start with http:// or https://."
-        : schema.fields.length === 0
-          ? "Add at least one field."
-          : schema.fields.some(({ name }) => !name.trim())
-            ? "Every field needs a name."
-            : null;
+  const invalidIndex = urlList.findIndex((url) => !isPageAddress(url));
+  const addressError = !urlList.length
+    ? "Add at least one page address."
+    : invalidIndex >= 0
+      ? `Check address ${invalidIndex + 1}. Use a complete http:// or https:// URL.`
+      : null;
+  const fieldError = !schema.fields.length
+    ? "Add at least one field."
+    : schema.fields.some(({ name }) => !name.trim())
+      ? "Every field needs a name."
+      : null;
+  const webhookError =
+    mode === "batch" && webhook && !isPageAddress(webhook)
+      ? "Enter a valid webhook URL or leave it blank."
+      : null;
+  const timeoutError =
+    !Number.isInteger(timeout) || timeout < 5 || timeout > 300
+      ? "Choose a timeout between 5 and 300 whole seconds."
+      : null;
+  const problem = addressError || fieldError || webhookError || timeoutError;
 
   const body = useMemo(() => {
     const changed = Object.fromEntries(
@@ -150,17 +170,28 @@ export function RequestBuilder() {
             id="urls"
             rows={mode === "batch" ? 5 : 1}
             value={urls}
+            aria-invalid={!!addressError}
+            aria-describedby="address-hint"
             onChange={(event) => setUrls(event.target.value)}
             spellCheck={false}
             autoCapitalize="none"
             inputMode="url"
             className="field min-h-11 resize-y text-sm!"
           />
-          <p className="mt-2 text-sm text-muted-foreground" role="status">
-            {urlList.length > 1
-              ? urlList.length +
-                " pages in this batch. Keep one address to switch to one page."
-              : "Paste multiple addresses to create a batch automatically."}
+          <p
+            id="address-hint"
+            className={
+              addressError
+                ? "mt-2 text-sm text-destructive"
+                : "mt-2 text-sm text-muted-foreground"
+            }
+            role="status"
+          >
+            {addressError ??
+              (urlList.length > 1
+                ? urlList.length +
+                  " pages in this batch. Keep one address to switch to one page."
+                : "Paste multiple addresses to create a batch automatically.")}
           </p>
         </section>
 
@@ -169,8 +200,8 @@ export function RequestBuilder() {
             <h2 id="fields-heading" className="text-xl font-semibold">
               Fields
             </h2>
-            <label className="flex items-center gap-2 text-sm">
-              Start from
+            <label className="flex min-w-0 max-w-full items-center gap-2 text-sm">
+              <span className="shrink-0">Start from</span>
               <select
                 value=""
                 onChange={(event) => {
@@ -179,7 +210,7 @@ export function RequestBuilder() {
                   );
                   if (next) setSchema(next);
                 }}
-                className="field w-auto!"
+                className="field min-w-0 w-auto! truncate"
               >
                 <option value="" disabled>
                   {schema.name}
@@ -199,14 +230,23 @@ export function RequestBuilder() {
               onChange={(fields) => setSchema({ ...schema, fields })}
             />
           </details>
+          {fieldError && (
+            <p role="alert" className="text-sm text-destructive">
+              {fieldError}
+            </p>
+          )}
         </section>
 
         <details className="settings-fold">
           <summary>
-            Advanced settings ·{" "}
-            {PROVIDERS.find((item) => item.id === provider)?.name ??
-              "Cheapest available"}{" "}
-            · {timeout}s
+            <span>
+              Advanced settings
+              <span className="mt-1 block text-sm font-normal text-muted-foreground">
+                {PROVIDERS.find((item) => item.id === provider)?.name ??
+                  "Cheapest available"}{" "}
+                · {timeout}s
+              </span>
+            </span>
           </summary>
           {mode === "batch" ? (
             <div className="mt-4">
@@ -217,6 +257,7 @@ export function RequestBuilder() {
                 id="webhook"
                 type="url"
                 value={webhook}
+                aria-invalid={!!webhookError}
                 onChange={(event) => setWebhook(event.target.value)}
                 placeholder="https://your-app.example/webhooks/scraping"
                 className="field"
@@ -251,12 +292,11 @@ export function RequestBuilder() {
                 type="number"
                 min={5}
                 max={300}
-                value={timeout}
-                onChange={(event) =>
-                  setTimeout(
-                    Math.min(300, Math.max(5, Number(event.target.value) || 5)),
-                  )
-                }
+                value={seconds}
+                placeholder="30"
+                aria-invalid={!!timeoutError}
+                inputMode="numeric"
+                onChange={(event) => setSeconds(event.target.value)}
                 className="field"
               />
             </div>
@@ -284,11 +324,16 @@ export function RequestBuilder() {
             ))}
           </ul>
         </details>
+        {(webhookError || timeoutError) && (
+          <p role="alert" className="text-sm text-destructive">
+            {webhookError || timeoutError}
+          </p>
+        )}
       </form>
 
       <aside className="min-w-0 xl:sticky xl:top-24 xl:self-start">
         <div className="panel overflow-hidden">
-          <div className="flex items-center justify-between gap-2 px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 p-3">
             <div role="group" aria-label="Format" className="flex">
               {(["curl", "json"] as const).map((item) => (
                 <button
@@ -296,32 +341,26 @@ export function RequestBuilder() {
                   type="button"
                   aria-pressed={format === item}
                   onClick={() => setFormat(item)}
-                  className="focus-ring h-9 rounded-md px-3 text-sm text-muted-foreground aria-pressed:font-medium aria-pressed:text-foreground"
+                  className="focus-ring h-11 rounded-md px-2 text-sm text-muted-foreground aria-pressed:font-medium aria-pressed:text-foreground"
                 >
                   {item === "curl" ? "cURL" : "JSON body"}
                 </button>
               ))}
             </div>
+            <CopyButton
+              text={output}
+              disabled={!!problem}
+              label="Copy request"
+              className="btn btn-primary h-11 flex-auto sm:flex-none disabled:opacity-45"
+            />
           </div>
           <pre
             tabIndex={0}
             aria-label="Request"
-            className="max-h-[min(32rem,55vh)] overflow-auto bg-surface-1 p-4 font-mono text-[0.8125rem] leading-relaxed"
+            className="max-h-[min(32rem,55vh)] max-sm:whitespace-pre-wrap max-sm:wrap-anywhere overflow-auto bg-surface-1 p-4 font-mono text-[0.8125rem] leading-relaxed"
           >
             {output}
           </pre>
-          <div className="p-4">
-            {problem ? (
-              <p role="alert" className="mb-3 text-sm text-destructive">
-                {problem}
-              </p>
-            ) : null}
-            <CopyButton
-              text={output}
-              label="Copy request"
-              className="btn btn-primary h-11 w-full"
-            />
-          </div>
         </div>
       </aside>
     </div>

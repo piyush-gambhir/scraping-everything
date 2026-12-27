@@ -4,14 +4,17 @@ import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export function CopyButton({
+  disabled = false,
   text,
   label,
   className = "btn btn-secondary h-10",
 }: {
+  disabled?: boolean;
   text: string;
   label: string;
   className?: string;
 }) {
+  const [lastText, setLastText] = useState<string>();
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
 
   useEffect(() => {
@@ -21,6 +24,7 @@ export function CopyButton({
   }, [state]);
 
   const copy = async () => {
+    setLastText(text);
     try {
       await navigator.clipboard.writeText(text);
       setState("copied");
@@ -38,17 +42,23 @@ export function CopyButton({
     }
   };
 
+  const feedback = lastText === text ? state : "idle";
   return (
-    <button type="button" onClick={copy} className={className}>
-      {state === "copied" ? (
+    <button
+      disabled={disabled}
+      type="button"
+      onClick={copy}
+      className={className}
+    >
+      {feedback === "copied" ? (
         <Check className="size-4" />
       ) : (
         <Copy className="size-4" />
       )}
       <span aria-live="polite">
-        {state === "copied"
+        {feedback === "copied"
           ? "Copied"
-          : state === "failed"
+          : feedback === "failed"
             ? "Could not copy"
             : label}
       </span>

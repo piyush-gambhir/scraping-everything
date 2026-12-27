@@ -629,3 +629,51 @@ details:not([open]) > .rail-toggle svg,
 .landing-code pre {
   color: #e1e4e8;
 }
+
+@media (max-width: 767px) {
+  #nd-page figure.shiki pre {
+    width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    tab-size: 2;
+  }
+  #nd-page figure.shiki .line {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  #nd-page figure.shiki button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+.settings-fold > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  list-style: none;
+}
+.settings-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.settings-fold > summary::after {
+  content: "";
+  display: block;
+  flex: none;
+  width: 0.48rem;
+  height: 0.48rem;
+  margin-right: 0.4rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  opacity: 0.7;
+}
+.settings-fold[open] > summary::after {
+  transform: rotate(225deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-fold > summary::after {
+    transition: transform 0.2s;
+  }
+}
