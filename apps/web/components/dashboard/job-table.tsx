@@ -6,7 +6,7 @@ import type { SampleJob } from "@/lib/sample-data";
 export function JobTable({ jobs }: { jobs: SampleJob[] }) {
   return (
     <div className="panel overflow-x-auto">
-      <table className="data-table min-w-[44rem]">
+      <table className="job-list data-table min-w-[44rem]">
         <thead>
           <tr>
             <th>Job</th>

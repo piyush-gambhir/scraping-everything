@@ -1,5 +1,6 @@
 "use client";
 
+import { Choice } from "./choice";
 import { Plus, X } from "lucide-react";
 
 import { FIELD_TYPES, type FieldType, type SchemaField } from "@/lib/schemas";
@@ -36,18 +37,18 @@ export function FieldEditor({
                   spellCheck={false}
                   className="field min-w-0 flex-1 font-mono text-sm!"
                 />
-                <select
-                  aria-label={`Type of ${label}`}
+                <Choice
+                  label={`Type of ${label}`}
                   value={field.type}
-                  onChange={(event) =>
-                    update(index, { type: event.target.value as FieldType })
+                  onChange={(type) =>
+                    update(index, { type: type as FieldType })
                   }
-                  className="field w-28!"
-                >
-                  {FIELD_TYPES.map((type) => (
-                    <option key={type}>{type}</option>
-                  ))}
-                </select>
+                  className="w-28!"
+                  options={FIELD_TYPES.map((type) => ({
+                    value: type,
+                    label: type,
+                  }))}
+                />
                 <button
                   type="button"
                   aria-label={`Remove ${label}`}

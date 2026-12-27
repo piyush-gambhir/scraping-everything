@@ -1,11 +1,22 @@
+import { BrandIcon } from "@/components/brand-icon";
+import {
+  Globe,
+  Layers,
+  Braces,
+  Boxes,
+  ArrowRight,
+  ArrowUpRight,
+  Server,
+  Plus,
+} from "lucide-react";
+import { HomeSearch, HomeNav, HomeMotion } from "./home-search";
+import styles from "./home.module.css";
 import { ServerCodeBlock } from "fumadocs-ui/components/codeblock.rsc";
 import Link from "next/link";
 
 import { BatchJob } from "@/components/batch-job";
-import { CardFan } from "@/components/card-fan";
 import { CodeTabs } from "@/components/code-tabs";
 import { ExtractDemo } from "@/components/extract-demo";
-import { PAGES } from "@/components/page-card";
 import { StepTiles } from "@/components/step-tiles";
 import { PROVIDERS, SELECTION } from "@/lib/providers";
 import { site } from "@/lib/site";
@@ -61,38 +72,131 @@ const EXPORTS = [
 export default function HomePage() {
   return (
     <>
-      <section className="sky">
-        <div className="hero-copy site-container flex flex-col items-center pt-14 text-center">
-          <h1 className="display-1 max-w-3xl">
-            Turn any web page into clean JSON
-          </h1>
-          <p className="lead mt-5 max-w-lg">
-            Name the fields you want. An LLM finds them on the page, and the
-            result is checked against your schema.
-          </p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="/scraping" className="btn btn-primary">
-              Build a request
+      <div data-homepage className={styles.landing}>
+        <header className={styles.hero} id="home">
+          <HomeMotion />
+          <HomeNav>
+            <Link className={styles.brand} href="#home">
+              <Globe />
+              Scraping Everything
             </Link>
-            <Link href="/docs/quickstart" className="btn btn-secondary">
-              Read the quickstart
-            </Link>
-          </div>
-        </div>
-        <div className="mt-12 sm:mt-14">
-          <CardFan cards={PAGES} />
-        </div>
-      </section>
+            <Link href="#batches">Batches</Link>
+            <Link href="#providers">Providers</Link>
 
-      <section>
-        <div className="site-container site-section">
-          <div className="mb-12 max-w-3xl">
-            <h2 className="display-2">Watch the values leave the page</h2>
-            <p className="lead mt-4">
-              Pick a page, then point at anything on it to see where it lands in
-              the result.
-            </p>
+            <Link href="/docs">Docs</Link>
+            <Link href="/docs/self-hosting">Self-host</Link>
+            <HomeSearch
+              items={[
+                {
+                  title: "Scrape a web page",
+                  keywords: "extract json url website scraper",
+                  href: "/scraping",
+                },
+                { title: "Batch jobs", href: "/docs/batch-jobs" },
+                { title: "API reference", href: "/docs/api-reference" },
+                { title: "Quickstart", href: "/docs/quickstart" },
+                { title: "Self-hosting", href: "/docs/self-hosting" },
+                { title: "Model providers", href: "#providers" },
+              ]}
+            />
+            <a href={site.repository} className={styles.demoLink}>
+              <BrandIcon name="github" /> GitHub
+            </a>
+          </HomeNav>
+          <div className={styles.mobileLinks}>
+            <Link href="/docs/self-hosting">
+              <Server size={17} />
+              Self-host
+            </Link>
+            <a href={site.repository}>
+              <BrandIcon name="github" /> GitHub
+            </a>
           </div>
+          <div className={styles.pitch}>
+            <div>
+              <h1>Open-source web scraping</h1>
+              <p>
+                Choose the fields you need, from product names to prices.
+                Extract structured records from one URL or a whole batch of
+                pages.
+              </p>
+            </div>
+            <Link className={styles.pill} href="/scraping">
+              Build a request <ArrowRight />
+            </Link>
+          </div>
+          <div className={styles.art}>
+            <a className={styles.pin} href="#demo">
+              <strong>Product page</strong>See the JSON output
+            </a>
+          </div>
+        </header>
+        <div className={styles.grid}>
+          <section className={styles.shortcuts} aria-label="Shortcuts">
+            <span>Explore the extraction tools</span>
+            <Link href="/scraping">
+              <Globe />
+              Scraper
+            </Link>
+            <Link href="/docs/batch-jobs">
+              <Layers />
+              Batches
+            </Link>
+            <Link href="/docs/api-reference">
+              <Braces />
+              API
+            </Link>
+            <Link href="#providers">
+              <Boxes />
+              Providers
+            </Link>
+          </section>
+          <section className={styles.intro}>
+            <h2>Start with one URL</h2>
+            <p>
+              Define your fields once, then use them across the pages you need.
+            </p>
+          </section>
+          <div className={styles.cards}>
+            <Link data-feature href="/scraping">
+              <h3>
+                Try one page
+                <ArrowUpRight />
+              </h3>
+              <p>Test the fields you want on a single URL.</p>
+            </Link>
+            <Link data-feature href="/docs/batch-jobs">
+              <h3>
+                Process a batch
+                <ArrowUpRight />
+              </h3>
+              <p>Apply the same instructions to a list of pages.</p>
+            </Link>
+            <Link data-feature href="/docs/api-reference">
+              <h3>
+                Use the API
+                <ArrowUpRight />
+              </h3>
+              <p>
+                Send requests from your application and read the JSON response.
+              </p>
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <section className={styles.showcase} id="demo">
+        <div className={styles.caption}>
+          <div>
+            <small>Interactive demo</small>
+            <h2>See a product page become JSON</h2>
+          </div>
+          <p>
+            Choose a page and point at a field to find its value in the JSON
+            response.
+          </p>
+        </div>
+        <div className={styles.stage}>
           <ExtractDemo />
         </div>
       </section>
@@ -100,7 +204,7 @@ export default function HomePage() {
       <section id="how-it-works">
         <div className="site-container site-section">
           <div className="max-w-3xl">
-            <h2 className="display-2">Describe the data, not the page</h2>
+            <h2 className="display-2">Define the fields to extract</h2>
             <p className="lead mt-4">
               The same schema works on every page that contains that
               information, even when the layouts differ. There are no CSS
@@ -166,11 +270,15 @@ export default function HomePage() {
           </div>
           <ul className="mt-14 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {PROVIDERS.map((provider) => (
-              <li
-                key={provider.id}
-                className="rounded-2xl bg-surface-1 px-6 py-6 text-[clamp(1.5rem,2.6vw,2.125rem)] leading-tight font-medium tracking-[-0.035em] sm:pt-16"
-              >
-                {provider.name}
+              <li key={provider.id} className="rounded-2xl bg-surface-1">
+                <Link href="/docs/providers" className="provider-card">
+                  <BrandIcon name={provider.id} size={32} />
+                  <ArrowUpRight size={17} aria-hidden />
+                  <strong>{provider.name}</strong>
+                  {provider.env.map((key) => (
+                    <code key={key}>{key}</code>
+                  ))}
+                </Link>
               </li>
             ))}
           </ul>
@@ -206,6 +314,34 @@ export default function HomePage() {
           <div className="landing-code min-w-0 overflow-hidden rounded-2xl bg-surface-2">
             <ServerCodeBlock lang="bash" code={COMPOSE} />
           </div>
+        </div>
+      </section>
+      <section id="faq" className={styles.faq}>
+        <div>
+          <small>FAQ</small>
+          <h2>Common questions</h2>
+        </div>
+        <div>
+          <details>
+            <summary>
+              Which formats can I export?
+              <Plus />
+            </summary>
+            <p>
+              Download results as JSON, CSV, NDJSON or XML. The ZIP export
+              bundles JSON, NDJSON and CSV.
+            </p>
+          </details>
+          <details>
+            <summary>
+              How do I choose the fields?
+              <Plus />
+            </summary>
+            <p>
+              Define a schema with a name, type and description for each field.
+              Mark optional fields so a missing value won’t fail validation.
+            </p>
+          </details>
         </div>
       </section>
     </>
