@@ -74,16 +74,15 @@ export default function HomePage() {
         <header className={styles.hero} id="home">
           <HomeMotion />
           <HomeNav>
-            <Link href="#batches">Batches</Link>
-            <Link href="#providers">Providers</Link>
             <Link className={styles.brand} href="#home">
               <Globe />
               Scraping Everything
             </Link>
+            <Link href="#batches">Batches</Link>
+            <Link href="#providers">Providers</Link>
+
             <Link href="/docs">Docs</Link>
             <Link href="#faq">FAQ</Link>
-          </HomeNav>
-          <div className={styles.orbit}>
             <HomeSearch
               items={[
                 {
@@ -98,25 +97,32 @@ export default function HomePage() {
                 { title: "Model providers", href: "#providers" },
               ]}
             />
-          </div>
+            <a href="#demo" className={styles.demoLink}>
+              Try the demo <ArrowUpRight />
+            </a>
+          </HomeNav>
           <div className={styles.pitch}>
             <div>
-              <small>Web data extraction</small>
-              <h1>
-                <span>Turn web pages</span> <span>into clean JSON.</span>
-              </h1>
+              <h1>Turn web pages into JSON</h1>
               <p>
-                Describe the fields you need. Extract and validate <br />
-                data from one URL or a batch of pages.
+                Choose the fields you need, from product names to prices.
+                Extract structured records from one URL or a whole batch of
+                pages.
               </p>
             </div>
             <Link className={styles.pill} href="/scraping">
               Build a request <ArrowRight />
             </Link>
           </div>
+          <div className={styles.art}>
+            <a className={styles.pin} href="#demo">
+              <strong>Product page</strong>See the JSON output
+            </a>
+          </div>
         </header>
         <div className={styles.grid}>
           <section className={styles.shortcuts} aria-label="Shortcuts">
+            <span>Explore the extraction tools</span>
             <Link href="/scraping">
               <Globe />
               Scraper
@@ -135,18 +141,13 @@ export default function HomePage() {
             </Link>
           </section>
           <section className={styles.intro}>
-            <small>How it works</small>
-            <h2>
-              Start with a URL.{" "}
-              <span>
-                Specify the fields you need, from product names to prices.
-              </span>{" "}
-              Get structured records for your app.
-            </h2>
+            <h2>Start with one URL</h2>
+            <p>
+              Define your fields once, then use them across the pages you need.
+            </p>
           </section>
           <div className={styles.cards}>
             <Link data-feature href="/scraping">
-              <Globe />
               <h3>
                 Try one page
                 <ArrowUpRight />
@@ -154,7 +155,6 @@ export default function HomePage() {
               <p>Test the fields you want on a single URL.</p>
             </Link>
             <Link data-feature href="/docs/batch-jobs">
-              <Layers />
               <h3>
                 Process a batch
                 <ArrowUpRight />
@@ -162,7 +162,6 @@ export default function HomePage() {
               <p>Apply the same instructions to a list of pages.</p>
             </Link>
             <Link data-feature href="/docs/api-reference">
-              <Braces />
               <h3>
                 Use the API
                 <ArrowUpRight />
