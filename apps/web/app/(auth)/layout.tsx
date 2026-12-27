@@ -12,9 +12,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           <Wordmark />
         </Link>
       </header>
-      <main className="mx-auto w-full max-w-sm flex-1 px-4 pt-[12vh] pb-24">
-        {children}
-      </main>
+      <main className="auth-card">{children}</main>
     </AuthProvider>
   );
 }

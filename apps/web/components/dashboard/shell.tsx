@@ -82,7 +82,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-svh flex-1 flex-col lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-svh flex-col gap-6 overflow-y-auto bg-surface-1 p-3 lg:flex">
+      <aside className="workrail sticky top-0 hidden h-svh flex-col gap-6 overflow-y-auto bg-surface-1 p-3 lg:flex">
         <Link
           href="/"
           className="focus-ring flex h-10 items-center rounded-md px-3"
@@ -93,7 +93,19 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 bg-background/90 backdrop-blur-md">
+        <header
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setOpen(false);
+          }}
+          onBlur={(event) => {
+            if (
+              event.relatedTarget &&
+              !event.currentTarget.contains(event.relatedTarget)
+            )
+              setOpen(false);
+          }}
+          className="workbar sticky top-0 z-30 bg-background/90 backdrop-blur-md"
+        >
           <div className="flex h-16 items-center gap-2 px-4 sm:px-8">
             <Link href="/" className="focus-ring rounded-md lg:hidden">
               <Wordmark />
@@ -110,7 +122,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             <div className="ml-auto flex items-center gap-1">
               <Link
                 href="/docs"
-                className="focus-ring hidden rounded-md px-3 text-[0.9375rem] text-muted-foreground hover:text-foreground sm:block"
+                className="focus-ring grid min-h-11 place-items-center rounded-md px-3 text-[0.9375rem] text-muted-foreground hover:text-foreground"
               >
                 Docs
               </Link>
@@ -126,7 +138,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             </div>
           </div>
           {open ? (
-            <div className="max-h-[calc(100svh-4rem)] overflow-y-auto p-4 lg:hidden">
+            <div className="absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain rounded-b-2xl bg-[var(--rail)] p-4 shadow-lg lg:hidden">
               <Navigation onNavigate={() => setOpen(false)} />
             </div>
           ) : null}

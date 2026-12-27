@@ -48,7 +48,7 @@ const quote = (value: string) => value.replaceAll("'", "'\\''");
 export function RequestBuilder() {
   const apiUrl = useApiUrl();
   const saved = useSavedSchemas();
-  const [mode, setMode] = useState<"single" | "batch">("single");
+  const [pageMode, setMode] = useState<"single" | "batch">("single");
   const [urls, setUrls] = useState(
     "https://shop.example/kettles/enamel-camp-kettle",
   );
@@ -68,6 +68,7 @@ export function RequestBuilder() {
     .split(/\s+/)
     .map((url) => url.trim())
     .filter(Boolean);
+  const mode = urlList.length > 1 ? "batch" : pageMode;
   const problem =
     urlList.length === 0
       ? "Add at least one page address."
@@ -87,7 +88,7 @@ export function RequestBuilder() {
     );
     return JSON.stringify(
       {
-        urls: mode === "single" ? urlList.slice(0, 1) : urlList,
+        urls: urlList,
         schema: {
           name: schema.name,
           description: schema.description,
@@ -131,8 +132,9 @@ export function RequestBuilder() {
                   key={item}
                   type="button"
                   aria-pressed={mode === item}
+                  disabled={item === "single" && urlList.length > 1}
                   onClick={() => setMode(item)}
-                  className="focus-ring h-8 rounded-md px-3.5 text-sm text-muted-foreground aria-pressed:bg-surface-2 aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-sm"
+                  className="focus-ring disabled:opacity-50 h-8 rounded-md px-3.5 text-sm text-muted-foreground aria-pressed:bg-surface-2 aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-sm"
                 >
                   {item === "single" ? "One page" : "Many pages"}
                 </button>
@@ -144,39 +146,22 @@ export function RequestBuilder() {
               ? "Page address"
               : "Page addresses, one per line"}
           </label>
-          {mode === "single" ? (
-            <input
-              id="urls"
-              type="url"
-              value={urls.split("\n")[0]}
-              onChange={(event) => setUrls(event.target.value)}
-              className="field"
-            />
-          ) : (
-            <textarea
-              id="urls"
-              rows={5}
-              value={urls}
-              onChange={(event) => setUrls(event.target.value)}
-              spellCheck={false}
-              className="field font-mono text-sm!"
-            />
-          )}
-          {mode === "batch" ? (
-            <div className="mt-4">
-              <label htmlFor="webhook" className="field-label">
-                Webhook address, optional
-              </label>
-              <input
-                id="webhook"
-                type="url"
-                value={webhook}
-                onChange={(event) => setWebhook(event.target.value)}
-                placeholder="https://your-app.example/webhooks/scraping"
-                className="field"
-              />
-            </div>
-          ) : null}
+          <textarea
+            id="urls"
+            rows={mode === "batch" ? 5 : 1}
+            value={urls}
+            onChange={(event) => setUrls(event.target.value)}
+            spellCheck={false}
+            autoCapitalize="none"
+            inputMode="url"
+            className="field min-h-11 resize-y text-sm!"
+          />
+          <p className="mt-2 text-sm text-muted-foreground" role="status">
+            {urlList.length > 1
+              ? urlList.length +
+                " pages in this batch. Keep one address to switch to one page."
+              : "Paste multiple addresses to create a batch automatically."}
+          </p>
         </section>
 
         <section aria-labelledby="fields-heading">
@@ -207,16 +192,37 @@ export function RequestBuilder() {
               </select>
             </label>
           </div>
-          <FieldEditor
-            fields={schema.fields}
-            onChange={(fields) => setSchema({ ...schema, fields })}
-          />
+          <details className="settings-fold">
+            <summary>Edit fields · {schema.fields.length}</summary>
+            <FieldEditor
+              fields={schema.fields}
+              onChange={(fields) => setSchema({ ...schema, fields })}
+            />
+          </details>
         </section>
 
-        <section aria-labelledby="options-heading">
-          <h2 id="options-heading" className="mb-4 text-xl font-semibold">
-            Options
-          </h2>
+        <details className="settings-fold">
+          <summary>
+            Advanced settings ·{" "}
+            {PROVIDERS.find((item) => item.id === provider)?.name ??
+              "Cheapest available"}{" "}
+            · {timeout}s
+          </summary>
+          {mode === "batch" ? (
+            <div className="mt-4">
+              <label htmlFor="webhook" className="field-label">
+                Webhook address, optional
+              </label>
+              <input
+                id="webhook"
+                type="url"
+                value={webhook}
+                onChange={(event) => setWebhook(event.target.value)}
+                placeholder="https://your-app.example/webhooks/scraping"
+                className="field"
+              />
+            </div>
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="provider" className="field-label">
@@ -277,7 +283,7 @@ export function RequestBuilder() {
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       </form>
 
       <aside className="min-w-0 xl:sticky xl:top-24 xl:self-start">

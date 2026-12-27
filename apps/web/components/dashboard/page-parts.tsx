@@ -12,7 +12,7 @@ export function PageHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <div className="product-banner mb-8 flex flex-wrap items-end justify-between gap-4">
       <div className="max-w-2xl">
         <h1 className="text-3xl font-semibold tracking-[-0.03em] break-words">
           {title}
