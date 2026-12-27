@@ -1,4 +1,5 @@
 "use client";
+import { BrandIcon } from "@/components/brand-icon";
 import * as Select from "@radix-ui/react-select";
 import { Check, ChevronDown } from "lucide-react";
 
@@ -45,7 +46,12 @@ export function Choice({
           <Select.Viewport>
             {options.map((item) => (
               <Select.Item key={item.value} value={item.value}>
-                <Select.ItemText>{item.label}</Select.ItemText>
+                <Select.ItemText>
+                  {id === "provider" && item.value !== "auto" && (
+                    <BrandIcon name={item.value} size={18} />
+                  )}{" "}
+                  {item.label}
+                </Select.ItemText>
                 <Select.ItemIndicator>
                   <Check size={15} />
                 </Select.ItemIndicator>

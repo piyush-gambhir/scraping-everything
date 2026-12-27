@@ -1,3 +1,4 @@
+import { BrandIcon } from "@/components/brand-icon";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -18,7 +19,7 @@ export default function ProvidersPage() {
           </Link>
         }
       />
-      <div className="panel overflow-x-auto">
+      <div className="panel overflow-x-auto provider-list">
         <table className="data-table min-w-[36rem]">
           <thead>
             <tr>
@@ -30,7 +31,9 @@ export default function ProvidersPage() {
           <tbody>
             {PROVIDERS.map((provider) => (
               <tr key={provider.id}>
-                <td className="font-medium">{provider.name}</td>
+                <td className="font-medium">
+                  <BrandIcon name={provider.id} size={21} /> {provider.name}
+                </td>
                 <td className="font-mono text-[0.8125rem]">{provider.id}</td>
                 <td className="font-mono text-[0.8125rem]">
                   {provider.env.map((name) => (

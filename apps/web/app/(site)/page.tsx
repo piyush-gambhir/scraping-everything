@@ -1,3 +1,4 @@
+import { BrandIcon } from "@/components/brand-icon";
 import {
   Globe,
   Layers,
@@ -99,7 +100,7 @@ export default function HomePage() {
               ]}
             />
             <a href={site.repository} className={styles.demoLink}>
-              GitHub <ArrowUpRight />
+              <BrandIcon name="github" /> GitHub
             </a>
           </HomeNav>
           <div className={styles.mobileLinks}>
@@ -108,7 +109,7 @@ export default function HomePage() {
               Self-host
             </Link>
             <a href={site.repository}>
-              GitHub <ArrowUpRight size={17} />
+              <BrandIcon name="github" /> GitHub
             </a>
           </div>
           <div className={styles.pitch}>
@@ -269,11 +270,15 @@ export default function HomePage() {
           </div>
           <ul className="mt-14 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {PROVIDERS.map((provider) => (
-              <li
-                key={provider.id}
-                className="rounded-2xl bg-surface-1 px-6 py-6 text-[clamp(1.5rem,2.6vw,2.125rem)] leading-tight font-medium tracking-[-0.035em] sm:pt-16"
-              >
-                {provider.name}
+              <li key={provider.id} className="rounded-2xl bg-surface-1">
+                <Link href="/docs/providers" className="provider-card">
+                  <BrandIcon name={provider.id} size={32} />
+                  <ArrowUpRight size={17} aria-hidden />
+                  <strong>{provider.name}</strong>
+                  {provider.env.map((key) => (
+                    <code key={key}>{key}</code>
+                  ))}
+                </Link>
               </li>
             ))}
           </ul>
