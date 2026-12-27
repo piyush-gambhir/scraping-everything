@@ -303,28 +303,32 @@ export default function HomePage() {
         </div>
       </section>
       <section id="faq" className={styles.faq}>
-        <small>FAQ</small>
-        <h2>Common questions</h2>
-        <details>
-          <summary>
-            Which formats can I export?
-            <Plus />
-          </summary>
-          <p>
-            Download results as JSON, CSV, NDJSON or XML. The ZIP export bundles
-            JSON, NDJSON and CSV.
-          </p>
-        </details>
-        <details>
-          <summary>
-            How do I choose the fields?
-            <Plus />
-          </summary>
-          <p>
-            Define a schema with a name, type and description for each field.
-            Mark optional fields so a missing value won’t fail validation.
-          </p>
-        </details>
+        <div>
+          <small>FAQ</small>
+          <h2>Common questions</h2>
+        </div>
+        <div>
+          <details>
+            <summary>
+              Which formats can I export?
+              <Plus />
+            </summary>
+            <p>
+              Download results as JSON, CSV, NDJSON or XML. The ZIP export
+              bundles JSON, NDJSON and CSV.
+            </p>
+          </details>
+          <details>
+            <summary>
+              How do I choose the fields?
+              <Plus />
+            </summary>
+            <p>
+              Define a schema with a name, type and description for each field.
+              Mark optional fields so a missing value won’t fail validation.
+            </p>
+          </details>
+        </div>
       </section>
     </>
   );
