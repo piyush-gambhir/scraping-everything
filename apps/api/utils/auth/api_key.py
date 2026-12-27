@@ -46,21 +46,16 @@ async def verify_api_key(
     async with get_async_session() as session:
         api_key_repo = ApiKeyRepository(session)
         
-        api_key_record = await api_key_repo.get_api_key(key_hash)
-        
-        if not api_key_record:
+        usage = await api_key_repo.record_valid_key_usage(key_hash)
+        if usage is None:
             raise HTTPException(
                 status_code=401,
                 detail="Invalid or expired API key"
             )
-        
-        await api_key_repo.update_usage(key_hash)
-        
-        logger.info("API key verified", 
-                   key_name=api_key_record.name,
-                   usage_count=api_key_record.usage_count + 1)
-        
-        return api_key_record.name
+
+        name, usage_count = usage
+        logger.info("API key verified", key_name=name, usage_count=usage_count)
+        return name
 
 
 async def require_api_key(api_key: Optional[str] = Depends(verify_api_key)) -> str:
