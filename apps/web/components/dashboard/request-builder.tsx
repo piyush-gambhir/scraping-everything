@@ -1,5 +1,6 @@
 "use client";
 
+import { Choice } from "./choice";
 import { useMemo, useState } from "react";
 
 import { CopyButton } from "@/components/dashboard/copy-button";
@@ -202,25 +203,22 @@ export function RequestBuilder() {
             </h2>
             <label className="flex min-w-0 max-w-full items-center gap-2 text-sm">
               <span className="shrink-0">Start from</span>
-              <select
+              <Choice
+                label="Schema template"
                 value=""
-                onChange={(event) => {
+                placeholder={schema.name}
+                className="min-w-0 w-auto!"
+                options={[...TEMPLATES, ...saved].map(({ name }) => ({
+                  value: name,
+                  label: name,
+                }))}
+                onChange={(value) => {
                   const next = [...TEMPLATES, ...saved].find(
-                    ({ name }) => name === event.target.value,
+                    (item) => item.name === value,
                   );
                   if (next) setSchema(next);
                 }}
-                className="field min-w-0 w-auto! truncate"
-              >
-                <option value="" disabled>
-                  {schema.name}
-                </option>
-                {[...TEMPLATES, ...saved].map(({ name }) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
           </div>
           <details className="settings-fold">
@@ -269,19 +267,19 @@ export function RequestBuilder() {
               <label htmlFor="provider" className="field-label">
                 Provider
               </label>
-              <select
+              <Choice
+                label="Provider"
                 id="provider"
-                value={provider}
-                onChange={(event) => setProvider(event.target.value)}
-                className="field"
-              >
-                <option value="">Cheapest available</option>
-                {PROVIDERS.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+                value={provider || "auto"}
+                onChange={(value) => setProvider(value === "auto" ? "" : value)}
+                options={[
+                  { label: "Cheapest available", value: "auto" },
+                  ...PROVIDERS.map(({ name, id }) => ({
+                    label: name,
+                    value: id,
+                  })),
+                ]}
+              />
             </div>
             <div>
               <label htmlFor="timeout" className="field-label">

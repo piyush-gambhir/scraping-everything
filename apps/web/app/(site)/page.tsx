@@ -5,6 +5,7 @@ import {
   Boxes,
   ArrowRight,
   ArrowUpRight,
+  Server,
   Plus,
 } from "lucide-react";
 import { HomeSearch, HomeNav, HomeMotion } from "./home-search";
@@ -82,7 +83,7 @@ export default function HomePage() {
             <Link href="#providers">Providers</Link>
 
             <Link href="/docs">Docs</Link>
-            <Link href="#faq">FAQ</Link>
+            <Link href="/docs/self-hosting">Self-host</Link>
             <HomeSearch
               items={[
                 {
@@ -97,13 +98,22 @@ export default function HomePage() {
                 { title: "Model providers", href: "#providers" },
               ]}
             />
-            <a href="#demo" className={styles.demoLink}>
-              Try the demo <ArrowUpRight />
+            <a href={site.repository} className={styles.demoLink}>
+              GitHub <ArrowUpRight />
             </a>
           </HomeNav>
+          <div className={styles.mobileLinks}>
+            <Link href="/docs/self-hosting">
+              <Server size={17} />
+              Self-host
+            </Link>
+            <a href={site.repository}>
+              GitHub <ArrowUpRight size={17} />
+            </a>
+          </div>
           <div className={styles.pitch}>
             <div>
-              <h1>Turn web pages into JSON</h1>
+              <h1>Open-source web scraping</h1>
               <p>
                 Choose the fields you need, from product names to prices.
                 Extract structured records from one URL or a whole batch of
