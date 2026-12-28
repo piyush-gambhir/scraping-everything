@@ -225,3 +225,29 @@ func TestOtherPrograms(t *testing.T) {
 		p.Close()
 	}
 }
+
+// TestAddressesKeepTheirBytes reads a page whose address is not in UTF-8.
+func TestAddressesKeepTheirBytes(t *testing.T) {
+	for raw, want := range map[string]string{
+		"http://a.example/caf%E9/index.html":        "http://a.example/caf%E9/brot.html",
+		"http://a.example/a%2Fb/%FF?q=%E9#%E9":      "http://a.example/a%2Fb/brot.html",
+		"http://a.example:80/caf\xe9/?q=caf\xe9":    "http://a.example:80/caf%E9/brot.html",
+		"http://xn--caf-dma.example/%e9/%zz/a b/..": "",
+	} {
+		u, err := url.Parse(raw)
+		if err != nil {
+			continue
+		}
+		j := job(Links, Forms)
+		j.Requested, j.URL = u, u
+		for name, p := range map[string]*Pool{"in a process": newPool(t), "here": {}} {
+			a, err := p.Do(t.Context(), j, `<a href="brot.html">Brot</a><form action="brot.html">`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := a.Content.Links[0].URL; got != want || a.Content.Forms[0].Action != want {
+				t.Errorf("%q, %s: got %q", raw, name, got)
+			}
+		}
+	}
+}
