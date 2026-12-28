@@ -207,14 +207,13 @@ func (w *process) do(ctx context.Context, job *Job, source string) (*Answer, err
 		return answer, nil
 	}
 	w.kill()
-	status, _ := w.cmd.ProcessState.Sys().(syscall.WaitStatus)
 	switch {
 	case errors.Is(err, errTooLong):
 		return nil, fault.New(fault.TooLarge, "the page's content is longer than we take on")
 	case w.cmd.ProcessState.ExitCode() == memoryExit, strings.Contains(w.stderr.String(), "out of memory"):
 		return nil, fault.New(fault.TooLarge, "the page needs more memory than one page may take")
 	}
-	return nil, fmt.Errorf("the page worker stopped: %w, status %v: %s", err, status, w.stderr.line())
+	return nil, fmt.Errorf("the page worker stopped: %w, %v: %s", err, w.cmd.ProcessState, w.stderr.line())
 }
 
 // kill ends the process, if it has not ended by itself, and waits for that.

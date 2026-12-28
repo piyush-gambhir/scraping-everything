@@ -124,7 +124,8 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 			if r.url != nil {
 				host = r.url.Host
 			}
-			slog.Error("read failed", "host", host, "error", err)
+			// The message for the caller says nothing about the cause.
+			slog.Error("read failed", "host", host, "error", cmp.Or(errors.Unwrap(r.result.Error), err))
 		}
 	} else {
 		r.result.OK = true
@@ -592,9 +593,20 @@ func (r *reading) follow(ctx context.Context, to *url.URL, route egress.Route) e
 	return r.permit(ctx, to, route)
 }
 
+// mediaType is what a file is. Its first bytes count when the server does not say, says something that
+// is no type, or calls a file a text that is none.
 func mediaType(header string, body []byte) string {
-	media, _, _ := mime.ParseMediaType(cmp.Or(header, http.DetectContentType(body)))
-	return media
+	named, params, _ := mime.ParseMediaType(header)
+	found, _, _ := mime.ParseMediaType(http.DetectContentType(body))
+	switch {
+	case !strings.Contains(named, "/"):
+		return found
+	case accept(named) != nil || accept(found) == nil:
+		return named
+	case found == "application/octet-stream" && (isHTML(named) || strings.HasPrefix(strings.ToLower(params["charset"]), "utf-16")):
+		return named // it only has a few odd characters
+	}
+	return found
 }
 
 func isHTML(media string) bool { return media == "text/html" || media == "application/xhtml+xml" }
@@ -603,7 +615,7 @@ func isHTML(media string) bool { return media == "text/html" || media == "applic
 func accept(contentType string) error {
 	media, _, _ := mime.ParseMediaType(contentType)
 	switch {
-	case media == "", strings.HasPrefix(media, "text/"), strings.HasSuffix(media, "+xml"), strings.HasSuffix(media, "+json"):
+	case !strings.Contains(media, "/"), strings.HasPrefix(media, "text/"), strings.HasSuffix(media, "+xml"), strings.HasSuffix(media, "+json"):
 		return nil
 	case media == "application/json", media == "application/xml":
 		return nil

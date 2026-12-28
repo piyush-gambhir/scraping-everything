@@ -53,6 +53,9 @@ robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26
    by address (403, 429, connection reset) or when `country` is set. `robots_disallowed`, 404, 401 and
    CAPTCHA pages never trigger a proxy.
 
+A file whose type is missing or makes no sense is what its first bytes say. One that calls itself a text, and
+begins like a PDF, an archive or another binary file, is `unsupported_content`.
+
 The best complete read wins. If a browser adds nothing, the plain read is kept. If no browser could open a
 shell, the plain read is kept when it has something to say, and the read fails when it has not. Every
 attempt is reported, with its engine, time, bytes and outcome.
