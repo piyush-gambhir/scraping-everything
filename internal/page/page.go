@@ -90,9 +90,10 @@ type Table struct {
 	Rows    [][]string `json:"rows"`
 }
 
-// Parse reads HTML. It accepts anything a browser would.
+// Parse reads HTML. It accepts anything a browser would, except a page that would take too much work.
+// That is a too_large error.
 func Parse(source string, at *url.URL) (*Page, error) {
-	root, err := html.ParseWithOptions(strings.NewReader(source), html.ParseOptionEnableScripting(true))
+	root, err := parseHTML(source)
 	if err != nil {
 		return nil, err
 	}
@@ -107,6 +108,9 @@ func Parse(source string, at *url.URL) (*Page, error) {
 		if base, err := at.Parse(strings.TrimSpace(href)); err == nil && base.Host != "" {
 			p.base = base
 		}
+	}
+	if err := limit(root, p.base); err != nil {
+		return nil, err
 	}
 	return p, nil
 }
@@ -320,7 +324,8 @@ func imageSource(s *goquery.Selection) string {
 func (p *Page) Forms() []Form {
 	forms := []Form{}
 	labels := map[string]string{}
-	p.doc.Find("label[for]").Each(func(_ int, l *goquery.Selection) { labels[l.AttrOr("for", "")] = textOf(l) })
+	p.doc.Find("label[for]").Each(func(_ int, l *goquery.Selection) { labels[l.AttrOr("for", "")] = labelText(l) })
+	around := map[*html.Node]string{}
 	p.doc.Find("form").Each(func(_ int, s *goquery.Selection) {
 		form := Form{
 			Action: p.absolute(s.AttrOr("action", "")),
@@ -332,7 +337,7 @@ func (p *Page) Forms() []Form {
 			form.Action = p.base.String()
 		}
 		s.Find("input, select, textarea").Each(func(_ int, f *goquery.Selection) {
-			field := Field{Name: f.AttrOr("name", ""), Type: goquery.NodeName(f), Label: label(f, labels)}
+			field := Field{Name: f.AttrOr("name", ""), Type: goquery.NodeName(f), Label: label(f, labels, around)}
 			if field.Type == "input" {
 				field.Type = strings.ToLower(f.AttrOr("type", "text"))
 			}
@@ -353,18 +358,32 @@ func (p *Page) Forms() []Form {
 	return forms
 }
 
-func label(f *goquery.Selection, labels map[string]string) string {
+// label finds the text that belongs to a field. around keeps the texts of labels that hold fields,
+// because one label can hold all of them.
+func label(f *goquery.Selection, labels map[string]string, around map[*html.Node]string) string {
 	if text := labels[f.AttrOr("id", "")]; text != "" {
 		return text
 	}
 	if wrap := f.Closest("label"); wrap.Length() > 0 {
-		wrap = wrap.Clone()
-		wrap.Find("select, textarea").Remove()
-		if text := textOf(wrap); text != "" {
-			return text
+		n := wrap.Get(0)
+		if _, ok := around[n]; !ok {
+			wrap = wrap.Clone()
+			wrap.Find("select, textarea").Remove()
+			around[n] = labelText(wrap)
+		}
+		if around[n] != "" {
+			return around[n]
 		}
 	}
 	return tidy(f.AttrOr("aria-label", f.AttrOr("placeholder", "")))
+}
+
+func labelText(s *goquery.Selection) string {
+	text := textOf(s)
+	if len(text) > maxLabel {
+		text = strings.ToValidUTF8(text[:maxLabel], "")
+	}
+	return text
 }
 
 // Tables lists data tables. Tables that only lay out the page are left out.

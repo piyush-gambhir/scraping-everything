@@ -2,9 +2,11 @@ package page
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
+	"golang.org/x/net/html"
 )
 
 // StructuredData returns what the page publishes for search engines, as a flat list of JSON-LD
@@ -14,8 +16,9 @@ func (p *Page) StructuredData() []any {
 	p.doc.Find(`script[type="application/ld+json" i]`).Each(func(_ int, s *goquery.Selection) {
 		items = append(items, parseJSONLD(s.Text())...)
 	})
+	left := maxMicrodata
 	p.doc.Find("[itemscope]:not([itemprop])").Each(func(_ int, s *goquery.Selection) {
-		if item := p.microdata(s, 0); len(item) > 1 {
+		if item, _ := p.microdata(s.Get(0), 0, &left); len(item) > 1 {
 			items = append(items, item)
 		}
 	})
@@ -61,34 +64,72 @@ func flatten(value any) []any {
 	return nil
 }
 
-func (p *Page) microdata(s *goquery.Selection, depth int) map[string]any {
-	item := map[string]any{}
-	if kind := s.AttrOr("itemtype", ""); kind != "" {
+// microdata reads one item. left is how much text the page's items may still hold.
+func (p *Page) microdata(scope *html.Node, depth int, left *int) (item map[string]any, size int) {
+	item = map[string]any{}
+	if kind := attribute(scope, "itemtype"); kind != "" {
 		item["@type"] = kind[strings.LastIndexAny(kind, "/#")+1:]
 	}
 	if depth > 10 {
-		return item
+		return item, size
 	}
-	s.Find("[itemprop]").Each(func(_ int, prop *goquery.Selection) {
-		if owner := prop.Parent().Closest("[itemscope]"); owner.Length() == 0 || owner.Get(0) != s.Get(0) {
-			return
-		}
-		var value any = p.propertyValue(prop)
-		if _, ok := prop.Attr("itemscope"); ok {
-			value = p.microdata(prop, depth+1)
-		}
-		for _, name := range strings.Fields(prop.AttrOr("itemprop", "")) {
-			switch old := item[name].(type) {
-			case nil:
-				item[name] = value
-			case []any:
-				item[name] = append(old, value)
-			default:
-				item[name] = []any{old, value}
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != html.ElementNode {
+				continue
+			}
+			names, isItem := strings.Fields(attribute(c, "itemprop")), hasAttribute(c, "itemscope")
+			if len(names) > 0 && *left > 0 {
+				var value any
+				var length int
+				if isItem {
+					value, length = p.microdata(c, depth+1, left)
+				} else {
+					text := p.propertyValue(goquery.NewDocumentFromNode(c).Selection)
+					value, length = text, len(text)
+				}
+				for _, name := range names {
+					cost := length + len(name)
+					if cost > *left {
+						break
+					}
+					*left -= cost
+					size += cost
+					addProperty(item, name, value)
+				}
+			}
+			if !isItem {
+				walk(c)
 			}
 		}
-	})
-	return item
+	}
+	walk(scope)
+	return item, size
+}
+
+func addProperty(item map[string]any, name string, value any) {
+	switch old := item[name].(type) {
+	case nil:
+		item[name] = value
+	case []any:
+		item[name] = append(old, value)
+	default:
+		item[name] = []any{old, value}
+	}
+}
+
+func attribute(n *html.Node, key string) string {
+	for _, a := range n.Attr {
+		if a.Key == key {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+func hasAttribute(n *html.Node, key string) bool {
+	return slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Key == key })
 }
 
 func (p *Page) propertyValue(s *goquery.Selection) string {

@@ -380,7 +380,7 @@ func (d *document) inspect(requested *url.URL) error {
 	if isHTML(d.contentType) {
 		var err error
 		if d.page, err = page.Parse(d.source, d.url); err != nil {
-			return fault.Wrap(err, fault.UnsupportedContent, "the page's HTML cannot be parsed")
+			return err
 		}
 		d.shape = d.page.Shape()
 		shape = &d.shape

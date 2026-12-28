@@ -1,6 +1,7 @@
 package page
 
 import (
+	"bytes"
 	"regexp"
 	"slices"
 	"strings"
@@ -243,6 +244,19 @@ var toMarkdown = converter.NewConverter(converter.WithPlugins(
 		table.WithNewlineBehavior(table.NewlineBehaviorPreserve),
 	),
 ))
+
+// endlessBracket escapes a "[" whose "]" is nowhere near. The library looks for it up to the end of the
+// line, again for every bracket.
+func endlessBracket(text []byte, at int) int {
+	if text[at] != '[' || len(text)-at <= maxLinkText || bytes.ContainsAny(text[at:at+maxLinkText], "]\n") {
+		return -1
+	}
+	return 1
+}
+
+const maxLinkText = 2000
+
+func init() { toMarkdown.Register.UnEscaper(endlessBracket, converter.PriorityEarly) }
 
 var blankLines = regexp.MustCompile(`\n[ \t]+\n`)
 

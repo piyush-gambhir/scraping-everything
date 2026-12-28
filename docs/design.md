@@ -76,6 +76,9 @@ This is the most important part of the program.
   proxy gets the name, so what it then finds is up to its own network.
   The proxy's own address is operator configuration and may be private.
 - Limits: bytes, decompressed bytes, redirects, total time, concurrent reads, per-host pace.
+- Limits on the work one page can cause: 1,000,000 nodes, 512 levels, and its text times its depth. A page
+  over them is `too_large`. A table cell covers at most 100 columns and rows, a form label is cut at 1000
+  characters, and microdata stops at 5 MB.
 - Browser contexts are per read: no shared cookies, storage or cache. Chromium's sandbox stays on
   unless the operator turns it off explicitly for a container that cannot support it.
 - `--allow-private-networks` exists for local development and is refused by `serve` off loopback and

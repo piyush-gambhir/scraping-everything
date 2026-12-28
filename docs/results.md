@@ -66,7 +66,7 @@ If `retryable` is true, the same request may work later.
 | `connect_failed` | The site did not accept a connection |
 | `tls_failed` | The secure connection failed, for example because of a bad certificate |
 | `timeout` | The read took longer than `timeout_ms` |
-| `too_large` | A JSON file is longer than `max_bytes`, so cutting it would break it |
+| `too_large` | A JSON file is longer than `max_bytes`, so cutting it would break it. Or the page has more parts, or deeper ones, than any real page |
 | `too_many_redirects` | The page kept sending the reader on |
 | `http_error` | The site answered with an error, such as 404 |
 | `blocked` | The site refused the reader |
