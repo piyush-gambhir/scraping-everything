@@ -3,6 +3,7 @@ package robots
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"regexp"
 	"strings"
@@ -82,10 +83,18 @@ func Token(userAgent string) string {
 	return name
 }
 
+// ErrBusy is the cause when robots.txt answered 429.
+var ErrBusy = errors.New("too many requests")
+
 // Rules returns the rules for the site of u, downloading them if needed. The error is
-// robots_unavailable when the site could not say.
-func (c *Checker) Rules(ctx context.Context, u *url.URL, fetch Fetch) (*Rules, error) {
-	s := c.site(u.Scheme + "://" + strings.ToLower(u.Host))
+// robots_unavailable when the site could not say. Answers through a proxy are kept apart, because a
+// site may answer another address differently.
+func (c *Checker) Rules(ctx context.Context, u *url.URL, proxied bool, fetch Fetch) (*Rules, error) {
+	key := u.Scheme + "://" + strings.ToLower(u.Host)
+	if proxied {
+		key = "proxied " + key
+	}
+	s := c.site(key)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if time.Now().Before(s.expires) {
@@ -133,7 +142,9 @@ func (c *Checker) load(ctx context.Context, u *url.URL, fetch Fetch) (*Rules, er
 		return nil, fault.Wrap(err, fault.RobotsUnavailable, "robots.txt could not be read: %s", e.Message)
 	}
 	switch {
-	case status == 429 || status >= 500:
+	case status == 429:
+		return nil, fault.Wrap(ErrBusy, fault.RobotsUnavailable, "robots.txt answered 429")
+	case status >= 500:
 		return nil, fault.New(fault.RobotsUnavailable, "robots.txt answered %d", status)
 	case status < 200 || status >= 300:
 		return &Rules{}, nil

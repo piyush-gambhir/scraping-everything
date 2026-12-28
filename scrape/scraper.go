@@ -1,0 +1,179 @@
+// Package scrape reads web pages safely and returns clean content.
+//
+//	s, err := scrape.New(scrape.Config{})
+//	defer s.Close()
+//	result, err := s.Scrape(ctx, scrape.NewRequest("https://example.com"))
+package scrape
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/piyush-gambhir/scraping-everything/internal/browser"
+	"github.com/piyush-gambhir/scraping-everything/internal/egress"
+	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/netguard"
+	"github.com/piyush-gambhir/scraping-everything/internal/pace"
+	"github.com/piyush-gambhir/scraping-everything/internal/robots"
+)
+
+// DefaultUserAgent says honestly who we are.
+const DefaultUserAgent = "Mozilla/5.0 (compatible; ScrapingEverything/1.0; +https://github.com/piyush-gambhir/scraping-everything)"
+
+// Config is what the operator decides. The zero value works, without a browser.
+type Config struct {
+	UserAgent string
+	// Concurrency is how many pages are read at once. Default 8.
+	Concurrency int
+	// Browsers is how many browsers run at once. Default 2.
+	Browsers int
+
+	ChromiumPath      string
+	ChromiumNoSandbox bool
+	// BloodPath turns Blood Browser on. It is pre-alpha software without a sandbox.
+	BloodPath string
+
+	// ProxyURL is an http, socks5 or socks5h address. {country} and {session} are filled in.
+	ProxyURL string
+	// ProxyCountry is used for {country} when a request names none.
+	ProxyCountry string
+	// ProxyMaxBytes stops the use of the proxy after this many bytes. 0 is no limit.
+	ProxyMaxBytes int64
+
+	// AllowedPorts are allowed besides 80 and 443.
+	AllowedPorts []uint16
+	// AllowPrivateNetworks opens loopback and private addresses, for local development.
+	AllowPrivateNetworks bool
+
+	// CacheBytes is the memory for recent pages. 0 turns the cache off.
+	CacheBytes int64
+
+	AnthropicAPIKey string
+	OpenAIAPIKey    string
+	// LLMBaseURL and LLMAPIKey are for the openai_compatible provider.
+	LLMBaseURL string
+	LLMAPIKey  string
+	// LLMModel is the default model of the openai and openai_compatible providers.
+	LLMModel string
+}
+
+// Scraper reads pages. It is safe for concurrent use.
+type Scraper struct {
+	config   Config
+	guard    *netguard.Guard
+	direct   *http.Transport
+	robots   *robots.Checker
+	pacer    *pace.Pacer
+	browsers *browser.Pool
+	blood    *browser.Engine
+	chromium *browser.Engine
+	cache    *cache
+	slots    chan struct{}
+
+	proxySpent atomic.Int64
+	ctx        context.Context
+	stop       context.CancelFunc
+}
+
+// New starts a scraper. Browsers start when a page needs one.
+func New(c Config) (*Scraper, error) {
+	if c.UserAgent == "" {
+		c.UserAgent = DefaultUserAgent
+	}
+	if strings.ContainsAny(c.UserAgent, "\r\n") {
+		return nil, errors.New("the user agent must be one line")
+	}
+	if c.Concurrency <= 0 {
+		c.Concurrency = 8
+	}
+	if c.Browsers <= 0 {
+		c.Browsers = 2
+	}
+	if c.ProxyURL != "" {
+		if strings.Contains(c.ProxyURL, "{country}") && c.ProxyCountry == "" {
+			return nil, errors.New("the proxy address holds {country}, so a default proxy country is needed")
+		}
+		if _, err := egress.ParseUpstream(fillProxy(c.ProxyURL, "us", "0")); err != nil {
+			return nil, err
+		}
+	}
+	s := &Scraper{
+		config: c,
+		guard:  &netguard.Guard{AllowPrivate: c.AllowPrivateNetworks, Ports: append([]uint16{80, 443}, c.AllowedPorts...)},
+		robots: robots.New(c.UserAgent),
+		pacer:  &pace.Pacer{Gap: 250 * time.Millisecond, MaxGap: 10 * time.Second, PerHost: 2},
+		cache:  newCache(c.CacheBytes),
+		slots:  make(chan struct{}, c.Concurrency),
+	}
+	s.direct = egress.Route{Guard: s.guard}.Transport()
+	if c.ChromiumPath != "" {
+		s.chromium = browser.Chromium(c.ChromiumPath, c.ChromiumNoSandbox)
+	}
+	if c.BloodPath != "" {
+		s.blood = browser.Blood(c.BloodPath)
+	}
+	var err error
+	if s.browsers, err = browser.NewPool(c.Browsers, c.UserAgent); err != nil {
+		return nil, err
+	}
+	s.ctx, s.stop = context.WithCancel(context.Background())
+	return s, nil
+}
+
+// FindChromium looks for Chromium or Chrome in the usual places. It returns "" if there is none.
+func FindChromium() string { return browser.FindChromium() }
+
+// Close stops running reads and ends every browser.
+func (s *Scraper) Close() {
+	s.stop()
+	s.browsers.Close()
+	s.direct.CloseIdleConnections()
+}
+
+// ProxyBytes is how much went through the operator's proxy so far.
+func (s *Scraper) ProxyBytes() int64 { return s.proxySpent.Load() }
+
+// Active is how many pages are being read now.
+func (s *Scraper) Active() int { return len(s.slots) }
+
+func fillProxy(template, country, session string) string {
+	return strings.NewReplacer("{country}", url.PathEscape(strings.ToLower(country)), "{session}", session).Replace(template)
+}
+
+// proxyRoute returns the way through the operator's proxy, or why there is none.
+func (s *Scraper) proxyRoute(country string, count *atomic.Int64) (egress.Route, error) {
+	template := s.config.ProxyURL
+	switch {
+	case template == "":
+		return egress.Route{}, fault.New(fault.ProxyUnavailable, "no proxy is set up")
+	case country != "" && !strings.Contains(template, "{country}"):
+		return egress.Route{}, fault.New(fault.ProxyUnavailable, "the proxy cannot choose a country")
+	case s.config.ProxyMaxBytes > 0 && s.proxySpent.Load() >= s.config.ProxyMaxBytes:
+		return egress.Route{}, fault.New(fault.ProxyUnavailable, "the proxy's byte limit is used up")
+	}
+	if country == "" {
+		country = s.config.ProxyCountry
+	}
+	upstream, err := egress.ParseUpstream(fillProxy(template, country, strings.ToLower(rand.Text()[:12])))
+	if err != nil {
+		return egress.Route{}, fault.New(fault.ProxyUnavailable, "the proxy address is not valid")
+	}
+	return egress.Route{Guard: s.guard, Upstream: upstream, Bytes: count}, nil
+}
+
+// Scrape reads one page. The error is a *RequestError when the request makes no sense. A page that
+// cannot be read is not an error here: see Result.OK and Result.Error.
+func (s *Scraper) Scrape(ctx context.Context, req Request) (*Result, error) {
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+	var result *Result
+	s.read(ctx, req, false, func(r *reading) { result = r.result })
+	return result, nil
+}

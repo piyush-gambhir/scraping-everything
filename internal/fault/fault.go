@@ -34,6 +34,10 @@ const (
 	ProxyFailed        Code = "proxy_failed"
 	Cancelled          Code = "cancelled"
 	Internal           Code = "internal"
+
+	// ModelUnavailable and ModelFailed only come from extract.
+	ModelUnavailable Code = "model_unavailable"
+	ModelFailed      Code = "model_failed"
 )
 
 // Codes lists every code, for the API description.
@@ -41,7 +45,7 @@ var Codes = []Code{
 	InvalidURL, AddressNotAllowed, RobotsDisallowed, RobotsUnavailable, DNSFailed, ConnectFailed,
 	TLSFailed, Timeout, TooLarge, TooManyRedirects, HTTPError, Blocked, Captcha, LoginRequired,
 	RateLimited, EmptyPage, UnsupportedContent, BrowserUnavailable, BrowserFailed, ProxyUnavailable,
-	ProxyFailed, Cancelled, Internal,
+	ProxyFailed, Cancelled, Internal, ModelUnavailable, ModelFailed,
 }
 
 // Error is a failed read. Message is safe to show: it never holds a secret.
@@ -70,7 +74,7 @@ func Wrap(cause error, code Code, format string, args ...any) *Error {
 
 func retryable(code Code) bool {
 	switch code {
-	case RobotsUnavailable, DNSFailed, ConnectFailed, Timeout, RateLimited, BrowserFailed, ProxyFailed, Internal:
+	case RobotsUnavailable, DNSFailed, ConnectFailed, Timeout, RateLimited, BrowserFailed, ProxyFailed, Internal, ModelFailed:
 		return true
 	}
 	return false

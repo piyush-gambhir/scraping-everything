@@ -50,7 +50,7 @@ func TestStatus(t *testing.T) {
 		"private":      {err: fault.New(fault.AddressNotAllowed, "no"), code: fault.AddressNotAllowed},
 		"no such name": {err: fault.New(fault.DNSFailed, "no"), code: fault.DNSFailed},
 	} {
-		rules, err := New("Bot/1").Rules(t.Context(), mustParse("https://a.example/x"), func(context.Context, *url.URL) (int, []byte, error) {
+		rules, err := New("Bot/1").Rules(t.Context(), mustParse("https://a.example/x"), false, func(context.Context, *url.URL) (int, []byte, error) {
 			return tc.status, []byte(tc.body), tc.err
 		})
 		if tc.code != "" {
@@ -77,7 +77,7 @@ func TestRulesForUs(t *testing.T) {
 		return 200, []byte(body), nil
 	}
 	for path, want := range map[string]bool{"": true, "/shop": true, "/private/x": false, "/private/open/1": true, "/shop?sort=price": false} {
-		rules, err := c.Rules(t.Context(), mustParse("https://a.example"+path), fetch)
+		rules, err := c.Rules(t.Context(), mustParse("https://a.example"+path), false, fetch)
 		if err != nil {
 			t.Fatal(err)
 		}

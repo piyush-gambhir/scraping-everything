@@ -107,6 +107,10 @@ func Get(ctx context.Context, r Request) (*Response, error) {
 		if err != nil {
 			return nil, classify(ctx, err)
 		}
+		if resp.StatusCode == http.StatusProxyAuthRequired && r.Route.Upstream != nil {
+			resp.Body.Close()
+			return nil, fault.New(fault.ProxyFailed, "the proxy answered 407")
+		}
 		jar.SetCookies(at, resp.Cookies())
 		next := redirect(at, resp)
 		if next == nil {

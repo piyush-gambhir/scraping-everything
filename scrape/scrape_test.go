@@ -1,0 +1,631 @@
+package scrape
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/piyush-gambhir/scraping-everything/internal/egress"
+	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/testnet"
+)
+
+const words = `<h1>Bakery</h1><p>We bake bread every morning from six, and sell it until it is gone. Our rye keeps for a week, and the
+	white loaf is best on the day. Order by phone before noon and we keep a loaf for you until we close at five in the afternoon.</p>`
+
+const shell = `<title>App</title><div id="root"></div><script src="/app.js"></script>`
+
+// newScraper reads from the pretend internet.
+func newScraper(t *testing.T, n *testnet.Net, c Config) *Scraper {
+	t.Helper()
+	s, err := New(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	s.guard = n.Guard
+	s.direct = egress.Route{Guard: n.Guard}.Transport()
+	s.pacer.Gap = 0
+	return s
+}
+
+// withBrowsers fills in the browsers of this machine, or skips.
+func withBrowsers(t *testing.T) Config {
+	c := Config{ChromiumPath: os.Getenv("SCRAPE_CHROMIUM_PATH"), ChromiumNoSandbox: os.Getenv("SCRAPE_CHROMIUM_NO_SANDBOX") == "true"}
+	if c.ChromiumPath == "" {
+		c.ChromiumPath = FindChromium()
+	}
+	if c.ChromiumPath == "" {
+		if os.Getenv("SCRAPE_TEST_BROWSERS") == "all" {
+			t.Fatal("Chromium is missing")
+		}
+		t.Skip("Chromium is not installed here")
+	}
+	return c
+}
+
+func get(t *testing.T, s *Scraper, req Request) *Result {
+	t.Helper()
+	r, err := s.Scrape(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func code(r *Result) fault.Code {
+	if r.Error == nil {
+		return ""
+	}
+	return r.Error.Code
+}
+
+func outcomes(r *Result) string {
+	var out []string
+	for _, a := range r.Attempts {
+		via := ""
+		if a.Proxied {
+			via = "+proxy"
+		}
+		out = append(out, fmt.Sprintf("%s%s:%s", a.Engine, via, a.Outcome))
+	}
+	return strings.Join(out, " ")
+}
+
+func TestScrapeFormats(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "shop.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/start":
+			http.Redirect(w, r, "/page?x=1", http.StatusMovedPermanently)
+		case "/page":
+			w.Header().Set("X-Robots-Tag", "noindex")
+			testnet.Page(`<title>Shop</title><nav><a href="/menu">Menu</a></nav><main>`+words+`<b class="price">4.20</b></main>`)(w, r)
+		case "/data.json":
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"a":1}`)
+		case "/file.pdf":
+			w.Header().Set("Content-Type", "application/pdf")
+		case "/empty":
+			testnet.Page(``)(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	s := newScraper(t, n, Config{})
+
+	req := NewRequest("http://shop.example/start")
+	req.Formats = slices.DeleteFunc(slices.Clone(Formats), func(f Format) bool { return f == Screenshot })
+	req.Selectors = map[string]string{"price": ".price", "none": ".x"}
+	r := get(t, s, req)
+	if !r.OK || r.FinalURL != "http://shop.example/page?x=1" || r.Status != 200 || r.Engine != HTTP || r.ContentType != "text/html" {
+		t.Fatalf("got %+v", r)
+	}
+	if !strings.HasPrefix(*r.Markdown, "# Bakery\n\n") || strings.Contains(*r.Text, "Menu") || !strings.Contains(*r.RawHTML, "<nav>") {
+		t.Errorf("got %q", *r.Markdown)
+	}
+	if len(r.Links) != 1 || r.Images == nil || r.Forms == nil || r.Tables == nil || r.StructuredData == nil || !r.Metadata.NoIndex {
+		t.Errorf("got %+v", r)
+	}
+	if r.Selectors["price"][0] != "4.20" || r.Selectors["none"] == nil {
+		t.Errorf("got %v", r.Selectors)
+	}
+	if outcomes(r) != "http:ok" || r.Usage.Bytes == 0 || r.Attempts[0].Bytes != r.Usage.Bytes {
+		t.Errorf("got %+v %+v", r.Attempts, r.Usage)
+	}
+
+	if r := get(t, s, NewRequest("http://shop.example/data.json")); *r.Markdown != `{"a":1}` || r.ContentType != "application/json" {
+		t.Errorf("got %+v", r)
+	}
+	for path, want := range map[string]fault.Code{"/file.pdf": fault.UnsupportedContent, "/empty": fault.EmptyPage, "/gone": fault.HTTPError} {
+		if r := get(t, s, NewRequest("http://shop.example"+path)); r.OK || code(r) != want || r.Markdown != nil {
+			t.Errorf("%s: got %+v", path, r)
+		}
+	}
+}
+
+func TestBadAddresses(t *testing.T) {
+	n := testnet.New(t)
+	n.Name("intranet.example", "10.0.0.8")
+	s := newScraper(t, n, Config{})
+	for raw, want := range map[string]fault.Code{
+		"example": fault.InvalidURL, "ftp://a.example/": fault.InvalidURL, "http://u:p@a.example/": fault.InvalidURL, "http://%zz/": fault.InvalidURL,
+		"http://127.0.0.1/": fault.AddressNotAllowed, "http://intranet.example/": fault.AddressNotAllowed,
+		"http://nowhere.example/": fault.DNSFailed,
+	} {
+		if r := get(t, s, NewRequest(raw)); code(r) != want {
+			t.Errorf("%s: got %v", raw, r.Error)
+		}
+	}
+}
+
+func TestRequestErrors(t *testing.T) {
+	s := newScraper(t, testnet.New(t), Config{})
+	for name, change := range map[string]func(*Request){
+		"no url":            func(r *Request) { r.URL = "" },
+		"format":            func(r *Request) { r.Formats = []Format{"pdf"} },
+		"no formats":        func(r *Request) { r.Formats = nil },
+		"selector":          func(r *Request) { r.Selectors = map[string]string{"a": "["} },
+		"header":            func(r *Request) { r.Headers = map[string]string{"A": "b\r\nC: d"} },
+		"timeout":           func(r *Request) { r.TimeoutMS = 10 },
+		"bytes":             func(r *Request) { r.MaxBytes = 1 << 40 },
+		"country":           func(r *Request) { r.Country = "Germany" },
+		"country, no proxy": func(r *Request) { r.Country, r.Proxy = "de", Never },
+		"screenshot, never": func(r *Request) { r.Formats, r.Render = []Format{Screenshot}, Never },
+		"http and always":   func(r *Request) { r.Engine, r.Render = HTTP, Always },
+	} {
+		req := NewRequest("http://a.example/")
+		change(&req)
+		_, err := s.Scrape(t.Context(), req)
+		if _, ok := errors.AsType[*RequestError](err); !ok {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}
+
+func TestRobots(t *testing.T) {
+	n := testnet.New(t)
+	status := http.StatusOK
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			w.WriteHeader(status)
+			io.WriteString(w, "User-agent: ScrapingEverything\nDisallow: /private")
+		case "/hop":
+			http.Redirect(w, r, "/private/x", http.StatusFound)
+		default:
+			testnet.Page(words)(w, r)
+		}
+	}))
+	s := newScraper(t, n, Config{})
+	for path, want := range map[string]fault.Code{"/": "", "/private/x": fault.RobotsDisallowed, "/hop": fault.RobotsDisallowed} {
+		if r := get(t, s, NewRequest("http://a.example"+path)); code(r) != want {
+			t.Errorf("%s: got %v", path, r.Error)
+		}
+	}
+	req := NewRequest("http://a.example/private/x")
+	req.RespectRobots = false
+	if r := get(t, s, req); !r.OK {
+		t.Errorf("got %v", r.Error)
+	}
+
+	status = http.StatusServiceUnavailable
+	r := get(t, newScraper(t, n, Config{}), NewRequest("http://a.example/"))
+	if code(r) != fault.RobotsUnavailable || !r.Error.Retryable {
+		t.Errorf("got %v", r.Error)
+	}
+}
+
+// proxySite lets in only visitors who come through the proxy.
+func proxySite(t *testing.T, n *testnet.Net, name string, refuse http.HandlerFunc) *testnet.Upstream {
+	direct := map[string]bool{}
+	var mu sync.Mutex
+	up := n.HTTPProxy(t, "me", "s3cret")
+	n.Serve(t, name, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		viaProxy := len(up.Hosts()) > 0
+		direct[r.URL.Path] = true
+		mu.Unlock()
+		if r.URL.Path == "/robots.txt" && !viaProxy {
+			http.NotFound(w, r)
+			return
+		}
+		if !viaProxy {
+			refuse(w, r)
+			return
+		}
+		testnet.Page(words)(w, r)
+	}))
+	return up
+}
+
+func TestProxyLadder(t *testing.T) {
+	status := func(code int, body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(code)
+			io.WriteString(w, body)
+		}
+	}
+	for name, tc := range map[string]struct {
+		refuse http.HandlerFunc
+		change func(*Request)
+		want   string
+	}{
+		"403":       {status(403, "Forbidden"), nil, "http:blocked http+proxy:ok"},
+		"429":       {status(429, ""), nil, "http:rate_limited http+proxy:ok"},
+		"dropped":   {func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, nil, "http:connect_failed http+proxy:ok"},
+		"never":     {status(403, ""), func(r *Request) { r.Proxy = Never }, "http:blocked"},
+		"always":    {status(403, ""), func(r *Request) { r.Proxy = Always }, "http+proxy:ok"},
+		"country":   {status(403, ""), func(r *Request) { r.Country = "DE" }, "http+proxy:ok"},
+		"404":       {status(404, ""), nil, "http:http_error"},
+		"401":       {status(401, ""), nil, "http:login_required"},
+		"captcha":   {status(403, `<title>Just a moment...</title><script src="/cdn-cgi/challenge-platform/h/b/orchestrate"></script>`), nil, "http:captcha"},
+		"soft deny": {status(200, `<title>Access Denied</title><p>You don't have permission to access this.`), nil, "http:blocked"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n := testnet.New(t)
+			up := proxySite(t, n, "a.example", tc.refuse)
+			s := newScraper(t, n, Config{ProxyURL: "http://me:s3cret@" + up.Addr + "/?{country}{session}", ProxyCountry: "us"})
+			req := NewRequest("http://a.example/")
+			if tc.change != nil {
+				tc.change(&req)
+			}
+			r := get(t, s, req)
+			if got := outcomes(r); got != tc.want {
+				t.Errorf("got %q, want %q (%v)", got, tc.want, r.Error)
+			}
+			if used := strings.Contains(tc.want, "proxy"); used != (r.Usage.ProxyBytes > 0) || used != (s.ProxyBytes() > 0) {
+				t.Errorf("proxy bytes %d, in all %d", r.Usage.ProxyBytes, s.ProxyBytes())
+			}
+		})
+	}
+}
+
+func TestRobotsRefusedByAddressGoesThroughTheProxy(t *testing.T) {
+	n := testnet.New(t)
+	up := n.HTTPProxy(t, "me", "s3cret")
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(up.Hosts()) == 0 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		if r.URL.Path == "/robots.txt" {
+			io.WriteString(w, "User-agent: *\nDisallow: /private")
+			return
+		}
+		testnet.Page(words)(w, r)
+	}))
+	s := newScraper(t, n, Config{ProxyURL: "http://me:s3cret@" + up.Addr})
+	if r := get(t, s, NewRequest("http://a.example/")); !r.OK || outcomes(r) != "http+proxy:ok" {
+		t.Errorf("got %v, %s", r.Error, outcomes(r))
+	}
+	if r := get(t, s, NewRequest("http://a.example/private")); code(r) != fault.RobotsDisallowed {
+		t.Errorf("got %v", r.Error)
+	}
+}
+
+func TestProxyIsUnavailable(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page(words))
+	up := n.HTTPProxy(t, "me", "s3cret")
+	always := NewRequest("http://a.example/")
+	always.Proxy = Always
+
+	if r := get(t, newScraper(t, n, Config{}), always); code(r) != fault.ProxyUnavailable {
+		t.Errorf("without a proxy: %v", r.Error)
+	}
+	s := newScraper(t, n, Config{ProxyURL: "http://me:s3cret@" + up.Addr, ProxyMaxBytes: 10})
+	if r := get(t, s, always); !r.OK {
+		t.Errorf("first read: %v", r.Error)
+	}
+	if r := get(t, s, always); code(r) != fault.ProxyUnavailable {
+		t.Errorf("after the limit: %v", r.Error)
+	}
+	country := NewRequest("http://a.example/")
+	country.Country = "de"
+	if r := get(t, s, country); code(r) != fault.ProxyUnavailable {
+		t.Errorf("a proxy without {country}: %v", r.Error)
+	}
+	s = newScraper(t, n, Config{ProxyURL: "http://me:wrong-pw@" + up.Addr})
+	if r := get(t, s, always); code(r) != fault.ProxyFailed || strings.Contains(r.Error.Error(), "wrong-pw") {
+		t.Errorf("wrong password: %v", r.Error)
+	}
+	if _, err := New(Config{ProxyURL: "nonsense://me:s3cret@x"}); err == nil || strings.Contains(err.Error(), "s3cret") {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestShellWithoutABrowser(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "app.example", testnet.Page(shell))
+	n.Serve(t, "small.example", testnet.Page(`<script src="/stats.js"></script><h1>Hello there</h1><p>This is a small page of a small shop, with little to say.</p>`))
+	s := newScraper(t, n, Config{})
+	if r := get(t, s, NewRequest("http://app.example/")); code(r) != fault.BrowserUnavailable || outcomes(r) != "http:needs_browser" {
+		t.Errorf("got %v, %s", r.Error, outcomes(r))
+	}
+	// It looks like a shell, but what is there is worth keeping.
+	if r := get(t, s, NewRequest("http://small.example/")); !r.OK {
+		t.Errorf("got %v", r.Error)
+	}
+	never := NewRequest("http://app.example/")
+	never.Render = Never
+	if r := get(t, s, never); code(r) != fault.EmptyPage {
+		t.Errorf("got %v", r.Error)
+	}
+}
+
+func TestBrowserLadder(t *testing.T) {
+	c := withBrowsers(t)
+	n := testnet.New(t)
+	n.Serve(t, "app.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/app.js" {
+			fmt.Fprintf(w, "document.getElementById('root').innerHTML = %q", words)
+			return
+		}
+		testnet.Page(shell)(w, r)
+	}))
+	n.Serve(t, "plain.example", testnet.Page(words))
+	n.Serve(t, "sad.example", testnet.Page(`<script>/* nothing */</script><p>Nothing here will ever change, whatever opens it now.</p>`))
+	n.Serve(t, "move.example", testnet.Page(`<meta http-equiv="refresh" content="0;url=http://plain.example/">`))
+
+	// A browser that always fails stands in for Blood Browser, which must not run on a developer's machine.
+	c.BloodPath = "/usr/bin/false"
+	s := newScraper(t, n, c)
+	for host, want := range map[string]string{
+		"app":   "http:needs_browser blood:browser_unavailable chromium:ok",
+		"plain": "http:ok",
+		"sad":   "http:needs_browser blood:browser_unavailable chromium:ok",
+		"move":  "http:needs_browser blood:browser_unavailable chromium:ok",
+	} {
+		r := get(t, s, NewRequest("http://"+host+".example/"))
+		if !r.OK || outcomes(r) != want {
+			t.Errorf("%s: got %s (%v)", host, outcomes(r), r.Error)
+			continue
+		}
+		wantEngine, wantText := Chromium, "Bakery"
+		switch host {
+		case "plain":
+			wantEngine = HTTP
+		case "sad":
+			wantEngine, wantText = HTTP, "Nothing here" // the browser added nothing
+		}
+		if r.Engine != wantEngine || !strings.Contains(*r.Markdown, wantText) {
+			t.Errorf("%s: %s read %q", host, r.Engine, *r.Markdown)
+		}
+	}
+
+	shot := NewRequest("http://plain.example/")
+	shot.Formats, shot.Engine = []Format{Screenshot}, Chromium
+	if r := get(t, s, shot); !r.OK || !strings.HasPrefix(*r.Screenshot, "iVBOR") || outcomes(r) != "chromium:ok" {
+		t.Errorf("got %v", r.Error)
+	}
+}
+
+func TestCache(t *testing.T) {
+	n := testnet.New(t)
+	var hits atomic.Int32
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/robots.txt" {
+			hits.Add(1)
+		}
+		testnet.Page(words)(w, r)
+	}))
+	s := newScraper(t, n, Config{CacheBytes: 1 << 20})
+	req := NewRequest("http://a.example/")
+	get(t, s, req)
+	if get(t, s, req); hits.Load() != 2 {
+		t.Error("a copy was used without being asked for")
+	}
+	req.MaxAgeMS = 60_000
+	if r := get(t, s, req); !r.Cached || r.Usage.Bytes != 0 || r.Markdown == nil || hits.Load() != 2 {
+		t.Errorf("got %+v after %d hits", r, hits.Load())
+	}
+	other := req
+	other.Formats = []Format{Text}
+	if r := get(t, s, other); r.Cached {
+		t.Error("a copy with other formats was used")
+	}
+	req.Headers = map[string]string{"Authorization": "Bearer x"}
+	get(t, s, req)
+	if r := get(t, s, req); r.Cached {
+		t.Error("a read with a login was kept")
+	}
+}
+
+func TestCacheIsBounded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := newCache(10_000)
+		put := func(url string) {
+			c.put(NewRequest(url), &reading{result: &Result{URL: url}, doc: &document{source: strings.Repeat("x", 500)}})
+		}
+		aged := func(url string) Request { r := NewRequest(url); r.MaxAgeMS = 1000; return r }
+		for i := range 10 {
+			put(fmt.Sprint(i))
+		}
+		if c.size > c.max || c.get(aged("9")) == nil || c.get(aged("0")) != nil {
+			t.Errorf("size %d, %d pages", c.size, len(c.pages))
+		}
+		time.Sleep(2 * time.Second)
+		if c.get(aged("9")) != nil {
+			t.Error("an old copy was used")
+		}
+	})
+}
+
+func TestBatch(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page(words))
+	n.Serve(t, "b.example", testnet.Page(words))
+	s := newScraper(t, n, Config{Concurrency: 2})
+	req := BatchRequest{Options: DefaultOptions(), URLs: []string{"http://a.example/1", "http://127.0.0.1/", "http://b.example/", "http://a.example/2"}}
+	got := map[int]string{}
+	if err := s.Batch(t.Context(), req, func(r BatchResult) error { got[r.Index] = r.URL + string(code(&r.Result)); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	for i, url := range req.URLs {
+		if i == 1 {
+			url += "address_not_allowed"
+		}
+		if got[i] != url {
+			t.Errorf("%d: got %q", i, got[i])
+		}
+	}
+
+	stop := errors.New("enough")
+	calls := 0
+	if err := s.Batch(t.Context(), req, func(BatchResult) error { calls++; return stop }); err != stop || calls != 1 {
+		t.Errorf("got %v after %d calls", err, calls)
+	}
+}
+
+func site(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/":
+		testnet.Page(words+`<a href="/a">a</a><a href="/b?utm_source=x">b</a><a href="/b#part">b</a><a href="/skip/1">s</a><a href="/moved">m</a>
+			<a href="http://other.example/">o</a><a href="/x.pdf">pdf</a><a href="/private">p</a>`)(w, r)
+	case "/a":
+		testnet.Page(words+`<a href="/">home</a><a href="/deep">deep</a>`)(w, r)
+	case "/moved":
+		http.Redirect(w, r, "/b", http.StatusFound)
+	case "/robots.txt":
+		io.WriteString(w, "User-agent: *\nDisallow: /private\nSitemap: http://a.example/map.xml")
+	case "/map.xml":
+		io.WriteString(w, `<urlset><url><loc>http://a.example/blog/one</loc></url><url><loc>http://other.example/x</loc></url><url><loc>http://shop.a.example/y</loc></url></urlset>`)
+	default:
+		testnet.Page(words+`<a href="/end">end</a>`)(w, r)
+	}
+}
+
+func TestCrawl(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", http.HandlerFunc(site))
+	s := newScraper(t, n, Config{})
+	req := NewCrawlRequest("http://a.example")
+	req.MaxDepth, req.Exclude = 2, []string{"/skip/*"}
+	var got []string
+	sum, err := s.Crawl(t.Context(), req, func(r CrawlResult) error {
+		got = append(got, fmt.Sprintf("%d %s %s", r.Depth, strings.TrimPrefix(r.URL, "http://a.example"), code(&r.Result)))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(got)
+	want := []string{"0 / ", "1 /a ", "1 /b ", "1 /moved ", "1 /private robots_disallowed", "2 /deep ", "2 /end "}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	if sum.Pages != 7 || sum.OK != 6 || sum.Failed != 1 || sum.LimitReached {
+		t.Errorf("got %+v", sum)
+	}
+
+	req.Limit = 2
+	count := 0
+	sum, err = s.Crawl(t.Context(), req, func(CrawlResult) error { count++; return nil })
+	if err != nil || count != 2 || sum.Pages != 2 || !sum.LimitReached {
+		t.Errorf("got %d pages, %+v, %v", count, sum, err)
+	}
+	stop := errors.New("enough")
+	if _, err = s.Crawl(t.Context(), req, func(CrawlResult) error { return stop }); err != stop {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestMap(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", http.HandlerFunc(site))
+	s := newScraper(t, n, Config{})
+	r, err := s.Map(t.Context(), NewMapRequest("http://a.example/some/page"))
+	if err != nil || !r.OK {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	want := []string{"blog/one", "", "a", "b", "skip/1", "moved", "x.pdf", "private"}
+	for i := range want {
+		want[i] = "http://a.example/" + want[i]
+	}
+	if !slices.Equal(r.URLs, want) {
+		t.Errorf("got %q", r.URLs)
+	}
+
+	req := NewMapRequest("http://a.example/")
+	req.Search, req.IncludeSubdomains = "Example Y", true
+	if r, _ := s.Map(t.Context(), req); !slices.Equal(r.URLs, []string{"http://shop.a.example/y"}) {
+		t.Errorf("got %q", r.URLs)
+	}
+	req = NewMapRequest("http://a.example/")
+	req.Limit = 2
+	if r, _ := s.Map(t.Context(), req); len(r.URLs) != 2 || !r.Truncated {
+		t.Errorf("got %+v", r)
+	}
+	if r, _ := s.Map(t.Context(), NewMapRequest("http://nowhere.example/")); r.OK || r.Error.Code != fault.DNSFailed {
+		t.Errorf("got %+v", r)
+	}
+}
+
+func TestTimeoutAndCancel(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "slow.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/robots.txt" {
+			<-r.Context().Done()
+		}
+	}))
+	s := newScraper(t, n, Config{})
+	req := NewRequest("http://slow.example/")
+	req.TimeoutMS = 1000
+	start := time.Now()
+	r := get(t, s, req)
+	if code(r) != fault.Timeout || time.Since(start) > 3*time.Second {
+		t.Errorf("got %v after %v", r.Error, time.Since(start))
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(100*time.Millisecond, cancel)
+	r, _ = s.Scrape(ctx, NewRequest("http://slow.example/"))
+	if code(r) != fault.Cancelled {
+		t.Errorf("got %v", r.Error)
+	}
+}
+
+// TestNothingLeaks cancels work of every kind and then counts goroutines.
+func TestNothingLeaks(t *testing.T) {
+	c := withBrowsers(t)
+	// The first use of some libraries starts goroutines that stay.
+	n := testnet.New(t)
+	n.Serve(t, "a.example", http.HandlerFunc(site))
+	n.Serve(t, "hang.example", testnet.Page(shell+`<script>while (true) {}</script>`))
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	n.Listen("silent.example", 80, silent.Addr().String())
+	before := runtime.NumGoroutine()
+
+	s, err := New(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.guard, s.direct = n.Guard, egress.Route{Guard: n.Guard}.Transport()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	var all sync.WaitGroup
+	for _, url := range []string{"http://hang.example/", "http://silent.example/", "http://a.example/"} {
+		all.Go(func() { s.Scrape(ctx, NewRequest(url)) })
+		all.Go(func() { s.Crawl(ctx, NewCrawlRequest(url), func(CrawlResult) error { return nil }) })
+	}
+	all.Go(func() {
+		s.Batch(ctx, BatchRequest{Options: DefaultOptions(), URLs: slices.Repeat([]string{"http://silent.example/"}, 100)}, func(BatchResult) error { return nil })
+	})
+	all.Wait()
+	s.Close()
+
+	deadline := time.Now().Add(10 * time.Second)
+	for runtime.NumGoroutine() > before+20 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	// The test servers keep a few connections for a while. Nothing of ours may be among the rest.
+	buf := make([]byte, 1<<20)
+	stacks := string(buf[:runtime.Stack(buf, true)])
+	for _, ours := range []string{"scrape.(*Scraper)", "scrape.(*reading)", "browser.(*", "egress.(*Session)", "pace.(*Pacer)"} {
+		if strings.Contains(stacks, ours) {
+			t.Errorf("a goroutine in %s is left:\n%s", ours, stacks)
+			break
+		}
+	}
+	if s.Active() != 0 {
+		t.Errorf("%d reads are still active", s.Active())
+	}
+}

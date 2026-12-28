@@ -1,0 +1,116 @@
+package scrape
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/piyush-gambhir/scraping-everything/internal/crawl"
+	"github.com/piyush-gambhir/scraping-everything/internal/egress"
+	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/fetch"
+	"github.com/piyush-gambhir/scraping-everything/internal/sitemap"
+)
+
+const mapTimeout = time.Minute
+
+// Map lists the addresses of a site from its sitemaps and its home page. It reads no other page.
+func (s *Scraper) Map(ctx context.Context, req MapRequest) (*MapResult, error) {
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, mapTimeout)
+	defer cancel()
+	defer context.AfterFunc(s.ctx, cancel)()
+
+	out := &MapResult{URL: req.URL, URLs: []string{}}
+	fail := func(err error) (*MapResult, error) {
+		out.Error = fault.From(err, fault.Internal)
+		return out, nil
+	}
+	start, err := parseURL(req.URL)
+	if err != nil {
+		return fail(fault.New(fault.InvalidURL, "the address cannot be read"))
+	}
+	if err := s.guard.CheckURL(start); err != nil {
+		return fail(err)
+	}
+
+	scope := crawl.NewScope(start, req.IncludeSubdomains, nil, nil)
+	words := strings.Fields(strings.ToLower(req.Search))
+	seen := map[string]bool{}
+	add := func(raw string) bool {
+		u, err := url.Parse(raw)
+		if err != nil || !scope.Contains(u) {
+			return true
+		}
+		address := crawl.Normalize(u).String()
+		if seen[address] || !containsAll(strings.ToLower(address), words) {
+			return true
+		}
+		if len(out.URLs) >= req.Limit {
+			out.Truncated = true
+			return false
+		}
+		seen[address] = true
+		out.URLs = append(out.URLs, address)
+		return true
+	}
+
+	home := &url.URL{Scheme: start.Scheme, Host: start.Host, Path: "/"}
+	direct := egress.Route{Guard: s.guard}
+	sitemaps := []string{home.JoinPath("sitemap.xml").String(), home.JoinPath("sitemap_index.xml").String()}
+	rules, err := s.rules(ctx, start, direct)
+	if err != nil {
+		return fail(err)
+	}
+	if len(rules.Sitemaps) > 0 {
+		sitemaps = rules.Sitemaps
+	}
+	sitemap.Walk(ctx, sitemaps, func(ctx context.Context, u *url.URL) []byte {
+		leave, err := s.pacer.Wait(ctx, u.Hostname(), rules.CrawlDelay)
+		if err != nil {
+			return nil
+		}
+		defer leave()
+		resp, err := s.get(ctx, fetch.Request{URL: u, MaxBytes: sitemap.MaxBytes, Route: direct})
+		if err != nil || resp.Status != http.StatusOK {
+			return nil
+		}
+		return resp.Body
+	}, func(e sitemap.Entry) bool { return add(e.URL) })
+
+	if !out.Truncated {
+		page := NewRequest(home.String())
+		page.Formats = []Format{Links}
+		s.read(ctx, page, false, func(r *reading) {
+			if !r.result.OK {
+				out.Error = r.result.Error
+				return
+			}
+			add(r.result.FinalURL)
+			for _, l := range r.result.Links {
+				if !add(l.URL) {
+					break
+				}
+			}
+		})
+	}
+	// The sitemaps are enough. Without them, the home page has to work.
+	if len(out.URLs) > 0 {
+		out.Error = nil
+	}
+	out.OK = out.Error == nil
+	return out, nil
+}
+
+func containsAll(text string, words []string) bool {
+	for _, w := range words {
+		if !strings.Contains(text, w) {
+			return false
+		}
+	}
+	return true
+}
