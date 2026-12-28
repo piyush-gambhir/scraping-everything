@@ -68,7 +68,7 @@ If `retryable` is true, the same request may work later. If the site said how lo
 | `timeout` | The read took longer than `timeout_ms` |
 | `too_large` | A JSON file is longer than `max_bytes`, so cutting it would break it. Or the page has more parts, or deeper ones, than any real page |
 | `too_many_redirects` | The page kept sending the reader on |
-| `http_error` | The site answered with an error, such as 404 |
+| `http_error` | The site answered with an error, such as 404, or with a redirect that leads nowhere |
 | `blocked` | The site refused the reader |
 | `captcha` | The site asks for a CAPTCHA |
 | `login_required` | The page needs an account |

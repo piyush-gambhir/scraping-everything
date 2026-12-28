@@ -508,6 +508,9 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 	if refusal := detect.Refusal(r.url, d.url, d.status, d.header, nil); refusal != nil {
 		return refusal
 	}
+	if err := accept(d.contentType); err != nil {
+		return err // the server did not name the type, and it is not text
+	}
 	if d.truncated && strings.Contains(d.contentType, "json") {
 		return fault.New(fault.TooLarge, "the file is larger than max_bytes")
 	}

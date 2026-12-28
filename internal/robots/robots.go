@@ -64,7 +64,8 @@ type Checker struct {
 }
 
 type site struct {
-	mu      sync.Mutex
+	// busy is a lock that one can stop waiting for: whoever has it may be downloading.
+	busy    chan struct{}
 	rules   *Rules
 	err     error
 	expires time.Time
@@ -101,8 +102,12 @@ func (c *Checker) Rules(ctx context.Context, u *url.URL, proxied bool, fetch Fet
 		key = "proxied " + key
 	}
 	s := c.site(key)
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	select {
+	case s.busy <- struct{}{}:
+		defer func() { <-s.busy }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	if time.Now().Before(s.expires) {
 		return s.rules, s.err
 	}
@@ -162,7 +167,7 @@ func (c *Checker) site(key string) *site {
 				break
 			}
 		}
-		s = &site{}
+		s = &site{busy: make(chan struct{}, 1)}
 		c.sites[key] = s
 	}
 	return s

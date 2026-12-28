@@ -38,9 +38,11 @@ var (
 	challengeSources = regexp.MustCompile(`captcha-delivery\.com|/cdn-cgi/challenge-platform/.*(orchestrate|h/[bg]/)|challenges\.cloudflare\.com|geo\.captcha|px-cloud\.net|px-captcha|awswaf\.com|token\.awswaf|_incapsula_resource|hcaptcha\.com|/recaptcha/|arkoselabs\.com|funcaptcha|perfdrive\.com|/sorry/index|friendlycaptcha`)
 	challengeTitle   = regexp.MustCompile(`(?i)^(just a moment|attention required|security check|are you (a )?(human|robot)|robot check|verify(ing)? (you are|that you|your|you're)|human verification|captcha|bot verification|checking your browser|one more step|please wait\.\.\.|ddos-guard|vercel security checkpoint|pardon our interruption)`)
 	challengeText    = regexp.MustCompile(`(?i)(verify|confirm|prove|make sure|check(ing)?)( that)? (you are|you're|you’re|if you are|your browser)\b.{0,40}\b(human|robot|bot|secure|before accessing)|complete the (captcha|security check)|enter the characters you see|unusual traffic from your|press (&|and) hold|i(’|'| a)m not a robot`)
-	refusalTitle     = regexp.MustCompile(`(?i)^(access (to this page has been )?denied|access restricted|403\b|forbidden|request (rejected|blocked)|blocked$|you have been blocked|error 10(05|06|09|10|15|20))|been blocked`)
-	refusalText      = regexp.MustCompile(`(?i)(access (to this (page|site|website) )?(is|has been|was) (denied|blocked|restricted)|you don(’|')t have permission to access|you have been blocked|your (ip|request|access) (address )?(has been|was|is) (blocked|denied)|request unsuccessful\. incapsula|the requested url was rejected|automated (access|requests|traffic)[^.]{0,60}(not allowed|prohibited|blocked|denied))`)
-	loginPath        = regexp.MustCompile(`(?i)(^|[/._-])(log-?in|sign-?in|signon|sso|auth|authorize|authenticate|account/login)([/._?-]|$)`)
+	refusalTitle     = regexp.MustCompile(`(?i)^(access (to this page has been )?denied|access restricted|403\b|forbidden\W*$|request (rejected|blocked)|blocked$|you have been blocked|error 10(05|06|09|10|15|20))|been blocked`)
+	refusalText      = regexp.MustCompile(`(?i)(access (to this (page|site|website) )?(is|has been|was) (denied|blocked|restricted)|you don(’|')t have permission to access|you have been blocked|your (ip|request|access) (address )?(has been|was|is) (blocked|denied)|request unsuccessful\. incapsula|the requested url was rejected|automated (access|requests|traffic)[^.]{0,60}(not allowed|prohibited|blocked|denied)|\bray id\b|\breference (#|id|no))`)
+	// bareRefusal is a page with nothing but the refusal, and maybe the name of the server.
+	bareRefusal = regexp.MustCompile(`(?i)^((error )?403( forbidden)?|forbidden|access (denied|restricted)|request (rejected|blocked)|(you have been )?blocked)(\W+\w+){0,2}\W*$`)
+	loginPath   = regexp.MustCompile(`(?i)(^|[/._-])(log-?in|sign-?in|signon|sso|auth|authorize|authenticate|account/login)([/._?-]|$)`)
 )
 
 // Refusal returns why a site did not give us the page, or nil if it did. s is nil when the body is
@@ -59,6 +61,10 @@ func Refusal(requested, final *url.URL, status int, header http.Header, s *page.
 		return fault.New(fault.RateLimited, "the site asks us to slow down")
 	case status == http.StatusForbidden || status == http.StatusUnavailableForLegalReasons || status == 999:
 		return fault.New(fault.Blocked, "the site refused us with status %d", status)
+	}
+	if status >= 300 && status < 400 {
+		// Every redirect that leads somewhere has been followed.
+		return fault.New(fault.HTTPError, "the site answered %d without a usable address", status)
 	}
 	if s != nil && isRefusal(*s) {
 		return fault.New(fault.Blocked, "the site refused us")
@@ -106,6 +112,6 @@ func isRefusal(s page.Shape) bool {
 	if !isShort(s) || len(s.Text) > 800 {
 		return false
 	}
-	return refusalTitle.MatchString(s.Title) && (len(s.Text) < 300 || refusalText.MatchString(s.Text)) ||
+	return refusalTitle.MatchString(s.Title) && (bareRefusal.MatchString(s.Text) || refusalText.MatchString(s.Text)) ||
 		len(s.Text) < 500 && refusalText.MatchString(s.Text) && s.Links < 5
 }

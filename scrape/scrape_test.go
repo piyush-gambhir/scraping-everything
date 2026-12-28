@@ -115,6 +115,15 @@ func TestScrapeFormats(t *testing.T) {
 			io.WriteString(w, `{"a":1}`)
 		case "/file.pdf":
 			w.Header().Set("Content-Type", "application/pdf")
+		case "/unnamed":
+			w.Header()["Content-Type"] = nil
+			io.WriteString(w, "%PDF-1.7\n\x00\x01\x02\x03 1 0 obj")
+		case "/unnamed.html":
+			w.Header()["Content-Type"] = nil
+			io.WriteString(w, "<!doctype html>"+words)
+		case "/nowhere":
+			w.Header().Set("Location", "http://[::bad/")
+			w.WriteHeader(http.StatusFound)
 		case "/empty":
 			testnet.Page(``)(w, r)
 		default:
@@ -146,7 +155,10 @@ func TestScrapeFormats(t *testing.T) {
 	if r := get(t, s, NewRequest("http://shop.example/data.json")); *r.Markdown != `{"a":1}` || r.ContentType != "application/json" {
 		t.Errorf("got %+v", r)
 	}
-	for path, want := range map[string]fault.Code{"/file.pdf": fault.UnsupportedContent, "/empty": fault.EmptyPage, "/gone": fault.HTTPError} {
+	if r := get(t, s, NewRequest("http://shop.example/unnamed.html")); !r.OK || r.ContentType != "text/html" {
+		t.Errorf("got %+v", r)
+	}
+	for path, want := range map[string]fault.Code{"/file.pdf": fault.UnsupportedContent, "/empty": fault.EmptyPage, "/gone": fault.HTTPError, "/unnamed": fault.UnsupportedContent, "/nowhere": fault.HTTPError} {
 		if r := get(t, s, NewRequest("http://shop.example"+path)); r.OK || code(r) != want || r.Markdown != nil {
 			t.Errorf("%s: got %+v", path, r)
 		}
@@ -924,6 +936,31 @@ func TestMap(t *testing.T) {
 	if r, _ := s.Map(t.Context(), NewMapRequest("http://nowhere.example/")); r.OK || r.Error.Code != fault.DNSFailed {
 		t.Errorf("got %+v", r)
 	}
+}
+
+// TestSlowRobotsHoldUpNobody reads two pages of a site whose robots.txt takes its time. The second
+// read has less time than the first.
+func TestSlowRobotsHoldUpNobody(t *testing.T) {
+	n := testnet.New(t)
+	asked := make(chan bool, 5)
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- true
+		<-r.Context().Done()
+	}))
+	s := newScraper(t, n, Config{})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var first sync.WaitGroup
+	defer first.Wait()
+	first.Go(func() { s.Scrape(ctx, NewRequest("http://a.example/1")) })
+	<-asked
+	req := NewRequest("http://a.example/2")
+	req.TimeoutMS = 1000
+	start := time.Now()
+	if r := get(t, s, req); code(r) != fault.Timeout || time.Since(start) > 1500*time.Millisecond {
+		t.Errorf("got %v after %v", r.Error, time.Since(start))
+	}
+	cancel()
 }
 
 func TestTimeoutAndCancel(t *testing.T) {
