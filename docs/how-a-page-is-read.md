@@ -10,6 +10,8 @@ With the default settings, a read goes down these steps and stops as soon as it 
 4. **Open a browser, if needed.** Some pages arrive almost empty and fill themselves in with scripts. If the download has scripts, very little text and few or no links, the page is opened in a browser.
 5. **Try a second browser, if needed.** Blood Browser goes first if you [set it up](configuration.md), because it is lighter. If it fails or the page is still empty, Chromium opens it.
 
+A refusal is never tried again in a browser. If the plain download brings a CAPTCHA, the result is `captcha`, and the read ends there, also with `auto`. That is on purpose: the site asked for a person. The same goes for `blocked` and `login_required`.
+
 The best complete read wins. If the browser adds nothing, the plain download is kept.
 
 ## See what happened
