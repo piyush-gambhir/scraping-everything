@@ -10,6 +10,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -56,6 +57,7 @@ func main() {
 	list := flag.String("sites", "bench/sites.txt", "file with a kind and an address per line")
 	out := flag.String("out", "bench/results", "folder for the results")
 	workers := flag.Int("workers", 3, "sites to read at once")
+	keep := flag.String("keep", "", "also write the pages to this folder, to study them. They do not belong in this repository")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -89,7 +91,7 @@ func main() {
 				// Each site starts with another engine, so that none always finds the site's cache cold.
 				for j := range engines {
 					engine := engines[(i+j)%len(engines)]
-					s.Reads[string(engine)] = measure(ctx, scrapers[engine], s.URL, engine)
+					s.Reads[string(engine)] = measure(ctx, scrapers[engine], s.URL, engine, *keep)
 				}
 				log.Print(s.URL)
 			}
@@ -138,10 +140,13 @@ func load(name string) ([]*site, error) {
 	return sites, lines.Err()
 }
 
-func measure(ctx context.Context, s *scrape.Scraper, url string, engine scrape.Engine) *read {
+func measure(ctx context.Context, s *scrape.Scraper, url string, engine scrape.Engine, keep string) *read {
 	req := scrape.NewRequest(url)
 	req.Engine, req.MainContent = engine, false
 	req.Formats = []scrape.Format{scrape.Text, scrape.Links}
+	if keep != "" {
+		req.Formats = append(req.Formats, scrape.RawHTML)
+	}
 	result, err := s.Scrape(ctx, req)
 	if err != nil {
 		log.Fatal(err)
@@ -157,6 +162,12 @@ func measure(ctx context.Context, s *scrape.Scraper, url string, engine scrape.E
 		return r
 	}
 	r.Characters, r.Links = utf8.RuneCountInString(*result.Text), len(result.Links)
+	if keep != "" {
+		folder := filepath.Join(keep, string(engine))
+		if err := errors.Join(os.MkdirAll(folder, 0o755), os.WriteFile(filepath.Join(folder, fileName(url)), []byte(*result.RawHTML), 0o644)); err != nil {
+			log.Fatal(err)
+		}
+	}
 	return r
 }
 
@@ -263,6 +274,9 @@ func (r report) markdown() string {
 }
 
 func name(url string) string { return strings.TrimSuffix(strings.TrimPrefix(url, "https://"), "/") }
+
+// fileName is where -keep writes a page.
+func fileName(url string) string { return strings.ReplaceAll(name(url), "/", "_") + ".html" }
 
 func (r *read) String() string {
 	if r.Outcome != "ok" {

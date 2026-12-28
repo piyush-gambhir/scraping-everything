@@ -32,7 +32,7 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
     internal/testnet/      a pretend internet for the tests
     clients/typescript/    @scraping-everything/client, no runtime dependencies
     docs/                  the guide, and this file
-    bench/                 comparison of the engines on real sites
+    bench/                 comparison of the engines on real sites, and a score of the main content
     docker/                seccomp profile and smoke test for the images
 
 Add an internal package only when it has a job. Prefer the standard library, then the listed
@@ -83,6 +83,13 @@ started with the argument `worker`. That is what makes `timeout_ms` and cancella
   `Config.Worker` names the command, for example `{"/usr/local/bin/scrape", "worker"}`. Without it
   the work is done in the host's process: the limits on the work still count, but a page that is slow in a
   way we did not think of can go on after its time is up.
+
+## Main content
+
+go-readability finds the main part of articles, after our own rules have taken out menus, footers and
+notices. `bench/content` scores the result by type of page on WCXB. go-trafilatura was compared with it once, on
+28 December 2026. By itself it is better on business pages than go-readability by itself, 0.67 to 0.61 on the
+part kept aside. Behind our rules, which reach 0.73, they are equal. So there is no reason to switch.
 
 ## Network safety
 
