@@ -47,12 +47,14 @@ type Server struct {
 	closing atomic.Bool
 	metrics metrics
 	api     *http.ServeMux
+	// bodyTime is how long a caller may take to send a request.
+	bodyTime time.Duration
 }
 
 // New makes a server that works on at most maxRequests requests at once. An empty token means that
 // none is asked for.
 func New(reader Reader, token string, maxRequests int) *Server {
-	s := &Server{reader: reader, token: token, places: make(chan struct{}, maxRequests), api: http.NewServeMux()}
+	s := &Server{reader: reader, token: token, places: make(chan struct{}, maxRequests), api: http.NewServeMux(), bodyTime: bodyTime}
 	s.api.HandleFunc("POST /v1/scrape", s.scrape)
 	s.api.HandleFunc("POST /v1/extract", s.extract)
 	s.api.HandleFunc("POST /v1/map", s.mapSite)
@@ -82,7 +84,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		refuse(w, http.StatusNotFound, "not_found", "there is nothing here")
 	})
-	return mux
+	return s.timeBody(mux)
+}
+
+// timeBody bounds the time for the whole request to arrive. Go waits for the rest of a body even
+// after a refusal, so this comes before every check. decode ends it when it has read the body.
+func (s *Server) timeBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength != 0 {
+			http.NewResponseController(w).SetReadDeadline(time.Now().Add(s.bodyTime))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Drain makes /readyz say no, so that a load balancer sends new work elsewhere.
@@ -166,14 +179,13 @@ func decode(w http.ResponseWriter, r *http.Request, value any) bool {
 		refuse(w, http.StatusUnsupportedMediaType, "invalid_request", "send application/json")
 		return false
 	}
-	deadline := http.NewResponseController(w)
-	deadline.SetReadDeadline(time.Now().Add(bodyTime))
-	defer deadline.SetReadDeadline(time.Time{})
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	d.DisallowUnknownFields()
 	err := d.Decode(value)
 	if err == nil {
 		if _, more := d.Token(); more == io.EOF {
+			// The work may take as long as it needs, and Go goes on listening for the caller to leave.
+			http.NewResponseController(w).SetReadDeadline(time.Time{})
 			return true
 		}
 		err = errors.New("there is something after the JSON value")

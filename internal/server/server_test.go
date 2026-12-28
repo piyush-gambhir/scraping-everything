@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -376,5 +377,43 @@ func TestLimitsOfTheRecorder(t *testing.T) {
 	}
 	if _, err := w.Write([]byte("x")); !errors.Is(err, errFull) || !w.full {
 		t.Errorf("got %v", err)
+	}
+}
+
+// TestMissingBodies promises a body that never comes. The caller has to be let go, whoever it is.
+func TestMissingBodies(t *testing.T) {
+	_, _, s := newAPI(t, "secret", 4, testnet.Page(text))
+	s.bodyTime = 300 * time.Millisecond
+	api := httptest.NewServer(s.Handler())
+	defer api.Close()
+	for _, head := range []string{
+		"POST /v1/scrape HTTP/1.1", "GET /healthz HTTP/1.1", "POST /nothing HTTP/1.1", "GET /metrics HTTP/1.1",
+		"POST /v1/scrape HTTP/1.1\r\nAuthorization: Bearer secret\r\nContent-Type: application/json",
+		"POST /v1/scrape HTTP/1.1\r\nAuthorization: Bearer secret",
+	} {
+		conn, err := net.Dial("tcp", api.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.WriteString(conn, head+"\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n")
+		conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		if _, err := io.ReadAll(conn); err != nil {
+			t.Errorf("%q still holds a connection: %v", head, err)
+		}
+		conn.Close()
+	}
+}
+
+// TestSlowReadsOutliveTheBodyLimit makes sure that the limit is only for the body.
+func TestSlowReadsOutliveTheBodyLimit(t *testing.T) {
+	_, site, s := newAPI(t, "", 4, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(700 * time.Millisecond)
+		testnet.Page(text)(w, r)
+	}))
+	s.bodyTime = 300 * time.Millisecond
+	api := httptest.NewServer(s.Handler())
+	defer api.Close()
+	if _, body := post(t, api, "/v1/scrape", `{"url":"`+site+`"}`); !strings.Contains(body, `"ok":true`) {
+		t.Errorf("got %s", body)
 	}
 }
