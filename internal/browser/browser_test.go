@@ -12,11 +12,13 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/egress"
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
@@ -322,6 +324,62 @@ func TestWaitScrollAndScreenshot(t *testing.T) {
 		_, _, err = p.Read(timeout(t, 3*time.Second), r)
 		if err == nil || fault.From(err, fault.Internal).Code != fault.Timeout {
 			t.Errorf("waiting for nothing gave %v", err)
+		}
+	})
+}
+
+// TestPageCannotFoolTheReader opens pages that change what our own scripts would use.
+func TestPageCannotFoolTheReader(t *testing.T) {
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		n := testnet.New(t)
+		n.Serve(t, "slice.example", testnet.Page(`<p>x</p><script>String.prototype.slice = () => 'A'.repeat(30e6)</script>`))
+		n.Serve(t, "wide.example", testnet.Page(`<p id="p"></p><script>p.textContent = '€'.repeat(100000)</script>`))
+		n.Serve(t, "names.example", testnet.Page(`<p>All is well here.</p><img name="readyState"><img name="body"><form name="links"></form><form name="querySelector"></form>
+			<form name="documentElement"></form><script>Math.floor = () => -1; Object.getOwnPropertyDescriptor = () => ({get: () => 0}); JSON.stringify = () => ''</script>`))
+		p := newPool(t, 1)
+		for _, host := range []string{"slice", "wide"} {
+			r := request(n, e, "http://"+host+".example/")
+			r.MaxBytes = 1000
+			resp, _, err := p.Read(timeout(t, 20*time.Second), r)
+			if err != nil {
+				t.Errorf("%s: %v", host, err)
+				continue
+			}
+			if len(resp.HTML) > 1000 || strings.HasPrefix(resp.HTML, "AAAA") || !utf8.ValidString(resp.HTML) || host == "wide" && !resp.Truncated {
+				t.Errorf("%s: got %d bytes, truncated %v: %.50s", host, len(resp.HTML), resp.Truncated, resp.HTML)
+			}
+		}
+		r := request(n, e, "http://names.example/")
+		r.WaitFor, r.Scroll, r.Screenshot = "p", true, true
+		start := time.Now()
+		resp, _, err := p.Read(timeout(t, 20*time.Second), r)
+		if err != nil || !strings.Contains(resp.HTML, "All is well") || resp.Screenshot == "" {
+			t.Fatalf("got %+v, %v", resp, err)
+		}
+		if took := time.Since(start); took > 8*time.Second {
+			t.Errorf("took %v", took)
+		}
+	})
+}
+
+// TestLongMessagesEndTheBrowser lets a page put more into one message than we want to hold.
+func TestLongMessagesEndTheBrowser(t *testing.T) {
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		n := testnet.New(t)
+		n.Serve(t, "post.example", testnet.Page(`<p>x</p><script>fetch('/x', {method: 'POST', body: 'A'.repeat(50e6)})</script>`))
+		n.Serve(t, "ok.example", testnet.Page(`<p>fine`))
+		p := newPool(t, 1)
+		r := request(n, e, "http://post.example/")
+		r.MaxBytes = 1000
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		p.Read(timeout(t, 20*time.Second), r)
+		runtime.ReadMemStats(&after)
+		if used := (after.TotalAlloc - before.TotalAlloc) >> 20; used > 60 {
+			t.Errorf("%d MB went through our memory", used)
+		}
+		if _, _, err := p.Read(timeout(t, 20*time.Second), request(n, e, "http://ok.example/")); err != nil {
+			t.Error(err)
 		}
 	})
 }

@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"sync/atomic"
 )
 
-// maxMessage bounds one message from a browser. A page decides how long its own text is.
-const maxMessage = 128 << 20
+// maxMessage bounds one message from a browser, besides the page that we ask for. A page decides how
+// long the messages about its requests are.
+const maxMessage = 8 << 20
 
 var errGone = errors.New("the browser went away")
 
@@ -26,6 +28,8 @@ type pipe struct {
 	wake    chan struct{}
 	done    chan struct{}
 	stop    sync.Once
+	// limit is the longest message to accept. After a longer one the browser is given up.
+	limit atomic.Int64
 }
 
 type message struct {
@@ -41,6 +45,7 @@ type message struct {
 
 func newPipe(r io.Reader, w io.Writer) *pipe {
 	p := &pipe{waiting: map[int64]chan message{}, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	p.limit.Store(maxMessage)
 	go p.readAll(r)
 	go p.writeAll(w)
 	return p
@@ -59,7 +64,7 @@ func (p *pipe) readAll(r io.Reader) {
 			if err == nil {
 				break
 			}
-			if !errors.Is(err, bufio.ErrBufferFull) || len(raw) > maxMessage {
+			if !errors.Is(err, bufio.ErrBufferFull) || int64(len(raw)) > p.limit.Load() {
 				return
 			}
 		}

@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	// maxTraffic bounds everything one page downloads: scripts, data and frames included.
+	// maxTraffic bounds everything one page downloads and sends: scripts, data and frames included.
 	maxTraffic = 60 << 20
 	// settleTime is how long a page may go on changing before we take it as it is.
 	settleTime = 15 * time.Second
@@ -27,6 +27,8 @@ const (
 
 	viewportWidth, viewportHeight = 1280, 900
 	maxScreenshotHeight           = 10_000
+	// maxScreenshot is the longest screenshot in base64: every pixel in three bytes.
+	maxScreenshot = 2 * viewportWidth * maxScreenshotHeight * 3 * 4 / 3
 )
 
 // Request is one page to open.
@@ -57,7 +59,7 @@ type Response struct {
 }
 
 // Read opens a page, waits until it stops changing and returns it. bytes is what the page
-// downloaded, also when it failed.
+// downloaded and sent, also when it failed.
 func (p *Pool) Read(ctx context.Context, r Request) (resp *Response, bytes int64, err error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -97,7 +99,9 @@ type tab struct {
 
 	contextID, targetID, session string
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	// world is a place in the page for our own scripts, which the page's scripts cannot reach.
+	world   int
 	at      *url.URL // the address that the main frame last asked for
 	refused error    // why OnNavigate said no
 	moves   int      // how many addresses the main frame has asked for
@@ -145,6 +149,12 @@ func (t *tab) read() (*Response, error) {
 }
 
 func (t *tab) open() error {
+	// JSON can write one byte as six.
+	limit := maxMessage + 6*t.request.MaxBytes
+	if t.request.Screenshot {
+		limit += maxScreenshot
+	}
+	t.pipe.limit.Store(limit)
 	var out struct {
 		BrowserContextID string `json:"browserContextId"`
 		TargetID         string `json:"targetId"`
@@ -190,6 +200,7 @@ func (t *tab) close(ctx context.Context) error {
 	t.pipe.mu.Lock()
 	t.pipe.onEvent = nil
 	t.pipe.mu.Unlock()
+	t.pipe.limit.Store(maxMessage)
 	if t.contextID == "" {
 		return errGone
 	}
@@ -219,6 +230,17 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 		return
 	case "Fetch.authRequired":
 		t.authenticate(params)
+		return
+	case "Page.frameNavigated":
+		var moved struct {
+			Frame struct {
+				ID string `json:"id"`
+			} `json:"frame"`
+		}
+		if json.Unmarshal(params, &moved) == nil && moved.Frame.ID == t.targetID {
+			// Another process may use the same number for a world of the page's own.
+			t.setWorld(0)
+		}
 		return
 	case "Page.javascriptDialogOpening":
 		t.pipe.send(t.session, "Page.handleJavaScriptDialog", object{"accept": true}, nil)
@@ -404,14 +426,48 @@ func (t *tab) explain(err error) error {
 	return fault.Wrap(err, fault.BrowserFailed, "the browser failed")
 }
 
-func (t *tab) evaluate(expression string, result any) error {
+func (t *tab) setWorld(id int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.world = id
+}
+
+// lookup makes doc(name), which reads a property of the document itself. A page can put an element
+// of the same name in its place.
+const lookup = `const doc = name => Object.getOwnPropertyDescriptor(Document.prototype, name).get.call(document);`
+
+// evaluate runs the body of a function in our own world of the page.
+func (t *tab) evaluate(body string, result any) error {
 	var out struct {
 		Result struct {
 			Value json.RawMessage `json:"value"`
 		} `json:"result"`
 		ExceptionDetails *struct{} `json:"exceptionDetails"`
 	}
-	if err := t.call("Runtime.evaluate", object{"expression": expression, "returnByValue": true}, &out); err != nil {
+	run := func() error {
+		t.mu.Lock()
+		world := t.world
+		t.mu.Unlock()
+		if world == 0 {
+			var made struct {
+				ExecutionContextID int `json:"executionContextId"`
+			}
+			if err := t.call("Page.createIsolatedWorld", object{"frameId": t.targetID, "worldName": "scrape"}, &made); err != nil {
+				return err
+			}
+			world = made.ExecutionContextID
+			t.setWorld(world)
+		}
+		return t.call("Runtime.evaluate", object{"expression": "(() => {" + lookup + body + "})()", "returnByValue": true, "contextId": world}, &out)
+	}
+	err := run()
+	if err != nil && t.ctx.Err() == nil {
+		// The world ends when the page moves on to another address.
+		t.setWorld(0)
+		err = run()
+	}
+	if err != nil {
+		t.setWorld(0)
 		return err
 	}
 	if out.ExceptionDetails != nil {
@@ -434,10 +490,11 @@ func (t *tab) look() (look, error) {
 	found := "true"
 	if t.request.WaitFor != "" {
 		selector, _ := json.Marshal(t.request.WaitFor)
-		found = "document.querySelector(" + string(selector) + ") !== null"
+		found = "Document.prototype.querySelector.call(document, " + string(selector) + ") !== null"
 	}
 	var l look
-	err := t.evaluate(`({ready: document.readyState, text: document.body ? document.body.innerText.length : 0, links: document.links.length, found: `+found+`})`, &l)
+	err := t.evaluate(`const body = doc("body");
+		return {ready: doc("readyState"), text: body ? body.innerText.length : 0, links: doc("links").length, found: `+found+`}`, &l)
 	return l, err
 }
 
@@ -520,7 +577,7 @@ func (t *tab) scroll() error {
 	last, same := -1, 0
 	for time.Now().Before(end) && same < 3 {
 		var height int
-		if err := t.evaluate(`(() => { const h = Math.floor(document.documentElement.scrollHeight); window.scrollTo(0, h); return h })()`, &height); err != nil {
+		if err := t.evaluate(`const h = Math.floor(doc("documentElement").scrollHeight); window.scrollTo(0, h); return h`, &height); err != nil {
 			return err
 		}
 		if height == last {
@@ -544,11 +601,14 @@ func (t *tab) take() (*Response, error) {
 		Height    int    `json:"height"`
 	}
 	limit, _ := json.Marshal(t.request.MaxBytes)
-	expression := `(() => { const e = document.documentElement, h = e ? e.outerHTML : "", max = ` + string(limit) + `;
+	if err := t.evaluate(`const e = doc("documentElement"), h = e ? e.outerHTML : "", max = `+string(limit)+`;
 		return {html: h.slice(0, max), truncated: h.length > max, url: location.href,
-			width: Math.floor(e ? e.scrollWidth : 0), height: Math.floor(e ? e.scrollHeight : 0)} })()`
-	if err := t.evaluate(expression, &page); err != nil {
+			width: Math.floor(e ? e.scrollWidth : 0), height: Math.floor(e ? e.scrollHeight : 0)}`, &page); err != nil {
 		return nil, err
+	}
+	if int64(len(page.HTML)) > t.request.MaxBytes {
+		// The browser counts characters, and we count bytes.
+		page.HTML, page.Truncated = strings.ToValidUTF8(page.HTML[:t.request.MaxBytes], ""), true
 	}
 	at, err := url.Parse(page.URL)
 	if err != nil || (at.Scheme != "http" && at.Scheme != "https") {
