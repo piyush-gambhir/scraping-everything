@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { asset } from "@/lib/asset";
+import { cn } from "@/lib/utils";
 
 type Value = string | number | string[];
 
@@ -45,7 +46,7 @@ const EXAMPLES: Example[] = [
           className="aspect-[4/3] w-full rounded-md object-cover sm:aspect-[8/9]"
         />
         <div className="flex flex-col items-start gap-3">
-          {mark("brand", "Fernway", "text-sm text-[#6b6b6b]")}
+          {mark("brand", "Fernway", "text-sm text-[#565656]")}
           {mark(
             "title",
             "Ash counter stool, 65\u00a0cm",
@@ -60,13 +61,13 @@ const EXAMPLES: Example[] = [
             {mark(
               "original_price",
               "$165.00",
-              "text-base text-[#6b6b6b] line-through",
+              "text-base text-[#565656] line-through",
             )}
           </div>
           {mark(
             "availability",
             "In stock, ships tomorrow",
-            "text-sm text-[#6b6b6b]",
+            "text-sm text-[#565656]",
           )}
           <span className="mt-2 rounded-md bg-[#171717] px-5 py-2.5 text-sm font-medium text-white">
             Add to basket
@@ -90,20 +91,20 @@ const EXAMPLES: Example[] = [
     },
     page: (mark) => (
       <article className="mx-auto flex max-w-xl flex-col items-start gap-4">
-        {mark("category", "Science", "text-sm font-medium text-[#6b6b6b]")}
+        {mark("category", "Science", "text-sm font-medium text-[#565656]")}
         {mark(
           "headline",
           "A harbour town rebuilds its 1880s tide clock",
-          "font-serif text-3xl leading-[1.12] tracking-[-0.01em] sm:text-4xl",
+          "text-3xl font-semibold leading-[1.08] tracking-[-0.035em] sm:text-4xl",
         )}
         {mark(
           "summary",
           "Volunteers spent two winters recutting the gears by hand from the original drawings.",
-          "text-lg leading-snug text-[#6b6b6b]",
+          "text-lg leading-snug text-[#565656]",
         )}
         <div className="flex flex-wrap items-center gap-4 text-sm">
           {mark("author", "By Ines Okafor", "font-medium")}
-          {mark("publish_date", "14 March 2026", "text-[#6b6b6b]")}
+          {mark("publish_date", "14 March 2026", "text-[#565656]")}
         </div>
         <div className="w-full space-y-2.5 pt-3">
           {[100, 96, 98, 62].map((width) => (
@@ -117,7 +118,7 @@ const EXAMPLES: Example[] = [
         {mark(
           "tags",
           "Tides · Engineering · Restoration",
-          "text-sm text-[#6b6b6b]",
+          "text-sm text-[#565656]",
         )}
       </article>
     ),
@@ -137,13 +138,13 @@ const EXAMPLES: Example[] = [
     },
     page: (mark) => (
       <div className="mx-auto flex max-w-xl flex-col items-start gap-4">
-        {mark("company", "Northlight Maps", "font-medium text-[#6b6b6b]")}
+        {mark("company", "Northlight Maps", "font-medium text-[#565656]")}
         {mark(
           "title",
           "Data engineer",
           "text-3xl font-semibold tracking-[-0.025em] sm:text-4xl",
         )}
-        <div className="flex flex-wrap gap-4 text-[0.9375rem] text-[#6b6b6b]">
+        <div className="flex flex-wrap gap-4 text-[0.9375rem] text-[#565656]">
           {mark("location", "Lisbon or remote")}
           {mark("job_type", "Full-time")}
         </div>
@@ -171,14 +172,13 @@ const EXAMPLES: Example[] = [
   },
 ];
 
+/** Three sample pages. Point at a value to see which field it fills, or the other way round. */
 export function ExtractDemo() {
   const [index, setIndex] = useState(0);
   const [active, setActive] = useState("title");
   const [touched, setTouched] = useState(false);
   const [visible, setVisible] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const example = EXAMPLES[index];
-  const entries = Object.entries(example.data);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -189,30 +189,25 @@ export function ExtractDemo() {
     return () => observer.disconnect();
   }, []);
 
-  // Walks through every field, then moves to the next page.
+  // Walks through the first page's fields once, unless someone takes over.
   useEffect(() => {
     if (touched || !visible) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = setTimeout(() => {
-      const fields = Object.keys(EXAMPLES[index].data);
-      const next = fields.indexOf(active) + 1;
-      if (next < fields.length) {
-        setActive(fields[next]);
-        return;
-      }
-      const nextIndex = (index + 1) % EXAMPLES.length;
-      setIndex(nextIndex);
-      setActive(Object.keys(EXAMPLES[nextIndex].data)[0]);
-    }, 1100);
+    const fields = Object.keys(EXAMPLES[0].data);
+    const next = fields[fields.indexOf(active) + 1];
+    if (!next) return;
+    const timer = setTimeout(() => setActive(next), 1100);
     return () => clearTimeout(timer);
-  }, [active, index, touched, visible]);
+  }, [active, touched, visible]);
 
   // The value lifts off the page and lands in the JSON.
   useEffect(() => {
     if (!visible || !window.matchMedia("(min-width: 64rem)").matches) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const find = (side: string) =>
-      root.current?.querySelector<HTMLElement>(`[data-${side}="${active}"]`);
+      root.current?.querySelector<HTMLElement>(
+        `[data-${side}="${index}-${active}"]`,
+      );
     const from = find("from");
     const to = find("to");
     if (!root.current || !from || !to) return;
@@ -252,31 +247,32 @@ export function ExtractDemo() {
     setActive(field);
   };
 
-  const mark: Mark = (field, children, className = "") => (
-    <button
-      type="button"
-      data-from={field}
-      aria-label={`Show ${field} in the result`}
-      onMouseEnter={() => choose(field)}
-      onFocus={() => choose(field)}
-      onClick={() => choose(field)}
-      className={`-mx-1.5 cursor-pointer rounded px-1.5 py-0.5 text-left outline-[1.5px] transition-[background-color,outline-color] duration-200 ${
-        active === field
-          ? "bg-[#dcf5e6] outline-[#2a9462]"
-          : "outline-transparent hover:bg-[#f0f9f4]"
-      } ${className}`}
-    >
-      {children}
-    </button>
-  );
+  const markFor = (page: number): Mark =>
+    function mark(field, children, className) {
+      return (
+        <button
+          type="button"
+          data-from={`${page}-${field}`}
+          aria-label={`Show ${field} in the result`}
+          onMouseEnter={() => choose(field)}
+          onFocus={() => choose(field)}
+          onClick={() => choose(field)}
+          className={cn(
+            "-mx-1.5 rounded-md px-1.5 py-0.5 text-left transition-colors duration-200 focus-visible:outline-[#14171c]",
+            className,
+            page === index && active === field
+              ? "bg-highlight text-on-accent"
+              : "hover:bg-[#eceeed]",
+          )}
+        >
+          {children}
+        </button>
+      );
+    };
 
   return (
-    <div ref={root} className="frame relative">
-      <div
-        role="group"
-        aria-label="Example page"
-        className="scroll-none flex gap-1 overflow-x-auto px-3 py-2.5"
-      >
+    <div ref={root} className="relative rounded-3xl bg-tint p-2 sm:p-3">
+      <div role="group" aria-label="Example page" className="flex gap-1">
         {EXAMPLES.map((item, itemIndex) => (
           <button
             key={item.label}
@@ -286,56 +282,80 @@ export function ExtractDemo() {
               setIndex(itemIndex);
               choose(Object.keys(item.data)[0]);
             }}
-            className="segment"
+            className="h-11 flex-1 rounded-lg px-1 text-[0.9375rem] font-medium whitespace-nowrap text-soft hover:text-ink aria-pressed:bg-accent aria-pressed:text-on-accent max-sm:text-sm max-[22rem]:text-[0.8125rem] sm:flex-none sm:px-4"
           >
             {item.label}
           </button>
         ))}
       </div>
 
-      <div className="grid lg:grid-cols-2">
-        <div className="flex min-w-0 flex-col bg-white text-[#171717]">
-          <p className="truncate bg-[#f4f4f2] px-5 py-3 font-mono text-xs text-[#6b6b6b]">
-            {example.url}
-          </p>
-          <div className="flex min-h-[23rem] flex-1 flex-col justify-center p-5 sm:p-8 lg:h-[26rem]">
-            {example.page(mark)}
-          </div>
-        </div>
+      {/* The pages share one cell, so switching never moves what is below. */}
+      <div className="mt-2 grid sm:mt-3">
+        {EXAMPLES.map(({ label, url, schema, data, page }, itemIndex) => {
+          const entries = Object.entries(data);
+          return (
+            <div
+              key={label}
+              className={cn(
+                "grid min-w-0 gap-2 [grid-area:1/1] sm:gap-3 lg:grid-cols-2",
+                itemIndex !== index && "invisible",
+              )}
+            >
+              <div className="flex min-w-0 flex-col overflow-hidden rounded-xl bg-white text-[#171717]">
+                <p className="truncate bg-[#e6e9e7] px-5 py-3 font-mono text-xs text-[#4c4f4d]">
+                  {url}
+                </p>
+                <div className="flex min-h-[23rem] flex-1 flex-col justify-center p-5 sm:p-8 lg:h-[26rem]">
+                  {page(markFor(itemIndex))}
+                </div>
+              </div>
 
-        <div className="flex min-w-0 flex-col bg-surface-1">
-          <p className="px-5 py-3 font-mono text-xs text-muted-foreground">
-            {example.schema}.json
-          </p>
-          <div className="flex flex-1 flex-col justify-center px-3 py-5 font-mono text-[0.8125rem] leading-relaxed">
-            <p className="px-2 text-muted-foreground">{"{"}</p>
-            {entries.map(([field, value], entryIndex) => (
-              <button
-                key={field}
-                type="button"
-                data-to={field}
-                aria-label={`Show ${field} on the page`}
-                onMouseEnter={() => choose(field)}
-                onFocus={() => choose(field)}
-                onClick={() => choose(field)}
-                className={`block w-full cursor-pointer rounded-md py-1.5 pr-2 pl-6 text-left break-words transition-colors duration-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${
-                  active === field ? "bg-brand-soft" : ""
-                }`}
-              >
-                <span className="text-muted-foreground">
-                  &quot;{field}&quot;:
-                </span>{" "}
-                <span className={typeof value === "number" ? "text-brand" : ""}>
-                  {Array.isArray(value)
-                    ? `[${value.map((item) => JSON.stringify(item)).join(", ")}]`
-                    : JSON.stringify(value)}
-                </span>
-                {entryIndex < entries.length - 1 ? "," : ""}
-              </button>
-            ))}
-            <p className="px-2 text-muted-foreground">{"}"}</p>
-          </div>
-        </div>
+              <div className="flex min-w-0 flex-col rounded-xl bg-page">
+                <p className="px-5 py-3 font-mono text-xs text-soft">
+                  {schema}.json
+                </p>
+                <div className="flex flex-1 flex-col justify-center px-3 pt-1 pb-5 font-mono text-[0.8125rem] leading-relaxed">
+                  <p className="px-2 text-soft">{"{"}</p>
+                  {entries.map(([field, value], entryIndex) => {
+                    const on = itemIndex === index && active === field;
+                    return (
+                      <button
+                        key={field}
+                        type="button"
+                        data-to={`${itemIndex}-${field}`}
+                        aria-label={`Show ${field} on the page`}
+                        onMouseEnter={() => choose(field)}
+                        onFocus={() => choose(field)}
+                        onClick={() => choose(field)}
+                        className={cn(
+                          "block w-full rounded-md py-1.5 pr-2 pl-6 text-left break-words transition-colors duration-200",
+                          on && "bg-highlight text-on-accent",
+                        )}
+                      >
+                        <span className={on ? undefined : "text-soft"}>
+                          &quot;{field}&quot;:
+                        </span>{" "}
+                        <span
+                          className={
+                            typeof value === "number" && !on
+                              ? "text-accent-ink"
+                              : undefined
+                          }
+                        >
+                          {Array.isArray(value)
+                            ? `[${value.map((item) => JSON.stringify(item)).join(", ")}]`
+                            : JSON.stringify(value)}
+                        </span>
+                        {entryIndex < entries.length - 1 ? "," : ""}
+                      </button>
+                    );
+                  })}
+                  <p className="px-2 text-soft">{"}"}</p>
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
