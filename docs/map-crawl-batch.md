@@ -51,6 +51,8 @@ In a pattern, `*` stands for anything. `/blog/*` matches every address that star
 
 Each page has a `depth`: how many links away from the first page it is. Links to files, such as PDFs and images, are not followed.
 
+If you send `headers`, only pages with the same scheme, host and port as the first page get them. A subdomain does not, and neither does the `https` version of a site that you started with `http`.
+
 ## Send a list
 
 `/v1/batch` reads up to 1000 addresses with the same options.
@@ -60,6 +62,8 @@ curl -N http://127.0.0.1:8080/v1/batch \
   -H "Content-Type: application/json" \
   -d '{ "urls": ["https://example.com", "https://example.org"] }'
 ```
+
+If you send `headers`, every address in the list gets them. Do not mix sites when a header holds a login.
 
 Pages come back in the order they finish. Each has an `index`, which is its place in your list, starting at 0.
 

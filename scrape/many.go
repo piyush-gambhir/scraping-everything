@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/crawl"
+	"github.com/piyush-gambhir/scraping-everything/internal/fetch"
 	"github.com/piyush-gambhir/scraping-everything/internal/page"
 )
 
@@ -52,6 +53,7 @@ func (s *Scraper) Crawl(ctx context.Context, req CrawlRequest, emit func(CrawlRe
 	if err != nil {
 		return nil, bad("url cannot be read")
 	}
+	home := crawl.Normalize(start)
 	started := time.Now()
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -84,6 +86,9 @@ func (s *Scraper) Crawl(ctx context.Context, req CrawlRequest, emit func(CrawlRe
 		go func() {
 			one := req.Request
 			one.URL = next.URL.String()
+			if !fetch.SameOrigin(next.URL, home) {
+				one.Headers = nil // they may hold a login for the first page's site
+			}
 			s.read(ctx, one, true, func(r *reading) {
 				mu.Lock()
 				defer mu.Unlock()

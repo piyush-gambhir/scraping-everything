@@ -2,9 +2,11 @@ package scrape
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -521,6 +523,57 @@ func TestCrawl(t *testing.T) {
 	stop := errors.New("enough")
 	if _, err = s.Crawl(t.Context(), req, func(CrawlResult) error { return stop }); err != stop {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestCrawlSendsHeadersOnlyToTheStart(t *testing.T) {
+	for _, engine := range []Engine{HTTP, Chromium} {
+		t.Run(string(engine), func(t *testing.T) {
+			c := Config{}
+			if engine == Chromium {
+				c = withBrowsers(t)
+			}
+			n := testnet.New(t)
+			var mu sync.Mutex
+			got := map[string]string{}
+			h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/robots.txt" || r.URL.Path == "/favicon.ico" {
+					http.NotFound(w, r)
+					return
+				}
+				scheme := "http"
+				if r.TLS != nil {
+					scheme = "https"
+				}
+				mu.Lock()
+				got[scheme+"://"+r.Host+r.URL.Path] = r.Header.Get("Authorization")
+				mu.Unlock()
+				testnet.Page(words+`<a href="http://a.example/two">1</a><a href="https://a.example/two">2</a>
+					<a href="http://shop.a.example/">3</a><a href="https://shop.a.example/">4</a>`)(w, r)
+			})
+			n.Serve(t, "a.example", h)
+			n.Serve(t, "shop.a.example", h)
+			s := newScraper(t, n, c)
+			// The pretend sites have certificates that nobody trusts.
+			s.direct.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+			if s.chromium != nil {
+				s.chromium.Args = append(s.chromium.Args, "--ignore-certificate-errors")
+			}
+
+			req := NewCrawlRequest("http://a.example:80")
+			req.Engine, req.MaxDepth, req.IncludeSubdomains = engine, 1, true
+			req.Headers = map[string]string{"Authorization": "Bearer x"}
+			if _, err := s.Crawl(t.Context(), req, func(CrawlResult) error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]string{
+				"http://a.example/": "Bearer x", "http://a.example/two": "Bearer x", "https://a.example/two": "",
+				"http://shop.a.example/": "", "https://shop.a.example/": "",
+			}
+			if !maps.Equal(got, want) {
+				t.Errorf("got  %v\nwant %v", got, want)
+			}
+		})
 	}
 }
 
