@@ -60,9 +60,15 @@ The best complete read wins. If a browser adds nothing, the plain read is kept. 
 shell, the plain read is kept when it has something to say, and the read fails when it has not. Every
 attempt is reported, with its engine, time, bytes and outcome.
 
-Reads of one host start at least 250 ms apart, two at a time, or as far apart as its Crawl-delay says. A
-`Retry-After` on a 429 or 503, up to a day, stops all reads of the host until then. A read waits up to 30
-seconds for its turn. If the site wants a longer pause, or the read has less time, the answer is
+Reads of one host start at least 250 ms apart, two at a time, or as far apart as its Crawl-delay says.
+A `Retry-After` on a 429 or 503 is the answer's `retry_after_ms`, up to a day. It also stops the other reads
+of the host, but only:
+
+- for 5 minutes at most, because the answer may be about something that only its own caller did;
+- those that go the same way, direct or through the proxy;
+- those of the same batch or crawl, if the read had `headers` of its own.
+
+A read waits up to 30 seconds for its turn. If the site wants a longer pause, or the read has less time, the answer is
 `rate_limited` with `retry_after_ms`, and the site is not asked.
 
 We identify ourselves with an honest default user agent. There is no fingerprint spoofing, CAPTCHA
@@ -112,6 +118,10 @@ This is the most important part of the program.
   characters, and microdata stops at 5 MB.
 - `SCRAPE_CONCURRENCY` counts pages. Downloads of robots.txt have as many places of their own, and maps half as
   many for their sitemaps.
+- Nobody can take all the places. A batch or a crawl is one caller, whatever it reads, and a caller may not
+  hold more than it leaves free. So one batch gets half of the places for pages, robots.txt files and browsers,
+  a second one gets half of the rest, and a single read finds one. The two places of a host go to whoever has
+  fewest of them, and a read that waits for another place gives its own back.
 - What is remembered about sites is limited in bytes: robots.txt rules for an hour and at most 32 MB.
 - Browser contexts are per read: no shared cookies, storage or cache. Chromium's sandbox stays on
   unless the operator turns it off explicitly for a container that cannot support it.

@@ -10,7 +10,7 @@ Each setting also has a [command line flag](cli.md), apart from the secrets. Sec
 | --- | --- |
 | `SCRAPE_LISTEN` | Address and port of the HTTP API. Default `127.0.0.1:8080` |
 | `SCRAPE_TOKEN` | Secret. The token that callers must send. Required for any address other than your own machine |
-| `SCRAPE_CONCURRENCY` | How many pages to read at once. Default 8. As many `robots.txt` files may be read beside them |
+| `SCRAPE_CONCURRENCY` | How many pages to read at once. Default 8. As many `robots.txt` files may be read beside them. One batch or crawl gets at most half, so that there is room for others |
 | `SCRAPE_CACHE_BYTES` | Memory for recent pages, used by `max_age_ms`. Default 64 MB. `0` turns it off |
 
 ## Reading
@@ -25,7 +25,7 @@ Each setting also has a [command line flag](cli.md), apart from the secrets. Sec
 
 | Variable | Meaning |
 | --- | --- |
-| `SCRAPE_BROWSERS` | How many browsers to run at once. Default 2 |
+| `SCRAPE_BROWSERS` | How many browsers to run at once. Default 2. One batch or crawl gets at most half, but always one |
 | `SCRAPE_CHROMIUM_PATH` | Where Chromium is, if it is not found by itself |
 | `SCRAPE_CHROMIUM_NO_SANDBOX` | Turns off Chromium's own protection. Only for containers that cannot support it |
 | `SCRAPE_BLOOD_PATH` | Where Blood Browser is. It is off unless this is set |

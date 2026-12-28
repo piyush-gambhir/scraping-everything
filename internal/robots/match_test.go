@@ -107,7 +107,7 @@ var ourVectors = []vector{
 func TestMatching(t *testing.T) {
 	for _, v := range append(rfcVectors, ourVectors...) {
 		u := mustParse("https://a.example" + v.path)
-		if got := New(v.agent+"/1.0").parse(u, []byte(v.robots)).Allowed(u); got != v.allowed {
+		if got := New(v.agent+"/1.0", 2).parse(u, []byte(v.robots)).Allowed(u); got != v.allowed {
 			t.Errorf("%s: %s allowed %v, want %v by\n%s", v.name, v.path, got, v.allowed, v.robots)
 		}
 	}
@@ -123,7 +123,7 @@ func TestCrawlDelay(t *testing.T) {
 		"User-agent: *\nCrawl-delay: NaN":                                          0,
 		"User-agent: *\nCrawl-delay: 1e300":                                        maxCrawlDelay,
 	} {
-		if got := New("foo/1").parse(mustParse("https://a.example/"), []byte(body)).CrawlDelay; got != want {
+		if got := New("foo/1", 2).parse(mustParse("https://a.example/"), []byte(body)).CrawlDelay; got != want {
 			t.Errorf("%q: got %v, want %v", body, got, want)
 		}
 	}
@@ -133,7 +133,7 @@ func TestCrawlDelay(t *testing.T) {
 func TestCutFile(t *testing.T) {
 	head := "User-agent: *\nDisallow: /a\n"
 	body := head + strings.Repeat("#", MaxBytes-len(head)-len("\nDisallow: /")) + "\nDisallow: /private"
-	rules := New("foo/1").parse(mustParse("https://a.example/"), []byte(body[:MaxBytes]))
+	rules := New("foo/1", 2).parse(mustParse("https://a.example/"), []byte(body[:MaxBytes]))
 	if !rules.Allowed(mustParse("https://a.example/b")) || rules.Allowed(mustParse("https://a.example/a")) {
 		t.Error("the last line was not left out")
 	}

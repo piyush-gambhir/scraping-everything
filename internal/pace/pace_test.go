@@ -3,6 +3,7 @@ package pace
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -16,19 +17,19 @@ func TestGapAndCrawlDelay(t *testing.T) {
 		start := time.Now()
 		var at []time.Duration
 		for _, delay := range []time.Duration{0, 0, 20 * time.Second, 20 * time.Second, 0} {
-			done, err := p.Wait(t.Context(), "a.example", delay, false)
+			turn, err := p.Wait(t.Context(), "a.example", Lane{}, delay)
 			if err != nil {
 				t.Fatal(err)
 			}
 			at = append(at, time.Since(start)/time.Second)
-			done()
+			turn.Done()
 		}
 		if want := []time.Duration{0, 1, 2, 22, 42}; !slices.Equal(at, want) {
 			t.Errorf("reads started after %d seconds, want %d", at, want)
 		}
 		before := time.Now()
-		done, _ := p.Wait(t.Context(), "b.example", 0, false)
-		done()
+		turn, _ := p.Wait(t.Context(), "b.example", Lane{}, 0)
+		turn.Done()
 		if time.Since(before) != 0 {
 			t.Error("one host held up another")
 		}
@@ -40,9 +41,9 @@ func TestTooLongToWait(t *testing.T) {
 		p := Pacer{MaxWait: 30 * time.Second, PerHost: 1}
 		start := time.Now()
 		read := func(ctx context.Context) error {
-			done, err := p.Wait(ctx, "a.example", time.Minute, false)
+			turn, err := p.Wait(ctx, "a.example", Lane{}, time.Minute)
 			if err == nil {
-				done()
+				turn.Done()
 			}
 			return err
 		}
@@ -72,25 +73,25 @@ func TestPause(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := Pacer{MaxWait: 30 * time.Second, PerHost: 10}
 		start := time.Now()
-		p.Pause("A.example", 5*time.Second)
-		p.Pause("a.example", 5*time.Second) // two answers to two reads are one wish
-		p.Pause("a.example", 2*time.Second)
-		if p.Paused("a.example") != 5*time.Second || p.Paused("b.example") != 0 {
-			t.Errorf("paused for %v and %v", p.Paused("a.example"), p.Paused("b.example"))
+		p.Pause("A.example", Lane{}, 5*time.Second)
+		p.Pause("a.example", Lane{}, 5*time.Second) // two answers to two reads are one wish
+		p.Pause("a.example", Lane{}, 2*time.Second)
+		if p.Paused("a.example", Lane{}) != 5*time.Second || p.Paused("b.example", Lane{}) != 0 {
+			t.Errorf("paused for %v and %v", p.Paused("a.example", Lane{}), p.Paused("b.example", Lane{}))
 		}
 		var all sync.WaitGroup
 		for range 3 {
 			all.Go(func() {
-				if _, err := p.Wait(t.Context(), "a.example", 0, false); err != nil || time.Since(start) != 5*time.Second {
+				if _, err := p.Wait(t.Context(), "a.example", Lane{}, 0); err != nil || time.Since(start) != 5*time.Second {
 					t.Errorf("a read started after %v, %v", time.Since(start), err)
 				}
 			})
 		}
 		// One that is already waiting hears about a longer pause.
 		all.Go(func() {
-			p.Wait(t.Context(), "c.example", 10*time.Second, false)
-			go func() { time.Sleep(time.Second); p.Pause("c.example", 20*time.Second) }()
-			if _, err := p.Wait(t.Context(), "c.example", 0, false); err != nil || time.Since(start) != 21*time.Second {
+			p.Wait(t.Context(), "c.example", Lane{}, 10*time.Second)
+			go func() { time.Sleep(time.Second); p.Pause("c.example", Lane{}, 20*time.Second) }()
+			if _, err := p.Wait(t.Context(), "c.example", Lane{}, 0); err != nil || time.Since(start) != 21*time.Second {
 				t.Errorf("a read started after %v, %v", time.Since(start), err)
 			}
 		})
@@ -101,14 +102,14 @@ func TestPause(t *testing.T) {
 func TestPerHostAndCancel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := Pacer{PerHost: 1}
-		done, _ := p.Wait(t.Context(), "A.example", 0, false)
+		turn, _ := p.Wait(t.Context(), "A.example", Lane{}, 0)
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		if _, err := p.Wait(ctx, "a.example", 0, false); err == nil {
+		if _, err := p.Wait(ctx, "a.example", Lane{}, 0); err == nil {
 			t.Error("two reads of one host ran at once")
 		}
-		done()
-		if _, err := p.Wait(t.Context(), "a.example", 0, false); err != nil {
+		turn.Done()
+		if _, err := p.Wait(t.Context(), "a.example", Lane{}, 0); err != nil {
 			t.Error(err)
 		}
 	})
@@ -117,22 +118,103 @@ func TestPerHostAndCancel(t *testing.T) {
 func TestCancelledWaitsLeaveNoGap(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := Pacer{Gap: 10 * time.Second, MaxWait: 30 * time.Second, PerHost: 2}
-		done, _ := p.Wait(t.Context(), "a.example", 0, false)
-		done()
+		turn, _ := p.Wait(t.Context(), "a.example", Lane{}, 0)
+		turn.Done()
 		start := time.Now()
 		var all sync.WaitGroup
 		for range 30 {
 			all.Go(func() {
 				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 				defer cancel()
-				if _, err := p.Wait(ctx, "a.example", 0, false); err == nil {
+				if _, err := p.Wait(ctx, "a.example", Lane{}, 0); err == nil {
 					t.Error("a read started too early")
 				}
 			})
 		}
 		all.Wait()
-		if _, err := p.Wait(t.Context(), "a.example", 0, false); err != nil || time.Since(start) != 10*time.Second {
+		if _, err := p.Wait(t.Context(), "a.example", Lane{}, 0); err != nil || time.Since(start) != 10*time.Second {
 			t.Errorf("the next read started after %v, %v", time.Since(start), err)
 		}
+	})
+}
+
+// TestPausesOfOthers looks at who has to keep to a pause.
+func TestPausesOfOthers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := Pacer{Gap: time.Second, MaxWait: 30 * time.Second, PerHost: 2}
+		p.Pause("a.example", Lane{Caller: "batch"}, 20*time.Second)
+		p.Pause("a.example", Lane{Proxied: true}, 24*time.Hour)
+		start := time.Now()
+		var all sync.WaitGroup
+		// All that wait for the end of a pause may not take the places of those who need not.
+		for range 5 {
+			all.Go(func() {
+				turn, err := p.Wait(t.Context(), "a.example", Lane{Caller: "batch"}, 0)
+				if err != nil || time.Since(start) < 20*time.Second {
+					t.Errorf("a read started after %v, %v", time.Since(start), err)
+				}
+				turn.Done()
+			})
+		}
+		synctest.Wait()
+		if turn, err := p.Wait(t.Context(), "a.example", Lane{Caller: "other"}, 0); err != nil || time.Since(start) != 0 {
+			t.Errorf("another caller waited %v, %v", time.Since(start), err)
+		} else {
+			turn.Done()
+		}
+		if left := p.Paused("a.example", Lane{Caller: "other", Proxied: true}); left != maxPause {
+			t.Errorf("one answer stops everyone for %v", left)
+		}
+		all.Wait()
+	})
+}
+
+func TestTurnsCanBeGivenBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := Pacer{MaxWait: 30 * time.Second, PerHost: 1}
+		for range 2 {
+			turn, err := p.Wait(t.Context(), "a.example", Lane{}, time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			turn.GiveBack()
+		}
+	})
+}
+
+func TestHostsAreForgotten(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := Pacer{PerHost: 1}
+		for i := range 50_000 {
+			p.Pause(fmt.Sprint(i), Lane{}, time.Hour)
+		}
+		if n := len(p.hosts); n > 2*maxHosts {
+			t.Errorf("%d hosts are remembered", n)
+		}
+	})
+}
+
+// TestABusyHostIsShared lets a batch wait for one host with everything it has, and then one other caller.
+func TestABusyHostIsShared(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := Pacer{Gap: 250 * time.Millisecond, MaxWait: 30 * time.Second, PerHost: 2}
+		read := func(caller string) {
+			turn, err := p.Wait(t.Context(), "a.example", Lane{Caller: caller}, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Second)
+			turn.Done()
+		}
+		start := time.Now()
+		var all sync.WaitGroup
+		for range 100 {
+			all.Go(func() { read("batch") })
+		}
+		synctest.Wait()
+		if read("other"); time.Since(start) > 3*time.Second {
+			t.Errorf("the other caller had its page after %v", time.Since(start))
+		}
+		all.Wait()
 	})
 }

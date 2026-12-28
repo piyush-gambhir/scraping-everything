@@ -22,6 +22,7 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/llm"
 	"github.com/piyush-gambhir/scraping-everything/internal/netguard"
 	"github.com/piyush-gambhir/scraping-everything/internal/pace"
+	"github.com/piyush-gambhir/scraping-everything/internal/places"
 	"github.com/piyush-gambhir/scraping-everything/internal/robots"
 	"github.com/piyush-gambhir/scraping-everything/internal/worker"
 )
@@ -98,9 +99,10 @@ type Scraper struct {
 	blood    *browser.Engine
 	chromium *browser.Engine
 	cache    *cache
-	// slots are the places for pages, lookups those for robots.txt and maps those for sitemaps. A
-	// page may need a robots.txt while it has its place, so they cannot share.
-	slots, lookups, maps chan struct{}
+	// slots are the places for pages. No caller gets all of them.
+	slots *places.Places
+	// maps are the places for reading sitemaps. A caller needs only one.
+	maps chan struct{}
 
 	proxySpent atomic.Int64
 	ctx        context.Context
@@ -132,12 +134,12 @@ func New(c Config) (*Scraper, error) {
 	s := &Scraper{
 		config: c,
 		guard:  &netguard.Guard{AllowPrivate: c.AllowPrivateNetworks, Ports: append([]uint16{80, 443}, c.AllowedPorts...)},
-		robots: robots.New(c.UserAgent),
+		// A page may need a robots.txt while it has its place, so those have places of their own.
+		robots: robots.New(c.UserAgent, c.Concurrency),
 		pacer:  &pace.Pacer{Gap: 250 * time.Millisecond, MaxWait: 30 * time.Second, PerHost: 2},
 		cache:  newCache(c.CacheBytes),
 
-		slots:   make(chan struct{}, c.Concurrency),
-		lookups: make(chan struct{}, c.Concurrency),
+		slots: places.New(int64(c.Concurrency)),
 		// A sitemap is much larger than a page.
 		maps: make(chan struct{}, max(1, c.Concurrency/2)),
 	}
@@ -176,7 +178,7 @@ func (s *Scraper) Close() {
 func (s *Scraper) ProxyBytes() int64 { return s.proxySpent.Load() }
 
 // Active is how many pages are being read now.
-func (s *Scraper) Active() int { return len(s.slots) }
+func (s *Scraper) Active() int { return int(s.slots.Used()) }
 
 func fillProxy(template, country, session string) string {
 	return strings.NewReplacer("{country}", url.PathEscape(strings.ToLower(country)), "{session}", session).Replace(template)
@@ -209,7 +211,9 @@ func (s *Scraper) Scrape(ctx context.Context, req Request) (*Result, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
-	return s.read(ctx, req, how{}).result, nil
+	r := s.read(ctx, req, how{})
+	defer r.deliver()
+	return r.result, nil
 }
 
 // enter waits for one of the places. Give it back with leave.

@@ -35,6 +35,8 @@ const (
 type Request struct {
 	Engine *Engine
 	URL    *url.URL
+	// Caller shares the browsers with others. All reads of a batch have the same one.
+	Caller any
 	Route  egress.Route
 	// Headers go to requests for the origin of URL only.
 	Headers    map[string]string
@@ -64,7 +66,7 @@ func (p *Pool) Read(ctx context.Context, r Request) (resp *Response, bytes int64
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	defer context.AfterFunc(p.ctx, func() { cancel(context.Canceled) })()
-	b, err := p.acquire(ctx, r.Engine)
+	b, err := p.acquire(ctx, r.Engine, r.Caller)
 	if err != nil {
 		return nil, 0, err
 	}

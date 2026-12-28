@@ -22,6 +22,7 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/fetch"
 	"github.com/piyush-gambhir/scraping-everything/internal/llm"
 	"github.com/piyush-gambhir/scraping-everything/internal/pace"
+	"github.com/piyush-gambhir/scraping-everything/internal/places"
 	"github.com/piyush-gambhir/scraping-everything/internal/robots"
 	"github.com/piyush-gambhir/scraping-everything/internal/worker"
 )
@@ -31,10 +32,11 @@ const robotsTimeout = 10 * time.Second
 
 // reading is one page on its way through the steps of docs/design.md.
 type reading struct {
-	s       *Scraper
-	req     Request
-	how     how
-	deliver func()
+	s   *Scraper
+	req Request
+	how how
+	who any // shares places with others
+	share
 	url     *url.URL
 	started time.Time
 	result  *Result
@@ -43,8 +45,11 @@ type reading struct {
 	proxyBytes atomic.Int64
 
 	// A browser asks permit about a page's next address while other steps may still be running.
-	mu    sync.Mutex
-	rules map[string]*robots.Rules
+	mu sync.Mutex
+	// asked are the ways by which robots.txt files were read. Rules can take megabytes, so a read that
+	// waits does not hold on to them.
+	asked map[string]egress.Route
+	delay time.Duration // what the page's own robots.txt asks for
 	// refused is set when the direct read was turned away because of our address.
 	refused bool
 }
@@ -54,9 +59,12 @@ type how struct {
 	// patient reads wait for their turn as long as it takes, and their time starts after that.
 	// Crawls and batches are patient.
 	patient bool
+	// caller is the same for all reads of a batch or a crawl, so that they share places as one. A read
+	// without one is a caller of its own.
+	caller any
 	// undelivered are the places for pages that are being read or whose results the caller has not
-	// taken yet. The caller gives a place back with deliver.
-	undelivered chan struct{}
+	// taken yet.
+	undelivered *places.Places
 	// links asks for the addresses that the page links to, for a crawl.
 	links bool
 	// model asks for the page as a model should see it.
@@ -99,20 +107,23 @@ func (d *document) empty() bool {
 	return d.html && d.answer.Characters == 0 && d.answer.Images == 0 && d.screenshot == ""
 }
 
-// read reads one page. The request must be valid.
+// read reads one page. The request must be valid. Call deliver when the caller has the result.
 func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer context.AfterFunc(s.ctx, cancel)()
 
-	r := &reading{s: s, req: req, how: how, deliver: func() {}, started: time.Now(), rules: map[string]*robots.Rules{}}
+	r := &reading{s: s, req: req, how: how, started: time.Now(), asked: map[string]egress.Route{}}
+	if r.who = how.caller; r.who == nil {
+		r.who = r
+	}
 	r.result = &Result{URL: req.URL, FetchedAt: r.started.UTC(), Attempts: []Attempt{}}
+	defer r.finish()
 	if s.cache.get(r) {
 		return r
 	}
 
-	release, err := r.run(ctx)
-	defer release()
+	err := r.run(ctx)
 	r.result.Usage.DurationMS = time.Since(r.started).Milliseconds()
 	r.result.Usage.ProxyBytes = r.proxyBytes.Load()
 	s.proxySpent.Add(r.proxyBytes.Load())
@@ -134,9 +145,8 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 	return r
 }
 
-// run waits for a place and reads the page. release gives the place back.
-func (r *reading) run(ctx context.Context) (release func(), err error) {
-	release = func() {}
+// run waits for a place and reads the page.
+func (r *reading) run(ctx context.Context) (err error) {
 	defer func() {
 		// The decoders meet pages that nobody has tried them on.
 		if p := recover(); p != nil {
@@ -145,11 +155,11 @@ func (r *reading) run(ctx context.Context) (release func(), err error) {
 	}()
 	u, err := parseURL(r.req.URL)
 	if err != nil {
-		return release, fault.New(fault.InvalidURL, "the address cannot be read")
+		return fault.New(fault.InvalidURL, "the address cannot be read")
 	}
 	r.url = u
 	if err := r.s.guard.CheckURL(u); err != nil {
-		return release, err
+		return err
 	}
 
 	wait := ctx
@@ -161,26 +171,17 @@ func (r *reading) run(ctx context.Context) (release func(), err error) {
 	}
 	first, second, err := r.routes()
 	if err != nil {
-		return release, err
+		return err
 	}
 	err = r.permit(ctx, u, *first)
 	if err != nil && !(r.wasRefused() && second != nil) {
-		return release, err
+		return err
 	}
 
-	var delay time.Duration
-	r.mu.Lock()
-	if rules := r.rules[origin(u)]; rules != nil {
-		delay = rules.CrawlDelay
+	// With an error, only the proxy is left to try.
+	if err := r.turn(wait, err != nil || first.Upstream != nil); err != nil {
+		return err
 	}
-	r.mu.Unlock()
-	// With an error, only the proxy is left to try. That does not wait for a pause, neither here nor when
-	// the page itself is refused.
-	leave, waitErr := r.turn(wait, delay, err != nil)
-	if waitErr != nil {
-		return release, waitErr
-	}
-	release = leave
 	if r.how.patient {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, r.req.timeout())
@@ -192,14 +193,17 @@ func (r *reading) run(ctx context.Context) (release func(), err error) {
 		doc, err = r.climb(ctx, *first)
 	}
 	if err != nil && r.wasRefused() && second != nil {
+		if wait := r.s.pacer.Paused(u.Hostname(), r.lane(true)); wait > 0 {
+			return tooSoon(wait)
+		}
 		if doc, err = nil, r.permit(ctx, u, *second); err == nil {
 			doc, err = r.climb(ctx, *second)
 		}
 	}
 	if err != nil {
-		return release, err
+		return err
 	}
-	return release, r.fill(ctx, doc)
+	return r.fill(ctx, doc)
 }
 
 // tooSoon is the error for a site that wants no read yet.
@@ -209,13 +213,28 @@ func tooSoon(in time.Duration) *fault.Error {
 	return e
 }
 
-// obey keeps to a Retry-After, for every read of the host. It returns the wait in the header.
-func (s *Scraper) obey(host string, header http.Header) time.Duration {
+// obey keeps to a Retry-After, for every read of the lane. It returns the wait in the header.
+func (s *Scraper) obey(host string, lane pace.Lane, header http.Header) time.Duration {
 	wait := retryAfter(header.Get("Retry-After"), time.Now())
 	if wait > 0 {
-		s.pacer.Pause(host, wait)
+		s.pacer.Pause(host, lane, wait)
 	}
 	return wait
+}
+
+func (r *reading) lane(proxied bool) pace.Lane { return pace.Lane{Caller: r.who, Proxied: proxied} }
+
+// obey is for an answer to this read.
+func (r *reading) obey(host string, proxied bool, header http.Header) time.Duration {
+	lane := pace.Lane{Proxied: proxied}
+	if len(r.req.Headers) > 0 {
+		// It may be about a login in the headers, which others do not send. Only the rest of the batch or
+		// crawl does.
+		if lane.Caller = r.how.caller; lane.Caller == nil {
+			return retryAfter(header.Get("Retry-After"), time.Now())
+		}
+	}
+	return r.s.obey(host, lane, header)
 }
 
 // maxRetryAfter keeps a nonsense date from blocking a site for good.
@@ -232,50 +251,45 @@ func retryAfter(value string, now time.Time) time.Duration {
 	return min(max(wait, 0), maxRetryAfter)
 }
 
-// turn waits for the site, for room among the results that the caller has not taken yet, and for a
-// place among all reads.
-func (r *reading) turn(ctx context.Context, delay time.Duration, evenPaused bool) (leave func(), err error) {
-	host := r.url.Hostname()
+// turn waits for the site and for everything that is shared with other reads.
+func (r *reading) turn(ctx context.Context, proxied bool) (err error) {
 	for {
-		done, err := r.s.pacer.Wait(ctx, host, delay, evenPaused)
-		if later, ok := errors.AsType[*pace.Later](err); ok {
-			return nil, tooSoon(later.In)
+		if r.share.turn, err = r.wait(ctx, proxied); err != nil {
+			return err
 		}
-		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, fault.New(fault.RateLimited, "other reads of this site are still waiting for their turn")
+		if r.takePlaces(over) == nil {
+			return nil
 		}
-		if err != nil {
-			return nil, err
+		// Others may want this site while we wait for a place, so they go first.
+		r.share.turn.GiveBack()
+		r.share.turn = nil
+		if err := r.takePlaces(ctx); err != nil {
+			return err
 		}
-		if r.how.undelivered != nil {
-			select {
-			case r.how.undelivered <- struct{}{}:
-				r.deliver = func() { <-r.how.undelivered }
-			default:
-				// A slow caller must not hold up others who want the same site.
-				done()
-				back, err := enter(ctx, r.how.undelivered)
-				if err != nil {
-					return nil, err
-				}
-				back()
-				continue
-			}
+		// Now others wait for our place, so the site has to be ready soon.
+		soon, cancel := context.WithTimeout(ctx, time.Second)
+		r.share.turn, err = r.wait(soon, proxied)
+		cancel()
+		if err == nil {
+			return nil
 		}
-		free, err := enter(ctx, r.s.slots)
-		if err != nil {
-			done()
-			return nil, err
-		}
-		if evenPaused || r.s.pacer.Paused(host) == 0 {
-			return func() { free(); done() }, nil
-		}
-		// The site asked for a pause while we waited for the place.
-		free()
-		done()
 		r.deliver()
-		r.deliver = func() {}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 	}
+}
+
+// wait waits until the site may be read.
+func (r *reading) wait(ctx context.Context, proxied bool) (*pace.Turn, error) {
+	turn, err := r.s.pacer.Wait(ctx, r.url.Hostname(), r.lane(proxied), r.delay)
+	if later, ok := errors.AsType[*pace.Later](err); ok {
+		return nil, tooSoon(later.In)
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, fault.New(fault.RateLimited, "other reads of this site are still waiting for their turn")
+	}
+	return turn, err
 }
 
 // routes returns the way to try first, and the one to try if the first is refused by address.
@@ -305,22 +319,20 @@ func (r *reading) permit(ctx context.Context, u *url.URL, route egress.Route) er
 		return nil
 	}
 	r.mu.Lock()
-	rules := r.rules[origin(u)]
+	if before, ok := r.asked[origin(u)]; ok {
+		route = before
+	}
 	r.mu.Unlock()
-	if rules == nil {
-		var err error
-		rules, err = r.s.rules(ctx, u, route)
-		r.mu.Lock()
-		if err != nil {
-			f := fault.From(err, fault.Internal)
-			r.refused = r.refused || route.Upstream == nil && refusedByAddress(f)
-		} else {
-			r.rules[origin(u)] = rules
-		}
-		r.mu.Unlock()
-		if err != nil {
-			return err
-		}
+	rules, err := r.s.rules(ctx, r.who, u, route)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err != nil {
+		r.refused = r.refused || route.Upstream == nil && refusedByAddress(fault.From(err, fault.Internal))
+		return err
+	}
+	r.asked[origin(u)] = route
+	if origin(u) == origin(r.url) {
+		r.delay = rules.CrawlDelay
 	}
 	if !rules.Allowed(u) {
 		return fault.New(fault.RobotsDisallowed, "robots.txt does not allow %s", u.Path)
@@ -328,13 +340,8 @@ func (r *reading) permit(ctx context.Context, u *url.URL, route egress.Route) er
 	return nil
 }
 
-func (s *Scraper) rules(ctx context.Context, u *url.URL, route egress.Route) (*robots.Rules, error) {
-	return s.robots.Rules(ctx, u, route.Upstream != nil, func(ctx context.Context, u *url.URL) (int, []byte, error) {
-		leave, err := enter(ctx, s.lookups)
-		if err != nil {
-			return 0, nil, err
-		}
-		defer leave()
+func (s *Scraper) rules(ctx context.Context, who any, u *url.URL, route egress.Route) (*robots.Rules, error) {
+	return s.robots.Rules(ctx, who, u, route.Upstream != nil, func(ctx context.Context, u *url.URL) (int, []byte, error) {
 		ctx, cancel := context.WithTimeout(ctx, robotsTimeout)
 		defer cancel()
 		resp, err := s.get(ctx, fetch.Request{URL: u, MaxBytes: robots.MaxBytes, Route: route})
@@ -342,7 +349,7 @@ func (s *Scraper) rules(ctx context.Context, u *url.URL, route egress.Route) (*r
 			return 0, nil, err
 		}
 		if resp.Status == http.StatusTooManyRequests || resp.Status == http.StatusServiceUnavailable {
-			s.obey(u.Hostname(), resp.Header)
+			s.obey(u.Hostname(), pace.Lane{Proxied: route.Upstream != nil}, resp.Header)
 		}
 		return resp.Status, resp.Body, nil
 	})
@@ -484,7 +491,7 @@ func (r *reading) try(ctx context.Context, engine Engine, route egress.Route, mo
 	case err != nil:
 		f := fault.From(err, fault.Internal)
 		if doc != nil && (doc.status == http.StatusTooManyRequests || doc.status == http.StatusServiceUnavailable) {
-			f.RetryAfterMS = r.s.obey(doc.url.Hostname(), doc.header).Milliseconds()
+			f.RetryAfterMS = r.obey(doc.url.Hostname(), attempt.Proxied, doc.header).Milliseconds()
 		}
 		err = f
 		attempt.Outcome = string(f.Code)
@@ -568,7 +575,7 @@ func (r *reading) open(ctx context.Context, engine Engine, route egress.Route) (
 		return nil, 0, fault.New(fault.BrowserUnavailable, "%s is not installed", engine)
 	}
 	resp, size, err := r.s.browsers.Read(ctx, browser.Request{
-		Engine: installed, URL: r.url, Route: route, Headers: r.req.Headers, MaxBytes: r.req.MaxBytes,
+		Engine: installed, URL: r.url, Caller: r.who, Route: route, Headers: r.req.Headers, MaxBytes: r.req.MaxBytes,
 		WaitFor: r.req.WaitFor, Scroll: r.req.Scroll, Screenshot: r.req.wants(Screenshot),
 		OnNavigate: func(ctx context.Context, to *url.URL) error { return r.follow(ctx, to, route) },
 	})
@@ -587,7 +594,7 @@ func (r *reading) follow(ctx context.Context, to *url.URL, route egress.Route) e
 	if err := r.s.guard.CheckURL(to); err != nil {
 		return err
 	}
-	if wait := r.s.pacer.Paused(to.Hostname()); wait > 0 && route.Upstream == nil {
+	if wait := r.s.pacer.Paused(to.Hostname(), r.lane(route.Upstream != nil)); wait > 0 {
 		return tooSoon(wait)
 	}
 	return r.permit(ctx, to, route)

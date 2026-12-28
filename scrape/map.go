@@ -11,6 +11,7 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/egress"
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/fetch"
+	"github.com/piyush-gambhir/scraping-everything/internal/pace"
 	"github.com/piyush-gambhir/scraping-everything/internal/sitemap"
 )
 
@@ -63,7 +64,7 @@ func (s *Scraper) Map(ctx context.Context, req MapRequest) (*MapResult, error) {
 	home := &url.URL{Scheme: start.Scheme, Host: start.Host, Path: "/"}
 	direct := egress.Route{Guard: s.guard}
 	sitemaps := []string{home.JoinPath("sitemap.xml").String(), home.JoinPath("sitemap_index.xml").String()}
-	rules, err := s.rules(ctx, start, direct)
+	rules, err := s.rules(ctx, out, start, direct)
 	if err != nil {
 		return fail(err)
 	}
@@ -75,11 +76,11 @@ func (s *Scraper) Map(ctx context.Context, req MapRequest) (*MapResult, error) {
 		return fail(err)
 	}
 	sitemap.Walk(ctx, sitemaps, func(ctx context.Context, u *url.URL) []byte {
-		leave, err := s.pacer.Wait(ctx, u.Hostname(), rules.CrawlDelay, false)
+		turn, err := s.pacer.Wait(ctx, u.Hostname(), pace.Lane{Caller: out}, rules.CrawlDelay)
 		if err != nil {
 			return nil
 		}
-		defer leave()
+		defer turn.Done()
 		resp, err := s.get(ctx, fetch.Request{URL: u, MaxBytes: sitemap.MaxBytes, Route: direct})
 		if err != nil || resp.Status != http.StatusOK {
 			return nil
@@ -92,6 +93,7 @@ func (s *Scraper) Map(ctx context.Context, req MapRequest) (*MapResult, error) {
 		page := NewRequest(home.String())
 		page.Formats = []Format{Links}
 		r := s.read(ctx, page, how{})
+		defer r.deliver()
 		out.Error = r.result.Error
 		if r.result.OK {
 			add(r.result.FinalURL)

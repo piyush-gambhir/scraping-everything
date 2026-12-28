@@ -24,6 +24,7 @@ func (s *Scraper) Extract(ctx context.Context, req ExtractRequest) (*ExtractResu
 	}
 	out := &ExtractResult{Problems: []string{}}
 	r := s.read(ctx, req.Request, how{model: true})
+	defer r.deliver()
 	out.Page = *r.result
 	out.Page.Truncated = out.Page.Truncated || r.cut
 	if !out.Page.OK {

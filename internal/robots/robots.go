@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/places"
 )
 
 const (
@@ -56,7 +57,8 @@ type Fetch func(ctx context.Context, u *url.URL) (status int, body []byte, err e
 
 // Checker keeps the rules of recently seen sites.
 type Checker struct {
-	token string
+	token     string
+	downloads *places.Places
 
 	mu    sync.Mutex
 	sites map[string]*site
@@ -64,18 +66,20 @@ type Checker struct {
 }
 
 type site struct {
-	// busy is a lock that one can stop waiting for: whoever has it may be downloading.
-	busy    chan struct{}
 	rules   *Rules
 	err     error
 	expires time.Time
-
-	size int // belongs to the checker's lock
+	// loading is true while somebody downloads the file. Waiting for a place to do so does not count,
+	// because the next caller may get one sooner.
+	loading bool
+	// news is closed when a download has ended, well or not. Then there is a new one.
+	news chan struct{}
+	size int
 }
 
-// New returns a checker for a user agent string.
-func New(userAgent string) *Checker {
-	return &Checker{token: Token(userAgent), sites: map[string]*site{}}
+// New returns a checker for a user agent string. It downloads a number of files at once.
+func New(userAgent string, downloads int) *Checker {
+	return &Checker{token: Token(userAgent), downloads: places.New(int64(downloads)), sites: map[string]*site{}}
 }
 
 var compatible = regexp.MustCompile(`(?i)compatible;\s*([^/;)\s]+)`)
@@ -95,35 +99,78 @@ var ErrBusy = errors.New("too many requests")
 
 // Rules returns the rules for the site of u, downloading them if needed. The error is
 // robots_unavailable when the site could not say. Answers through a proxy are kept apart, because a
-// site may answer another address differently.
-func (c *Checker) Rules(ctx context.Context, u *url.URL, proxied bool, fetch Fetch) (*Rules, error) {
+// site may answer another address differently. who shares the places for downloads with others.
+func (c *Checker) Rules(ctx context.Context, who any, u *url.URL, proxied bool, fetch Fetch) (*Rules, error) {
 	key := u.Scheme + "://" + strings.ToLower(u.Host)
 	if proxied {
 		key = "proxied " + key
 	}
 	s := c.site(key)
-	select {
-	case s.busy <- struct{}{}:
-		defer func() { <-s.busy }()
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	for {
+		c.mu.Lock()
+		if time.Now().Before(s.expires) {
+			defer c.mu.Unlock()
+			return s.rules, s.err
+		}
+		loading, news := s.loading, s.news
+		c.mu.Unlock()
+		if loading {
+			select {
+			case <-news:
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		place := c.downloads.Ask(who, 1)
+		select {
+		case <-place.Granted():
+		case <-news:
+			place.Leave()
+			continue
+		case <-ctx.Done():
+			place.Leave()
+			return nil, ctx.Err()
+		}
+		rules, done, err := c.download(ctx, key, s, u, fetch)
+		place.Leave()
+		if done {
+			return rules, err
+		}
 	}
-	if time.Now().Before(s.expires) {
-		return s.rules, s.err
+}
+
+// download reads the file, unless somebody else has begun to or is done. Then it is not done.
+func (c *Checker) download(ctx context.Context, key string, s *site, u *url.URL, fetch Fetch) (rules *Rules, done bool, err error) {
+	c.mu.Lock()
+	if s.loading || time.Now().Before(s.expires) {
+		c.mu.Unlock()
+		return nil, false, nil
 	}
-	rules, err := c.load(ctx, u, fetch)
+	s.loading = true
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		close(s.news)
+		s.loading, s.news = false, make(chan struct{})
+	}()
+	rules, err = c.load(ctx, u, fetch)
 	if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return nil, true, ctx.Err()
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	s.rules, s.err, s.expires = rules, err, time.Now().Add(keepFor)
 	if err != nil {
 		s.expires = time.Now().Add(keepFailureFor)
 	}
 	c.weigh(key, s, rules)
-	return rules, err
+	return rules, true, err
 }
 
-// weigh counts what a site takes, and forgets others when it is too much together.
+// weigh counts what a site takes, and forgets others when it is too much together. The caller has the
+// lock.
 func (c *Checker) weigh(key string, s *site, rules *Rules) {
 	size := len(key) + 200
 	if rules != nil {
@@ -134,8 +181,6 @@ func (c *Checker) weigh(key string, s *site, rules *Rules) {
 			size += len(address) + 16
 		}
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.sites[key] != s {
 		return // it was forgotten while we read it
 	}
@@ -167,7 +212,7 @@ func (c *Checker) site(key string) *site {
 				break
 			}
 		}
-		s = &site{busy: make(chan struct{}, 1)}
+		s = &site{news: make(chan struct{})}
 		c.sites[key] = s
 	}
 	return s
