@@ -86,8 +86,12 @@ started with the argument `worker`. That is what makes `timeout_ms` and cancella
 
 ## Main content
 
-go-readability finds the main part of articles, after our own rules have taken out menus, footers and
-notices. `bench/content` scores the result by type of page on WCXB. go-trafilatura was compared with it once, on
+A `main` element or a single `article` is the main part, unless it holds less than a fifth of the text outside
+links, or half of the page. Otherwise go-readability looks for one. Its choice counts only if it keeps half of
+the text outside links, a third of all text and every large table. If not, the content is the whole page without
+menus, footers and notices, with the warning `main_content_fallback`.
+
+`bench/content` scores the result by type of page on WCXB. go-trafilatura was compared with it once, on
 28 December 2026. By itself it is better on business pages than go-readability by itself, 0.67 to 0.61 on the
 part kept aside. Behind our rules, which reach 0.73, they are equal. So there is no reason to switch.
 
@@ -162,6 +166,7 @@ images do. They pin its version with a SHA-256, and the program works without it
       "url": "...", "final_url": "...", "status": 200, "content_type": "text/html",
       "engine": "http", "fetched_at": "RFC 3339", "truncated": false, "cached": false,
       "markdown": "...", "metadata": {...}, ...only the formats asked for...
+      "warnings": [],
       "attempts": [{"engine":"http","proxied":false,"status":200,"outcome":"ok","duration_ms":120,"bytes":48211}],
       "usage": {"duration_ms":131,"bytes":48211,"proxy_bytes":0},
       "error": null
@@ -172,6 +177,12 @@ A page that cannot be read is still HTTP 200 with `ok: false` and
 Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `invalid_request`,
 `unauthorized`, `forbidden` (a server without a token was called by a name that is not loopback),
 `not_found`, `too_busy`, `too_large`.
+
+`warnings` lists what may be wrong with the content, each with a `code` and a `message`:
+
+| Code | Meaning |
+| --- | --- |
+| `main_content_fallback` | No part of the page is clearly the main one, so the content is all of it without menus, footers and notices |
 
 An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error codes are `invalid_url`, `address_not_allowed`, `robots_disallowed`, `robots_unavailable`,
 `dns_failed`, `connect_failed`, `tls_failed`, `timeout`, `too_large`, `too_many_redirects`,

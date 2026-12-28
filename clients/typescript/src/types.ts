@@ -108,6 +108,13 @@ export interface PageError {
   retry_after_ms?: number;
 }
 
+/** The content may not be what you expect. */
+export interface Warning {
+  /** No part of the page is clearly the main one, so the content is all of it without menus. */
+  code: "main_content_fallback";
+  message: string;
+}
+
 interface ResultBase {
   url: string;
   fetched_at: string;
@@ -115,6 +122,8 @@ interface ResultBase {
   truncated: boolean;
   /** This is a copy from memory. */
   cached: boolean;
+  /** What may be wrong with the content. */
+  warnings: Warning[];
   attempts: Attempt[];
   usage: Usage;
 }

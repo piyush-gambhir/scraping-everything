@@ -375,6 +375,31 @@
               }
             }
           },
+          "warnings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "What to act on"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The same in words"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What may be wrong with the content"
+          },
           "attempts": {
             "type": [
               "null",
@@ -507,6 +532,7 @@
           "fetched_at",
           "truncated",
           "cached",
+          "warnings",
           "attempts",
           "usage",
           "error"
@@ -887,6 +913,31 @@
               }
             }
           },
+          "warnings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "What to act on"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The same in words"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What may be wrong with the content"
+          },
           "attempts": {
             "type": [
               "null",
@@ -1019,6 +1070,7 @@
           "fetched_at",
           "truncated",
           "cached",
+          "warnings",
           "attempts",
           "usage",
           "error"
@@ -1419,6 +1471,31 @@
                   }
                 }
               },
+              "warnings": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "What to act on"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same in words"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "What may be wrong with the content"
+              },
               "attempts": {
                 "type": [
                   "null",
@@ -1550,6 +1627,7 @@
               "fetched_at",
               "truncated",
               "cached",
+              "warnings",
               "attempts",
               "usage",
               "error"
@@ -2128,6 +2206,31 @@
               }
             }
           },
+          "warnings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "What to act on"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The same in words"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What may be wrong with the content"
+          },
           "attempts": {
             "type": [
               "null",
@@ -2259,6 +2362,7 @@
           "fetched_at",
           "truncated",
           "cached",
+          "warnings",
           "attempts",
           "usage",
           "error"

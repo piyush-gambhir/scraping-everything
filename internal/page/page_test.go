@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -92,6 +93,83 @@ func TestMainContentLeavesOutTheRest(t *testing.T) {
 	text = load(t, "product").Content(true).Text()
 	contains(t, text, "€89.00", "Ships in 2 working days", "Height\t42 cm")
 	lacks(t, text, "Basket (0)", "Write to us")
+}
+
+const menu = `<div class="top"><nav><a href="/a">Drains</a> <a href="/b">Boilers</a> <a href="/c">Careers</a></nav></div>`
+
+func warnings(c *Content) string {
+	var codes []string
+	for _, w := range c.Warnings {
+		codes = append(codes, w.Code)
+	}
+	return strings.Join(codes, " ")
+}
+
+func TestMainElementWithOneCardOfTen(t *testing.T) {
+	card := func(i int) string {
+		return `<div class="card"><h2>Service ` + strconv.Itoa(i) + `</h2><p>We come to your home on the same day, look at the problem and name a price before we start. You pay when the work is done, by card or by bank transfer, and you get two years of warranty on all parts.</p></div>`
+	}
+	page := menu + `<h1>What we do</h1><main>` + card(1) + `</main>`
+	for i := 2; i <= 10; i++ {
+		page += card(i)
+	}
+	text := parse(t, page).Content(true).Text()
+	contains(t, text, "What we do", "Service 1\n", "Service 2", "Service 10")
+	lacks(t, text, "Careers")
+}
+
+func TestPageWithoutAMainPart(t *testing.T) {
+	page := menu + `<h1>Our shops</h1>` + strings.Repeat(`<div><h2><a href="/leeds">Leeds</a></h2><p>14 Mill Street, open 9 to 5</p></div>`, 30)
+	c := parse(t, page).Content(true)
+	contains(t, c.Text(), "Our shops", "14 Mill Street")
+	lacks(t, c.Text(), "Careers")
+	if got := warnings(c); got != MainContentFallback {
+		t.Errorf("warnings: %q", got)
+	}
+	if got := warnings(parse(t, page).Content(false)); got != "" {
+		t.Errorf("warnings for the whole page: %q", got)
+	}
+}
+
+func TestLayoutTablesDoNotRunTogether(t *testing.T) {
+	text, err := parse(t, `<table><tr><td>Leeds</td><td><table><tr><th>Day</th><th>Open</th></tr><tr><td>Mon</td><td>9 to 5</td></tr></table></td></tr></table>`).Content(false).Markdown()
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, text, "Leeds\n", "| Mon | 9 to 5 |")
+}
+
+func TestPricingTableSurvives(t *testing.T) {
+	words := `<p>` + strings.Repeat("Every plan can be cancelled at the end of a month, and we never ask for a card before the trial is over. ", 6) + `</p>`
+	cells := func(tag string, texts ...string) string {
+		return "<tr><" + tag + ">" + strings.Join(texts, "</"+tag+"><"+tag+">") + "</" + tag + "></tr>"
+	}
+	c := parse(t, menu+`<div class="body"><h1>Prices</h1>`+strings.Repeat(words, 3)+`</div>
+		<div class="sidebar"><table>`+cells("th", "Plan", "Small", "Large")+cells("td", "Monthly", "€12", "€48")+
+		cells("td", "Included", "<ul><li>One van</li><li>Email</li></ul>", "<ul><li>Ten vans</li><li>A person to call, also at night, on Sundays and on public holidays</li></ul>")+
+		strings.Repeat(cells("td", "Something else that is part of the plan", "Up to ten each month", "As many as you need"), 6)+`</table></div>`).Content(true)
+	text, err := c.Markdown()
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, text, "| Plan | Small | Large |", "| Monthly | €12 | €48 |", "| Included | One van<br />Email | Ten vans<br />A person")
+	lacks(t, text, "Careers")
+}
+
+func TestQuestionsInButtons(t *testing.T) {
+	text := parse(t, menu+`<main><h1>Questions</h1><h2><button>Do you work on Sundays?</button></h2><p>Yes, from noon, and on public holidays too.</p><button>Send</button></main>`).Content(true).Text()
+	contains(t, text, "Do you work on Sundays?")
+	lacks(t, text, "Send")
+}
+
+func TestLongCookieNoticeIsNotTheMainPart(t *testing.T) {
+	list := strings.Repeat("<p>Sets a number for each visitor and keeps it for one year. Provider: Example Analytics.</p>", 60)
+	c := parse(t, `<div id="CybotCookiebotDialog">`+list+`</div>`+menu+`<main><h1>Gym</h1><p>`+strings.Repeat("Open day and night, with no contract. ", 10)+`</p></main>`).Content(true)
+	contains(t, c.Text(), "Open day and night")
+	lacks(t, c.Text(), "Example Analytics")
+	if len(c.Warnings) > 0 {
+		t.Errorf("warnings: %q", warnings(c))
+	}
 }
 
 func TestHTMLIsClean(t *testing.T) {

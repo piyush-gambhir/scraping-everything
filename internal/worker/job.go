@@ -67,8 +67,10 @@ type Answer struct {
 	Images     int
 
 	Content *Content
-	Follow  []string
-	Model   string
+	// Warnings are about the cleaned page.
+	Warnings []page.Warning
+	Follow   []string
+	Model    string
 	// ModelCut is true when the page was longer than a model may get.
 	ModelCut bool
 
@@ -109,7 +111,14 @@ func do(job *Job, source string) (answer *Answer) {
 	if answer.Refusal != nil || answer.Shell && !job.EvenShell {
 		return answer
 	}
-	if answer.Content, err = job.content(p); err != nil {
+	var body *page.Content
+	cleaned := func() *page.Content {
+		if body == nil {
+			body = p.Content(job.MainContent)
+		}
+		return body
+	}
+	if answer.Content, err = job.content(p, cleaned); err != nil {
 		return &Answer{Panic: err.Error()}
 	}
 	if job.Follow {
@@ -119,20 +128,16 @@ func do(job *Job, source string) (answer *Answer) {
 		}
 	}
 	if job.ForModel > 0 {
-		answer.Model, answer.ModelCut = job.forModel(p, shape.Text)
+		answer.Model, answer.ModelCut = job.forModel(p, cleaned(), shape.Text)
+	}
+	if body != nil {
+		answer.Warnings = body.Warnings
 	}
 	return answer
 }
 
-func (job *Job) content(p *page.Page) (*Content, error) {
+func (job *Job) content(p *page.Page, cleaned func() *page.Content) (*Content, error) {
 	out := &Content{}
-	var body *page.Content
-	cleaned := func() *page.Content {
-		if body == nil {
-			body = p.Content(job.MainContent)
-		}
-		return body
-	}
 	for _, format := range job.Formats {
 		switch format {
 		case Markdown:
@@ -170,7 +175,7 @@ func (job *Job) content(p *page.Page) (*Content, error) {
 
 // forModel writes the page for a model: what a reader sees, and the data behind it, where prices
 // and opening hours often are.
-func (job *Job) forModel(p *page.Page, plain string) (text string, cut bool) {
+func (job *Job) forModel(p *page.Page, body *page.Content, plain string) (text string, cut bool) {
 	var b strings.Builder
 	b.WriteString("Address: " + job.URL.String() + "\n")
 	m := p.Metadata()
@@ -178,7 +183,7 @@ func (job *Job) forModel(p *page.Page, plain string) (text string, cut bool) {
 	if m.Description != "" {
 		b.WriteString("Description: " + m.Description + "\n")
 	}
-	content, err := p.Content(job.MainContent).Markdown()
+	content, err := body.Markdown()
 	if err != nil {
 		content = plain
 	}

@@ -106,7 +106,7 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 	defer context.AfterFunc(s.ctx, cancel)()
 
 	r := &reading{s: s, req: req, how: how, deliver: func() {}, started: time.Now(), rules: map[string]*robots.Rules{}}
-	r.result = &Result{URL: req.URL, FetchedAt: r.started.UTC(), Attempts: []Attempt{}}
+	r.result = &Result{URL: req.URL, FetchedAt: r.started.UTC(), Warnings: []Warning{}, Attempts: []Attempt{}}
 	if s.cache.get(r) {
 		return r
 	}
@@ -635,6 +635,7 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	c := d.answer.Content
 	out.Markdown, out.Text, out.HTML, out.Links, out.Images = c.Markdown, c.Text, c.HTML, c.Links, c.Images
 	out.StructuredData, out.Forms, out.Tables, out.Selectors = c.StructuredData, c.Forms, c.Tables, c.Selectors
+	out.Warnings = append(out.Warnings, d.answer.Warnings...)
 	if out.Metadata = c.Metadata; out.Metadata != nil &&
 		strings.Contains(strings.ToLower(strings.Join(d.header.Values("X-Robots-Tag"), ",")), "noindex") {
 		out.Metadata.NoIndex = true

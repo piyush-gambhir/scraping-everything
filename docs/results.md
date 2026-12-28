@@ -18,6 +18,7 @@ Check `ok` first. It says whether the page was read.
   "truncated": false,
   "cached": false,
   "markdown": "# Example Domains\n\nA number of domains such as ...",
+  "warnings": [],
   "attempts": [
     { "engine": "http", "proxied": false, "status": 200, "outcome": "ok", "duration_ms": 14, "bytes": 1592 }
   ],
@@ -33,10 +34,19 @@ Check `ok` first. It says whether the page was read.
 | `engine` | What read it: `http`, `blood` or `chromium` |
 | `truncated` | The page was longer than `max_bytes` and was cut |
 | `cached` | This is a copy from memory |
+| `warnings` | What may be wrong with the content |
 | `attempts` | Every try, in order |
 | `usage` | Time and bytes in total, and bytes through the proxy. In a browser, what the page sends counts too |
 
 The formats you asked for are fields too, such as `markdown` and `links`.
+
+### Warnings
+
+The page was read, but look at the content before you rely on it.
+
+| Code | What happened |
+| --- | --- |
+| `main_content_fallback` | No part of the page is clearly the main one. The content is the whole page without menus, footers and notices |
 
 ## A page that could not be read
 

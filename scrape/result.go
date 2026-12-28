@@ -23,6 +23,8 @@ type (
 	Form = page.Form
 	// Table is a data table.
 	Table = page.Table
+	// Warning says that the content may not be what the caller expects.
+	Warning = page.Warning
 )
 
 // ErrorCodes lists every code.
@@ -54,6 +56,7 @@ type Result struct {
 	Screenshot     *string             `json:"screenshot,omitempty" jsonschema:"PNG in base64"`
 	Selectors      map[string][]string `json:"selectors,omitempty" jsonschema:"The matching texts, by the names in the request"`
 
+	Warnings []Warning `json:"warnings" jsonschema:"What may be wrong with the content"`
 	Attempts []Attempt `json:"attempts" jsonschema:"Every try, in order"`
 	Usage    Usage     `json:"usage"`
 	Error    *Error    `json:"error"`

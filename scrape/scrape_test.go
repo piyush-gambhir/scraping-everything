@@ -165,6 +165,29 @@ func TestScrapeFormats(t *testing.T) {
 	}
 }
 
+// warned lists the codes of the warnings.
+func warned(r *Result) string {
+	var codes []string
+	for _, w := range r.Warnings {
+		codes = append(codes, w.Code)
+	}
+	return strings.Join(codes, " ")
+}
+
+func TestWarnings(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", http.HandlerFunc(testnet.Page("%s", `<h1>Shops</h1>`+strings.Repeat(`<h2><a href="/leeds">Leeds</a></h2><p>Mill Street</p>`, 50))))
+	s := newScraper(t, n, Config{})
+	r := get(t, s, NewRequest("http://a.example/"))
+	if got := warned(r); got != "main_content_fallback" {
+		t.Errorf("got %q", got)
+	}
+	r = get(t, s, NewRequest("http://nowhere.example/"))
+	if r.OK || r.Warnings == nil {
+		t.Errorf("a failed read has no list of warnings: %+v", r)
+	}
+}
+
 func TestBadAddresses(t *testing.T) {
 	n := testnet.New(t)
 	n.Name("intranet.example", "10.0.0.8")
