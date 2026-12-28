@@ -70,6 +70,9 @@ func serve(ctx context.Context, args []string) error {
 	}
 	h := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
 	slog.Info("listening", "address", listener.Addr().String(), "chromium", s.ChromiumPath != "", "blood", s.BloodPath != "", "proxy", s.ProxyURL != "")
+	if s.UserAgent == scrape.DefaultUserAgent {
+		slog.Warn("SCRAPE_USER_AGENT is not set, so sites cannot tell who runs this reader. docs/reader-page.md has a page to publish and link to")
+	}
 
 	stopped := make(chan error, 1)
 	go func() {

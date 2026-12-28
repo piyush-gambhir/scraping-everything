@@ -161,6 +161,27 @@ func start(t *testing.T, env []string, args ...string) (*exec.Cmd, string) {
 	return c, "http://" + line.Address
 }
 
+func TestServeWarnsAboutTheUserAgent(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env  []string
+		args []string
+		want bool
+	}{
+		"not set": {nil, nil, true}, "in the environment": {[]string{"SCRAPE_USER_AGENT=Bot/1 (+https://b.example/bot)"}, nil, false},
+		"as an option": {nil, []string{"--user-agent", "Bot/1"}, false},
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+		c := program(ctx, tc.env, append([]string{"serve", "--listen", "127.0.0.1:0"}, tc.args...)...)
+		var log bytes.Buffer
+		c.Stderr = &log
+		c.Run()
+		cancel()
+		if !strings.Contains(log.String(), `"listening"`) || strings.Contains(log.String(), "SCRAPE_USER_AGENT") != tc.want {
+			t.Errorf("%s: got %s", name, log.String())
+		}
+	}
+}
+
 func childProcesses(t *testing.T, parent int) []string {
 	t.Helper()
 	out, err := exec.Command("ps", "-A", "-o", "pid=,ppid=").Output()

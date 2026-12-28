@@ -17,7 +17,7 @@ Each setting also has a [command line flag](cli.md), apart from the secrets. Sec
 
 | Variable | Meaning |
 | --- | --- |
-| `SCRAPE_USER_AGENT` | How the engine introduces itself to sites. Keep it honest |
+| `SCRAPE_USER_AGENT` | How the engine introduces itself to sites. Keep it honest, and link to [a page about your reader](reader-page.md). `serve` warns if it is not set |
 | `SCRAPE_ALLOWED_PORTS` | Ports that may be opened besides 80 and 443, separated by commas |
 | `SCRAPE_ALLOW_PRIVATE_NETWORKS` | For local development only. See [network safety](network-safety.md) |
 

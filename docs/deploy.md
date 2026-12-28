@@ -6,6 +6,7 @@ Run your own copy, on a server with Docker or on AWS Lambda.
 
 - **Set a token.** Anyone who can call the API can make your server read pages, and spend your proxy and model budget. Without a token, the server only listens on its own machine.
 - **Put HTTPS in front.** The API itself speaks plain HTTP. Use a load balancer or a reverse proxy such as Caddy, or keep the API inside a private network.
+- **Say who you are.** Publish [a page about your reader](reader-page.md) and name it in `SCRAPE_USER_AGENT`. The built-in name links to this project, which does not know who runs a copy.
 - **Pin the version.** Build from a commit or tag that you have tested, and update on purpose.
 
 ## Docker

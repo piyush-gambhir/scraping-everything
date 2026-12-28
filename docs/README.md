@@ -26,6 +26,7 @@ It is one program that you run yourself. The same program is a command line tool
 
 - [Deploy](deploy.md): Docker and AWS Lambda
 - [Configuration](configuration.md): every setting
+- [Say who is reading](reader-page.md): a page to publish about your reader
 - [Proxies](proxies.md)
 - [Network safety](network-safety.md): what it refuses to connect to
 - [Limits](limits.md): what it will not do
