@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/crawl"
+	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/fetch"
 )
 
@@ -99,7 +100,7 @@ func (s *Scraper) Crawl(ctx context.Context, req CrawlRequest, emit func(CrawlRe
 				return
 			}
 			sum.add(r.result)
-			if final, err := url.Parse(r.result.FinalURL); err == nil && r.result.OK {
+			if final, err := url.Parse(r.result.FinalURL); err == nil && (r.result.OK || r.result.Error.Code == fault.Incomplete) {
 				frontier.Seen(final)
 				if frontier.Scope.Contains(final) {
 					frontier.Add(next, r.links)

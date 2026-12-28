@@ -45,24 +45,28 @@ type Job struct {
 	Formats     []string
 	MainContent bool
 	Selectors   map[string]string
+	// The texts and selectors that must be on the page.
+	Contains, Has []string
 	// Follow asks for the addresses that the page links to.
 	Follow bool
 	// ForModel asks for the page as a model should see it, up to this many bytes.
 	ForModel int
-	// EvenShell asks for the content of a page that is an empty shell too.
+	// EvenShell asks for the content of a page that is an empty shell too, or lacks something.
 	EvenShell bool
 
 	// Time is what is left for the job. A worker ends itself soon after, in case nobody else can.
 	Time time.Duration
 }
 
-// Answer is what a page holds. The content is missing when the page is a refusal, or a shell and
-// the job does not want those.
+// Answer is what a page holds. The content is missing when the page is a refusal, or a shell or lacks
+// something and the job does not want those.
 type Answer struct {
 	Refusal *fault.Error
 	// Shell is true when the page is likely to show more in a browser.
 	Shell     bool
 	EmptyRoot bool
+	// Missing is what the job says must be on the page, and is not.
+	Missing []string
 	// Characters is the length of the text that a reader sees.
 	Characters int
 	Links      int
@@ -113,8 +117,9 @@ func do(job *Job, source string) (answer *Answer) {
 		Refusal: detect.Refusal(job.Requested, job.URL, job.Status, job.Header, &shape),
 		Shell:   detect.Shell(shape) || shape.Text == "" && p.Refresh() != "", EmptyRoot: shape.EmptyRoot,
 		Characters: utf8.RuneCountInString(shape.Text), Links: shape.Links, Images: shape.Images,
+		Missing: p.Lacks(job.Contains, job.Has),
 	}
-	if answer.Refusal != nil || answer.Shell && !job.EvenShell {
+	if answer.Refusal != nil || (answer.Shell || len(answer.Missing) > 0) && !job.EvenShell {
 		return answer
 	}
 	var body *page.Content

@@ -498,6 +498,7 @@
                   "rate_limited",
                   "empty_page",
                   "not_found_page",
+                  "incomplete",
                   "unsupported_content",
                   "browser_unavailable",
                   "browser_failed",
@@ -520,6 +521,16 @@
               "retry_after_ms": {
                 "type": "integer",
                 "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
               }
             },
             "required": [
@@ -1041,6 +1052,7 @@
                   "rate_limited",
                   "empty_page",
                   "not_found_page",
+                  "incomplete",
                   "unsupported_content",
                   "browser_unavailable",
                   "browser_failed",
@@ -1063,6 +1075,16 @@
               "retry_after_ms": {
                 "type": "integer",
                 "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
               }
             },
             "required": [
@@ -1604,6 +1626,7 @@
                       "rate_limited",
                       "empty_page",
                       "not_found_page",
+                      "incomplete",
                       "unsupported_content",
                       "browser_unavailable",
                       "browser_failed",
@@ -1626,6 +1649,16 @@
                   "retry_after_ms": {
                     "type": "integer",
                     "description": "How long to wait before the next try, when the site has said so"
+                  },
+                  "missing": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "What an incomplete page lacks, in the words of the request"
                   }
                 },
                 "required": [
@@ -1698,6 +1731,7 @@
                   "rate_limited",
                   "empty_page",
                   "not_found_page",
+                  "incomplete",
                   "unsupported_content",
                   "browser_unavailable",
                   "browser_failed",
@@ -1720,6 +1754,16 @@
               "retry_after_ms": {
                 "type": "integer",
                 "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
               }
             },
             "required": [
@@ -1791,6 +1835,7 @@
                   "rate_limited",
                   "empty_page",
                   "not_found_page",
+                  "incomplete",
                   "unsupported_content",
                   "browser_unavailable",
                   "browser_failed",
@@ -1813,6 +1858,16 @@
               "retry_after_ms": {
                 "type": "integer",
                 "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
               }
             },
             "required": [
@@ -2346,6 +2401,7 @@
                   "rate_limited",
                   "empty_page",
                   "not_found_page",
+                  "incomplete",
                   "unsupported_content",
                   "browser_unavailable",
                   "browser_failed",
@@ -2368,6 +2424,16 @@
               "retry_after_ms": {
                 "type": "integer",
                 "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
               }
             },
             "required": [
@@ -2606,6 +2672,33 @@
                       "type": "string"
                     }
                   },
+                  "expect": {
+                    "type": "object",
+                    "properties": {
+                      "contains": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Texts that a visitor must see. Upper and lower case are the same"
+                      },
+                      "selectors": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "CSS selectors that must match something that is not empty"
+                      }
+                    },
+                    "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
+                    "additionalProperties": false
+                  },
                   "render": {
                     "type": "string",
                     "description": "When to open a browser",
@@ -2819,6 +2912,33 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "expect": {
+                    "type": "object",
+                    "properties": {
+                      "contains": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Texts that a visitor must see. Upper and lower case are the same"
+                      },
+                      "selectors": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "CSS selectors that must match something that is not empty"
+                      }
+                    },
+                    "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
+                    "additionalProperties": false
                   },
                   "render": {
                     "type": "string",
@@ -3073,6 +3193,33 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "expect": {
+                    "type": "object",
+                    "properties": {
+                      "contains": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Texts that a visitor must see. Upper and lower case are the same"
+                      },
+                      "selectors": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "CSS selectors that must match something that is not empty"
+                      }
+                    },
+                    "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
+                    "additionalProperties": false
                   },
                   "render": {
                     "type": "string",
@@ -3432,6 +3579,33 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "expect": {
+                    "type": "object",
+                    "properties": {
+                      "contains": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Texts that a visitor must see. Upper and lower case are the same"
+                      },
+                      "selectors": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "CSS selectors that must match something that is not empty"
+                      }
+                    },
+                    "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
+                    "additionalProperties": false
                   },
                   "render": {
                     "type": "string",

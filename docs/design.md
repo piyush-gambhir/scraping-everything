@@ -47,13 +47,13 @@ robots.txt matcher, which follows RFC 9309.
 2. Plain HTTP download.
 3. If the page is a scripted shell (scripts present, very little text, few or no links) or only sends the
    reader on with a meta refresh, open it in a browser: Blood Browser if it is turned on, else Chromium.
-   A short page without scripts is never a shell.
-4. If Blood Browser fails, crashes, times out or its page is still a shell, open it in Chromium.
+   A short page without scripts is never a shell. A page that lacks something in `expect` goes to a browser too.
+4. If Blood Browser fails, crashes, times out or its page is still a shell or lacks something in `expect`, open it in Chromium.
 5. With `proxy: auto` and a proxy configured, retry through it only when the direct read was refused
    by address (403, 429, connection reset) or when `country` is set. `robots_disallowed`, 404, 401 and
    CAPTCHA pages never trigger a proxy.
 
-The best complete read wins. If a browser adds nothing, the plain read is kept. If no browser could open a
+The best complete read wins: the one that lacks least of `expect`, then the one with most to read. If a browser adds nothing, the plain read is kept. If no browser could open a
 shell, the plain read is kept when it has something to say, and the read fails when it has not. Every
 attempt is reported, with its engine, time, bytes and outcome.
 
@@ -69,7 +69,7 @@ Some sites answer 200 when they do not give us the page. The read fails all the 
 - `login_required`: a password field in the page itself, with signing in named by the title, the first `h1` or the
   address of the form, and little other text.
 
-A crawl takes no links from such pages.
+A crawl takes no links from such pages. It does from an `incomplete` one.
 
 We identify ourselves with an honest default user agent. There is no fingerprint spoofing, CAPTCHA
 solving or stealth. A site that says no gets `blocked`.
@@ -170,6 +170,7 @@ images do. They pin its version with a SHA-256, and the program works without it
 | `formats` | `["markdown","metadata"]` | `markdown`, `text`, `html` (cleaned), `raw_html`, `links`, `images`, `metadata`, `structured_data`, `forms`, `tables`, `screenshot` |
 | `main_content` | `true`, for extract `false` | Leave out menus, footers and cookie notices from `markdown`, `text` and `html` |
 | `selectors` | none | Map of name to CSS selector; returns the matching texts |
+| `expect` | none | `contains`: texts that a visitor must see. `selectors`: CSS selectors that must match something that is not empty. Up to 100 together. If one is still missing after the last engine, the error is `incomplete`, `error.missing` lists them, and the content is there all the same |
 | `render` | `auto` | `auto`, `never`, `always` |
 | `engine` | `auto` | `auto`, `http`, `blood`, `chromium`. Naming one turns the fallback off |
 | `proxy` | `auto` | `auto`, `never`, `always` |
@@ -196,7 +197,8 @@ images do. They pin its version with a SHA-256, and the program works without it
     }
 
 A page that cannot be read is still HTTP 200 with `ok: false` and
-`error: {code, message, retryable, retry_after_ms}`, the last only if the site named a time. A bad request is 400, no or wrong token 401, too busy 429 with
+`error: {code, message, retryable, retry_after_ms, missing}`, the last two only if the site named a time and
+if the page is `incomplete`. A bad request is 400, no or wrong token 401, too busy 429 with
 Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `invalid_request`,
 `unauthorized`, `forbidden` (a server without a token was called by a name that is not loopback),
 `not_found`, `too_busy`, `too_large`.
@@ -210,7 +212,7 @@ Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `i
 
 An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error codes are `invalid_url`, `address_not_allowed`, `robots_disallowed`, `robots_unavailable`,
 `dns_failed`, `connect_failed`, `tls_failed`, `timeout`, `too_large`, `too_many_redirects`,
-`http_error`, `blocked`, `captcha`, `login_required`, `rate_limited`, `empty_page`, `not_found_page`,
+`http_error`, `blocked`, `captcha`, `login_required`, `rate_limited`, `empty_page`, `not_found_page`, `incomplete`,
 `unsupported_content`, `browser_unavailable`, `browser_failed`, `proxy_unavailable`, `proxy_failed`,
 `cancelled`, `internal`. Only `extract` also has `model_unavailable` (no key or model is set up) and
 `model_failed` (the provider refused, failed or stopped early).

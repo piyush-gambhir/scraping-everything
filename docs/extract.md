@@ -51,6 +51,7 @@ You can send every [scrape option](scrape.md), and these:
 | Field | Meaning |
 | --- | --- |
 | `schema` | Required. The JSON Schema to fill in |
+| `expect` | [What must be on the page](scrape.md#say-what-must-be-there). If it is not, the model is not asked and nothing is charged |
 | `main_content` | Default `false`, unlike in scrape |
 | `instructions` | Extra guidance for the model |
 | `provider` | One of the three above |

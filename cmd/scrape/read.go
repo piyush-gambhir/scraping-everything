@@ -32,6 +32,8 @@ func addReadFlags(f *flag.FlagSet, fullPage bool) *readFlags {
 	f.StringVar(&r.formats, "formats", "", "what to return, separated by commas: "+formatNames())
 	f.BoolVar(&r.fullPage, "full-page", fullPage, "keep menus, footers and cookie notices")
 	f.Func("selector", "`name=css`: return the texts that match a CSS selector. May be repeated", pair(o.Selectors, "="))
+	f.Func("expect", "a `text` that must be on the page. Opens a browser if it is not there at once. May be repeated", list(&o.Expect.Contains))
+	f.Func("expect-selector", "a `css` selector that must match something. May be repeated", list(&o.Expect.Selectors))
 	f.StringVar((*string)(&o.Render), "render", string(o.Render), "open a browser: auto, never or always")
 	f.StringVar((*string)(&o.Engine), "engine", string(o.Engine), "auto, http, blood or chromium")
 	f.StringVar((*string)(&o.Proxy), "proxy", string(o.Proxy), "use the proxy: auto, never or always")

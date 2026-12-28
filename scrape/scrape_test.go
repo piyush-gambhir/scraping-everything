@@ -537,6 +537,80 @@ func TestBrowserLadder(t *testing.T) {
 
 // TestPageThatKeepsMoving opens a page that leaves for a new site every few milliseconds, and gets
 // every robots.txt answered at the same moment.
+// priced is a page with plenty to read whose price comes from a script.
+const priced = words + words + `<p>Price: <span class="price"></span></p>
+	<script>setTimeout(() => { document.querySelector(".price").textContent = "€12.50" }, 300)</script>`
+
+func TestExpect(t *testing.T) {
+	c := withBrowsers(t)
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page("%s", priced))
+	s := newScraper(t, n, c)
+	for name, tc := range map[string]struct {
+		expect   Expect
+		outcomes string
+		missing  []string
+	}{
+		"nothing":              {Expect{}, "http:ok", nil},
+		"there already":        {Expect{Contains: []string{"we bake  BREAD"}, Selectors: []string{"h1"}}, "http:ok", nil},
+		"text of a script":     {Expect{Contains: []string{"€12.50"}}, "http:incomplete chromium:ok", nil},
+		"an element filled in": {Expect{Selectors: []string{".price"}}, "http:incomplete chromium:ok", nil},
+		"never there": {
+			Expect{Contains: []string{"€12.50", "Free delivery"}, Selectors: []string{".vat"}},
+			"http:incomplete chromium:incomplete", []string{"Free delivery", ".vat"},
+		},
+	} {
+		req := NewRequest("http://a.example/")
+		req.Expect = tc.expect
+		r := get(t, s, req)
+		if outcomes(r) != tc.outcomes || r.OK != (tc.missing == nil) {
+			t.Errorf("%s: got %s, %v", name, outcomes(r), r.Error)
+			continue
+		}
+		if !strings.Contains(*r.Markdown, "Bakery") {
+			t.Errorf("%s: the content is gone: %+v", name, r)
+		}
+		if tc.missing != nil && (code(r) != fault.Incomplete || !slices.Equal(r.Error.Missing, tc.missing) || !strings.Contains(*r.Markdown, "€12.50")) {
+			t.Errorf("%s: got %+v, %s", name, r.Error, *r.Markdown)
+		}
+	}
+}
+
+func TestExpectWithoutABrowser(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page("%s", priced+`<a href="/next">Next</a>`))
+	n.Serve(t, "t.example", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		io.WriteString(w, "Open daily")
+	}))
+	s := newScraper(t, n, Config{CacheBytes: 1 << 20})
+	req := NewRequest("http://a.example/")
+	req.Expect.Contains, req.MaxAgeMS = []string{"€12.50"}, 60_000
+	for range 2 { // and it is not kept
+		if r := get(t, s, req); code(r) != fault.Incomplete || r.Cached || outcomes(r) != "http:incomplete" || r.Markdown == nil {
+			t.Errorf("got %+v, %s", r, outcomes(r))
+		}
+	}
+	req.URL, req.Expect = "http://t.example/", Expect{Contains: []string{"open daily"}, Selectors: []string{"h1"}}
+	if r := get(t, s, req); code(r) != fault.Incomplete || !slices.Equal(r.Error.Missing, []string{"h1"}) || *r.Markdown != "Open daily" {
+		t.Errorf("got %+v", r)
+	}
+
+	// The start page of a crawl need not have what is looked for.
+	crawl := NewCrawlRequest("http://a.example/")
+	crawl.Expect.Contains = []string{"€12.50"}
+	sum, err := s.Crawl(t.Context(), crawl, func(CrawlResult) error { return nil })
+	if err != nil || sum.Pages != 2 {
+		t.Errorf("got %+v, %v", sum, err)
+	}
+	for _, bad := range []Expect{{Contains: []string{" "}}, {Selectors: []string{"div["}}, {Contains: make([]string, 101)}} {
+		req.Expect = bad
+		if _, err := s.Scrape(t.Context(), req); err == nil {
+			t.Errorf("%+v was accepted", bad)
+		}
+	}
+}
+
 func TestPageThatKeepsMoving(t *testing.T) {
 	c := withBrowsers(t)
 	n := testnet.New(t)

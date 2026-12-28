@@ -83,6 +83,8 @@ type document struct {
 	marked      bool // by a browser: what is hidden
 	truncated   bool
 	screenshot  string
+	// missing is what the caller expects and the document lacks.
+	missing []string
 	// answer is what the page holds, if it is HTML.
 	answer *worker.Answer
 }
@@ -96,6 +98,18 @@ func (d *document) score() int {
 }
 
 func (d *document) shell() bool { return d.html && d.answer.Shell }
+
+// wanting reports whether a browser is likely to bring something that is not here.
+func (d *document) wanting() bool { return d.shell() || len(d.missing) > 0 }
+
+// betterThan compares two versions of one page. The first thing that counts is what the caller expects.
+func (d *document) betterThan(other *document) bool {
+	if len(d.missing) != len(other.missing) {
+		return len(d.missing) < len(other.missing)
+	}
+	// A browser has to add something. Otherwise the page as the site sent it is kept.
+	return d.score()*10 > other.score()*11 || other.score() == 0
+}
 
 func (d *document) empty() bool {
 	return d.html && d.answer.Characters == 0 && d.answer.Images == 0 && d.screenshot == ""
@@ -200,7 +214,13 @@ func (r *reading) run(ctx context.Context) (release func(), err error) {
 	if err != nil {
 		return release, err
 	}
-	return release, r.fill(ctx, doc)
+	if err := r.fill(ctx, doc); err != nil || len(doc.missing) == 0 {
+		return release, err
+	}
+	// The caller gets the content as well, to see what is there instead.
+	incomplete := fault.New(fault.Incomplete, "the page lacks something that was expected")
+	incomplete.Missing = doc.missing
+	return release, incomplete
 }
 
 // tooSoon is the error for a site that wants no read yet.
@@ -375,7 +395,7 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 		if err != nil {
 			return nil, err
 		}
-		if !doc.shell() || r.req.Engine == HTTP || r.req.Render == Never {
+		if !doc.wanting() || r.req.Engine == HTTP || r.req.Render == Never || len(rungs) == 0 && !doc.shell() {
 			return doc, nil
 		}
 		if len(rungs) == 0 {
@@ -398,18 +418,17 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 			}
 			continue
 		}
-		// A browser has to add something. Otherwise the page as the site sent it is kept.
-		if best == nil || doc.score()*10 > best.score()*11 || best.score() == 0 {
+		if best == nil || doc.betterThan(best) {
 			best = doc
 		}
-		if !doc.shell() {
+		if !doc.wanting() {
 			break
 		}
 	}
 	switch {
 	case best == nil:
 		return nil, last
-	case best == plain && last != nil:
+	case best == plain && last != nil && plain.shell():
 		return keepShell(plain, last)
 	}
 	return best, nil
@@ -496,6 +515,8 @@ func (r *reading) try(ctx context.Context, engine Engine, route egress.Route, mo
 		}
 	case engine == HTTP && doc.shell():
 		attempt.Outcome = NeedsBrowser
+	case len(doc.missing) > 0:
+		attempt.Outcome = string(fault.Incomplete)
 	}
 	attempt.DurationMS = time.Since(start).Milliseconds()
 	r.result.Attempts = append(r.result.Attempts, attempt)
@@ -514,6 +535,7 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 		if d.answer.Refusal != nil {
 			return d.answer.Refusal
 		}
+		d.missing = d.answer.Missing
 		return nil
 	}
 	if refusal := detect.Refusal(r.url, d.url, d.status, d.header, nil); refusal != nil {
@@ -525,6 +547,7 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 	if d.truncated && strings.Contains(d.contentType, "json") {
 		return fault.New(fault.TooLarge, "the file is larger than max_bytes")
 	}
+	d.missing = append(page.TextLacks(d.source, r.req.Expect.Contains), r.req.Expect.Selectors...)
 	return nil
 }
 
@@ -532,6 +555,7 @@ func (r *reading) job(d *document) *worker.Job {
 	job := &worker.Job{
 		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Marked: d.marked,
 		MainContent: r.req.MainContent, Selectors: r.req.Selectors, Follow: r.how.links,
+		Contains: r.req.Expect.Contains, Has: r.req.Expect.Selectors,
 	}
 	for _, f := range r.req.Formats {
 		job.Formats = append(job.Formats, string(f))
@@ -625,7 +649,7 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 		return nil
 	}
 	if d.answer.Content == nil {
-		// It looked like a shell, and turned out to be the best there is.
+		// It looked like a shell or lacks something, and turned out to be the best there is.
 		job := r.job(d)
 		job.EvenShell = true
 		var err error

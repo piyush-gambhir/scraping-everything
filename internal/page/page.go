@@ -3,6 +3,7 @@ package page
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -464,6 +465,34 @@ func (p *Page) Select(selector string) []string {
 		texts = append(texts, textOf(s))
 	})
 	return texts
+}
+
+// Lacks returns the texts and selectors that the page does not have, as a reader sees it. Upper and lower
+// case are the same. A selector needs an element with something in it, because scripts fill in empty ones.
+func (p *Page) Lacks(texts, selectors []string) []string {
+	var missing []string
+	if len(texts) > 0 {
+		missing = TextLacks(visibleText(p.doc.Find("body")), texts)
+	}
+	for _, selector := range selectors {
+		found := p.doc.Find(selector).FilterFunction(func(_ int, s *goquery.Selection) bool {
+			if s.Closest("["+HiddenMark+"]").Length() > 0 {
+				return false
+			}
+			const things = "img, picture, video, iframe, input, select, textarea, meta[content]"
+			return s.Is(things) || hasText(0, s) || s.Find(things).Length() > 0
+		})
+		if found.Length() == 0 {
+			missing = append(missing, selector)
+		}
+	}
+	return missing
+}
+
+// TextLacks returns those of the texts that are not in text.
+func TextLacks(text string, texts []string) []string {
+	text = strings.ToLower(tidy(text))
+	return slices.DeleteFunc(slices.Clone(texts), func(s string) bool { return strings.Contains(text, strings.ToLower(tidy(s))) })
 }
 
 // Refresh returns where the page sends the reader with a meta refresh, or "".

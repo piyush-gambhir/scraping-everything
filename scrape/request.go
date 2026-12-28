@@ -76,6 +76,7 @@ type Options struct {
 	Formats       []Format          `json:"formats,omitempty" jsonschema:"What to return"`
 	MainContent   bool              `json:"main_content,omitempty" jsonschema:"Leave out menus, footers and cookie notices from markdown, text and html"`
 	Selectors     map[string]string `json:"selectors,omitempty" jsonschema:"Names and CSS selectors. Returns the matching texts"`
+	Expect        Expect            `json:"expect,omitzero" jsonschema:"What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete"`
 	Render        Mode              `json:"render,omitempty" jsonschema:"When to open a browser"`
 	Engine        Engine            `json:"engine,omitempty" jsonschema:"Naming one turns the fallback off"`
 	Proxy         Mode              `json:"proxy,omitempty" jsonschema:"When to use the operator's proxy"`
@@ -87,6 +88,12 @@ type Options struct {
 	TimeoutMS     int               `json:"timeout_ms,omitempty" jsonschema:"Time for the whole read, from 1000 to 120000"`
 	MaxBytes      int64             `json:"max_bytes,omitempty" jsonschema:"Largest page, up to 20000000. A longer one is cut"`
 	MaxAgeMS      int64             `json:"max_age_ms,omitempty" jsonschema:"Accept a copy from memory up to this old"`
+}
+
+// Expect is what must be on a page.
+type Expect struct {
+	Contains  []string `json:"contains,omitempty" jsonschema:"Texts that a visitor must see. Upper and lower case are the same"`
+	Selectors []string `json:"selectors,omitempty" jsonschema:"CSS selectors that must match something that is not empty"`
 }
 
 // DefaultOptions returns the options that a request without any gets.
@@ -177,6 +184,16 @@ func (o Options) validate() error {
 			return bad("selectors: %q is not a CSS selector", name)
 		}
 	}
+	for _, text := range o.Expect.Contains {
+		if strings.TrimSpace(text) == "" {
+			return bad("expect: a text is empty")
+		}
+	}
+	for _, selector := range o.Expect.Selectors {
+		if page.CheckSelector(selector) != nil {
+			return bad("expect: %q is not a CSS selector", selector)
+		}
+	}
 	if o.WaitFor != "" && page.CheckSelector(o.WaitFor) != nil {
 		return bad("wait_for is not a CSS selector")
 	}
@@ -189,6 +206,8 @@ func (o Options) validate() error {
 		return bad("formats must not be empty")
 	case len(o.Selectors) > 100:
 		return bad("selectors can hold 100 names")
+	case len(o.Expect.Contains)+len(o.Expect.Selectors) > 100:
+		return bad("expect can hold 100 texts and selectors together")
 	case !slices.Contains(Modes, o.Render):
 		return bad("render must be auto, never or always")
 	case !slices.Contains(Modes, o.Proxy):
