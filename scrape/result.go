@@ -40,7 +40,7 @@ type Result struct {
 	ContentType string    `json:"content_type,omitempty"`
 	Engine      Engine    `json:"engine,omitempty" jsonschema:"What read the page"`
 	FetchedAt   time.Time `json:"fetched_at"`
-	Truncated   bool      `json:"truncated" jsonschema:"The page was cut at a limit"`
+	Truncated   bool      `json:"truncated" jsonschema:"The page was cut at a limit, or the server stopped in the middle"`
 	Cached      bool      `json:"cached" jsonschema:"This is a copy from memory"`
 
 	Markdown       *string             `json:"markdown,omitempty"`

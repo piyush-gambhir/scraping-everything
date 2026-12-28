@@ -7,7 +7,10 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 )
@@ -188,4 +191,33 @@ func TestDialTriesEveryAddress(t *testing.T) {
 	if _, err := g.DialContext(t.Context(), "tcp", "two.example:443"); err != nil || tried != 2 {
 		t.Errorf("tried %d addresses, err %v", tried, err)
 	}
+}
+
+// TestDeadAddressesCostLittle has a site with IPv6 addresses that swallow every packet.
+func TestDeadAddressesCostLittle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var open atomic.Int32
+		g := Guard{
+			Resolver: &answers{lists: [][]string{{"2606:4700::1", "2606:4700::2", "93.184.215.14", "93.184.215.15"}}},
+			Dial: func(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
+				if addr.Addr().Is6() {
+					<-ctx.Done()
+					return nil, ctx.Err()
+				}
+				open.Add(1)
+				a, _ := net.Pipe()
+				return a, nil
+			},
+		}
+		start := time.Now()
+		conn, err := g.DialContext(t.Context(), "tcp", "site.example:443")
+		if err != nil || time.Since(start) > time.Second || open.Load() != 1 {
+			t.Errorf("%v after %v, %d connections", err, time.Since(start), open.Load())
+		}
+		conn.Close()
+
+		g.Resolver = &answers{lists: [][]string{{"2606:4700::1", "2606:4700::2"}}}
+		_, err = g.DialContext(t.Context(), "tcp", "site.example:443")
+		checkCode(t, "only dead ones", err, fault.ConnectFailed)
+	})
 }

@@ -32,7 +32,7 @@ Check `ok` first. It says whether the page was read.
 | `final_url` | The address after redirects |
 | `status` | The HTTP status of the page |
 | `engine` | What read it: `http`, `blood` or `chromium` |
-| `truncated` | The page was longer than `max_bytes`, or had more in it than the engine takes on, and was cut |
+| `truncated` | Not all of the page is here: it was longer than `max_bytes`, had more in it than the engine takes on, or the server stopped in the middle |
 | `cached` | This is a copy from memory |
 | `warnings` | What may be wrong with the content |
 | `attempts` | Every try, in order |

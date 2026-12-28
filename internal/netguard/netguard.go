@@ -224,18 +224,81 @@ func (g *Guard) DialContext(ctx context.Context, _, hostport string) (net.Conn, 
 	if err != nil {
 		return nil, err
 	}
-	var last error
-	for _, addr := range addrs {
-		conn, err := g.dial(ctx, addr)
-		if err == nil {
-			return conn, nil
+	conn, err := g.race(ctx, takeTurns(addrs))
+	if err != nil && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		return nil, fault.Wrap(err, fault.ConnectFailed, "no connection to %s", hostport)
+	}
+	return conn, nil
+}
+
+// headStart is how long an address may take before the next one is tried beside it, as in RFC 8305. Many
+// networks have IPv6 addresses that lead nowhere.
+const headStart = 300 * time.Millisecond
+
+// takeTurns puts IPv6 and IPv4 addresses in turns, starting with the kind of the first one.
+func takeTurns(addrs []netip.AddrPort) []netip.AddrPort {
+	var same, other []netip.AddrPort
+	for _, a := range addrs {
+		if a.Addr().Is4() == addrs[0].Addr().Is4() {
+			same = append(same, a)
+		} else {
+			other = append(other, a)
 		}
-		if ctx.Err() != nil {
+	}
+	out := make([]netip.AddrPort, 0, len(addrs))
+	for i := range max(len(same), len(other)) {
+		out = append(out, same[min(i, len(same)):min(i+1, len(same))]...)
+		out = append(out, other[min(i, len(other)):min(i+1, len(other))]...)
+	}
+	return out
+}
+
+// race connects to the addresses, each with a head start on the next, and keeps the first connection.
+func (g *Guard) race(ctx context.Context, addrs []netip.AddrPort) (net.Conn, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type result struct {
+		conn net.Conn
+		err  error
+	}
+	results := make(chan result)
+	next := time.NewTimer(0)
+	defer next.Stop()
+	var last error
+	for started, ended := 0, 0; ended < len(addrs); {
+		select {
+		case <-next.C:
+			if started == len(addrs) {
+				continue
+			}
+			addr := addrs[started]
+			started++
+			next.Reset(headStart)
+			go func() {
+				conn, err := g.dial(ctx, addr)
+				select {
+				case results <- result{conn, err}:
+				case <-ctx.Done():
+					if err == nil {
+						conn.Close()
+					}
+				}
+			}()
+		case r := <-results:
+			if r.err == nil {
+				return r.conn, nil
+			}
+			ended++
+			last = r.err
+			next.Reset(0)
+		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
-		last = err
 	}
-	return nil, fault.Wrap(last, fault.ConnectFailed, "no connection to %s", hostport)
+	return nil, last
 }
 
 func (g *Guard) dial(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {

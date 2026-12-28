@@ -73,3 +73,32 @@ func TestNewWarnsWithoutAWorker(t *testing.T) {
 		}
 	}
 }
+
+// TestPartOfAFile has a server that stops in the middle of its files.
+func TestPartOfAFile(t *testing.T) {
+	n := testnet.New(t)
+	cut := map[string]bool{}
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := map[string]string{"/robots.txt": "User-agent: *\nAllow: /\n", "/": "<!doctype html>" + words, "/x.json": `{"a": 1}`}[r.URL.Path]
+		if strings.HasSuffix(r.URL.Path, ".json") {
+			w.Header().Set("Content-Type", "application/json")
+		}
+		if cut[r.URL.Path] {
+			w.Header().Set("Content-Length", "100000")
+		}
+		io.WriteString(w, body)
+	}))
+	for _, tc := range []struct {
+		cut, path string
+		want      fault.Code
+	}{
+		{"/", "/", ""}, {"/x.json", "/x.json", fault.TooLarge}, {"/robots.txt", "/", fault.RobotsUnavailable},
+	} {
+		clear(cut)
+		cut[tc.cut] = true
+		r := get(t, newScraper(t, n, Config{}), NewRequest("http://a.example"+tc.path))
+		if code(r) != tc.want || r.OK && (!r.Truncated || !strings.Contains(*r.Markdown, "Bakery")) {
+			t.Errorf("%s: got %v, truncated %v", tc.cut, r.Error, r.Truncated)
+		}
+	}
+}

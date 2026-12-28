@@ -374,6 +374,10 @@ func (s *Scraper) rules(ctx context.Context, who any, u *url.URL, route egress.R
 		if err != nil {
 			return 0, nil, err
 		}
+		if resp.Truncated && len(resp.Body) < robots.MaxBytes {
+			// What is missing may forbid something.
+			return 0, nil, fault.New(fault.ConnectFailed, "robots.txt came only in part")
+		}
 		if resp.Status == http.StatusTooManyRequests || resp.Status == http.StatusServiceUnavailable {
 			s.obey(u.Hostname(), pace.Lane{Proxied: route.Upstream != nil}, resp.Header)
 		}
@@ -557,7 +561,7 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 		return err // the server did not name the type, and it is not text
 	}
 	if d.truncated && strings.Contains(d.contentType, "json") {
-		return fault.New(fault.TooLarge, "the file is larger than max_bytes")
+		return fault.New(fault.TooLarge, "the file is larger than max_bytes, or came only in part")
 	}
 	d.missing = append(page.TextLacks(d.source, r.req.Expect.Contains), r.req.Expect.Selectors...)
 	return nil

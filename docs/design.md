@@ -57,6 +57,11 @@ robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26
 A file whose type is missing or makes no sense is what its first bytes say. One that calls itself a text, and
 begins like a PDF, an archive or another binary file, is `unsupported_content`.
 
+The plain download copes with what real servers do, as browsers do: cookies set on a redirect, a `Content-Encoding`
+that is wrong, unknown or a character set, `deflate` that nobody asked for, and a character set that the page names late or not at all. A
+transfer that ends too early gives what came, marked `truncated`; if nothing came, it is `connect_failed`. A name's IPv6 and
+IPv4 addresses are tried in turns, 300 ms apart, and the first connection wins.
+
 The best complete read wins: the one that lacks least of `expect`, then the one with most text, seen or not. If a browser adds nothing, the plain read is kept. If no browser could open a
 shell, the plain read is kept when it has something to say, and the read fails when it has not. Every
 attempt is reported, with its engine, time, bytes and outcome.

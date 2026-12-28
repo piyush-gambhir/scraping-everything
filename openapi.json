@@ -42,7 +42,7 @@
           },
           "truncated": {
             "type": "boolean",
-            "description": "The page was cut at a limit"
+            "description": "The page was cut at a limit, or the server stopped in the middle"
           },
           "cached": {
             "type": "boolean",
@@ -596,7 +596,7 @@
           },
           "truncated": {
             "type": "boolean",
-            "description": "The page was cut at a limit"
+            "description": "The page was cut at a limit, or the server stopped in the middle"
           },
           "cached": {
             "type": "boolean",
@@ -1170,7 +1170,7 @@
               },
               "truncated": {
                 "type": "boolean",
-                "description": "The page was cut at a limit"
+                "description": "The page was cut at a limit, or the server stopped in the middle"
               },
               "cached": {
                 "type": "boolean",
@@ -1945,7 +1945,7 @@
           },
           "truncated": {
             "type": "boolean",
-            "description": "The page was cut at a limit"
+            "description": "The page was cut at a limit, or the server stopped in the middle"
           },
           "cached": {
             "type": "boolean",
