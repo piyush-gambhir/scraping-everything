@@ -396,6 +396,42 @@ func TestBrowserLadder(t *testing.T) {
 	}
 }
 
+// TestPageThatKeepsMoving opens a page that leaves for a new site every few milliseconds, and gets
+// every robots.txt answered at the same moment.
+func TestPageThatKeepsMoving(t *testing.T) {
+	c := withBrowsers(t)
+	n := testnet.New(t)
+	release := make(chan struct{})
+	var asked, waiting, most atomic.Int32
+	for i := range 60 {
+		n.Serve(t, fmt.Sprintf("s%d.example", i), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/robots.txt" {
+				asked.Add(1)
+				if now := waiting.Add(1); now > most.Load() {
+					most.Store(now)
+				}
+				select {
+				case <-release:
+				case <-r.Context().Done():
+				}
+				waiting.Add(-1)
+			}
+		}))
+	}
+	n.Serve(t, "evil.example", testnet.Page(`<p>x</p><script>let i = 0; setInterval(() => { if (i < 60) location.href = 'http://s' + i++ + '.example/' }, 30)</script>`))
+	s := newScraper(t, n, c)
+	time.AfterFunc(3500*time.Millisecond, func() { close(release) })
+	req := NewRequest("http://evil.example/")
+	req.Engine, req.TimeoutMS = Chromium, 8000
+	r := get(t, s, req)
+	if r.OK || code(r) != fault.TooManyRedirects {
+		t.Errorf("got %v", r.Error)
+	}
+	if asked.Load() < 2 || most.Load() > 3 {
+		t.Errorf("%d sites were asked, %d at once", asked.Load(), most.Load())
+	}
+}
+
 func TestCache(t *testing.T) {
 	n := testnet.New(t)
 	var hits atomic.Int32

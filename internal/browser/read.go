@@ -22,6 +22,8 @@ const (
 	settleTime = 15 * time.Second
 	scrollTime = 10 * time.Second
 	pollEvery  = 200 * time.Millisecond
+	// maxNavigations bounds how often one page may move on to another address, redirects included.
+	maxNavigations = 20
 
 	viewportWidth, viewportHeight = 1280, 900
 	maxScreenshotHeight           = 10_000
@@ -98,11 +100,14 @@ type tab struct {
 	mu      sync.Mutex
 	at      *url.URL // the address that the main frame last asked for
 	refused error    // why OnNavigate said no
-	status  int
-	header  http.Header
-	mime    string
-	loading map[string]bool
-	changed time.Time // when a request last started or ended
+	moves   int      // how many addresses the main frame has asked for
+	// stopCheck ends the OnNavigate that is still running.
+	stopCheck context.CancelFunc
+	status    int
+	header    http.Header
+	mime      string
+	loading   map[string]bool
+	changed   time.Time // when a request last started or ended
 }
 
 type object = map[string]any
@@ -280,16 +285,31 @@ func (t *tab) paused(params json.RawMessage) {
 	}
 	t.mu.Lock()
 	t.at = u
+	t.moves++
+	move := t.moves
+	if t.stopCheck != nil {
+		// The browser has given up the last address for this one, so nobody waits for that answer.
+		t.stopCheck()
+	}
+	ctx, cancel := context.WithCancel(t.ctx)
+	t.stopCheck = cancel
 	t.mu.Unlock()
+	if move > maxNavigations {
+		t.crash(fault.New(fault.TooManyRedirects, "the page moved on more than %d times", maxNavigations))
+		return
+	}
 	if t.request.OnNavigate == nil || u.String() == t.request.URL.String() {
 		proceed()
 		return
 	}
 	// This may read a robots.txt, so it cannot run here.
 	go func() {
-		if err := t.request.OnNavigate(t.ctx, u); err != nil {
+		defer cancel()
+		if err := t.request.OnNavigate(ctx, u); err != nil {
 			t.mu.Lock()
-			t.refused = err
+			if move == t.moves {
+				t.refused = err
+			}
 			t.mu.Unlock()
 			t.pipe.send(t.session, "Fetch.failRequest", object{"requestId": e.RequestID, "errorReason": "AccessDenied"}, nil)
 			return

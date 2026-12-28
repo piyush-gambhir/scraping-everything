@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -36,10 +37,13 @@ type reading struct {
 	// doc is the page that was kept, for callers that need more than the result.
 	doc *document
 
+	proxyBytes atomic.Int64
+
+	// A browser asks permit about a page's next address while other steps may still be running.
+	mu    sync.Mutex
 	rules map[string]*robots.Rules
 	// refused is set when the direct read was turned away because of our address.
-	refused    bool
-	proxyBytes atomic.Int64
+	refused bool
 }
 
 // document is what one attempt brought back.
@@ -137,14 +141,16 @@ func (r *reading) run(ctx context.Context, patient bool) (release func(), err er
 		return release, err
 	}
 	err = r.permit(ctx, u, *first)
-	if err != nil && !(r.refused && second != nil) {
+	if err != nil && !(r.wasRefused() && second != nil) {
 		return release, err
 	}
 
 	var delay time.Duration
+	r.mu.Lock()
 	if rules := r.rules[origin(u)]; rules != nil {
 		delay = rules.CrawlDelay
 	}
+	r.mu.Unlock()
 	leave, waitErr := r.s.pacer.Wait(wait, u.Hostname(), delay)
 	if waitErr != nil {
 		if errors.Is(waitErr, context.DeadlineExceeded) {
@@ -169,7 +175,7 @@ func (r *reading) run(ctx context.Context, patient bool) (release func(), err er
 	if err == nil {
 		doc, err = r.climb(ctx, *first)
 	}
-	if err != nil && r.refused && second != nil {
+	if err != nil && r.wasRefused() && second != nil {
 		if doc, err = nil, r.permit(ctx, u, *second); err == nil {
 			doc, err = r.climb(ctx, *second)
 		}
@@ -193,6 +199,12 @@ func (r *reading) routes() (first, second *egress.Route, err error) {
 	return &direct, nil, nil
 }
 
+func (r *reading) wasRefused() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.refused
+}
+
 func origin(u *url.URL) string { return u.Scheme + "://" + strings.ToLower(u.Host) }
 
 // permit asks robots.txt about an address.
@@ -200,15 +212,23 @@ func (r *reading) permit(ctx context.Context, u *url.URL, route egress.Route) er
 	if !r.req.RespectRobots {
 		return nil
 	}
+	r.mu.Lock()
 	rules := r.rules[origin(u)]
+	r.mu.Unlock()
 	if rules == nil {
 		var err error
-		if rules, err = r.s.rules(ctx, u, route); err != nil {
+		rules, err = r.s.rules(ctx, u, route)
+		r.mu.Lock()
+		if err != nil {
 			f := fault.From(err, fault.Internal)
 			r.refused = r.refused || route.Upstream == nil && refusedByAddress(f)
+		} else {
+			r.rules[origin(u)] = rules
+		}
+		r.mu.Unlock()
+		if err != nil {
 			return err
 		}
-		r.rules[origin(u)] = rules
 	}
 	if !rules.Allowed(u) {
 		return fault.New(fault.RobotsDisallowed, "robots.txt does not allow %s", u.Path)
@@ -363,7 +383,9 @@ func (r *reading) try(ctx context.Context, engine Engine, route egress.Route, mo
 		err = f
 		attempt.Outcome = string(f.Code)
 		if !attempt.Proxied {
+			r.mu.Lock()
 			r.refused = refusedByAddress(f) || doc != nil && doc.status == http.StatusForbidden && f.Code == fault.Blocked
+			r.mu.Unlock()
 		}
 	case engine == HTTP && doc.shell:
 		attempt.Outcome = NeedsBrowser
