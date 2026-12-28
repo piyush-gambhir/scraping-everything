@@ -154,6 +154,7 @@ func TestMarksWhatIsHidden(t *testing.T) {
 		<p class=f>no-7</p><div class="a" role=tabpanel>yes-2 <i class=a>no-8</i></div><p class=h>yes-3</p><div class=z>no-9<b>yes-4</b></div>
 		<div style="opacity:0">no-10</div><p style="display:none" id=late>yes-5</p><span class=f>€12.50</span><span aria-hidden=true>no-11</span>
 		<form class=a><input name=childNodes><input name=setAttribute>no-12</form><details><summary>More</summary>yes-6</details>
+		<div class="b accordion"><p>yes-7 <b>yes-8</b></p><p class=b>yes-9 <i class=a>no-13</i></p></div><p class=b><b><i>no-14</i></b></p><span class=c role=tooltip>yes-0</span>
 		<script>document.getElementById("late").style.display = "block"</script>`
 	n := testnet.New(t)
 	n.Serve(t, "a.example", testnet.Page(source))
@@ -170,7 +171,7 @@ func TestMarksWhatIsHidden(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := p.Content(false).Text()
-		for _, want := range []string{"Bakery", "yes-1", "yes-2", "yes-3", "yes-4", "yes-5", "yes-6", "€12.50"} {
+		for _, want := range []string{"Bakery", "yes-1", "yes-2", "yes-3", "yes-4", "yes-5", "yes-6", "yes-7", "yes-8", "yes-9", "yes-0", "€12.50"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("missing %q", want)
 			}

@@ -27,6 +27,11 @@ func Shell(s page.Shape) bool {
 		return true
 	case length < 200 && s.Links < 15:
 		return true
+	case s.Running < 50, s.Running < maxNotice && s.Hidden > 2*length, s.Skeletons >= 5:
+		// Nothing but links, a page that hides itself, or grey boxes that wait for something.
+		return true
+	case length < 1300 && s.Scripts >= 20:
+		return true
 	case length < 600 && s.Links < 5 && (needsScripts.MatchString(s.NoScript) || needsScripts.MatchString(s.Text)):
 		return true
 	}

@@ -576,6 +576,20 @@ func TestExpect(t *testing.T) {
 	}
 }
 
+// The browser knows that the menu is hidden, and the plain read does not. That must not make the plain read
+// look like the better one.
+func TestBrowserIsNotJudgedByWhatItLeavesOut(t *testing.T) {
+	c := withBrowsers(t)
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page("%s", `<style>.menu{display:none}</style><div class="menu">`+strings.Repeat("Lamps and shades. ", 100)+`</div>`+words+
+		strings.Repeat(`<div class="skeleton"></div>`, 5)+`<div id="list"></div>
+		<script>document.getElementById("list").textContent = "Three lamps that others looked at. ".repeat(20)</script>`))
+	r := get(t, newScraper(t, n, c), NewRequest("http://a.example/"))
+	if r.Engine != Chromium || !strings.Contains(*r.Markdown, "Three lamps") {
+		t.Errorf("%s read %q", r.Engine, *r.Markdown)
+	}
+}
+
 func TestExpectWithoutABrowser(t *testing.T) {
 	n := testnet.New(t)
 	n.Serve(t, "a.example", testnet.Page("%s", priced+`<a href="/next">Next</a>`))

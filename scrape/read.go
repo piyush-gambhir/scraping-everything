@@ -89,12 +89,13 @@ type document struct {
 	answer *worker.Answer
 }
 
-// score says how much there is to read. It compares two versions of one page.
-func (d *document) score() int {
+// score says how much there is to read, and how much there is at all. It compares two versions of one page.
+func (d *document) score() (seen, all int) {
 	if !d.html {
-		return len(d.source)
+		return len(d.source), len(d.source)
 	}
-	return d.answer.Characters + 20*d.answer.Links
+	seen = d.answer.Characters + 20*d.answer.Links
+	return seen, seen + d.answer.Hidden
 }
 
 func (d *document) shell() bool { return d.html && d.answer.Shell }
@@ -107,8 +108,11 @@ func (d *document) betterThan(other *document) bool {
 	if len(d.missing) != len(other.missing) {
 		return len(d.missing) < len(other.missing)
 	}
-	// A browser has to add something. Otherwise the page as the site sent it is kept.
-	return d.score()*10 > other.score()*11 || other.score() == 0
+	// A browser has to add something. Otherwise the page as the site sent it is kept. It may show less
+	// only because it knows more of what is hidden.
+	seen, all := d.score()
+	before, allBefore := other.score()
+	return seen*10 > before*11 || all*10 > allBefore*11 || before == 0
 }
 
 func (d *document) empty() bool {

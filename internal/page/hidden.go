@@ -16,16 +16,18 @@ import (
 // page from it, because only a browser knows the stylesheets. Otherwise markHidden does, from what the
 // HTML itself says.
 //
-// Its value is HiddenAll for the element with all that is in it, HiddenText for its own text only, and
-// HiddenAway for an element that is pushed off the screen or cut to nothing.
+// Its value is HiddenAll for the element with all that is in it, HiddenText for its own text only,
+// HiddenAway for an element that is pushed off the screen or cut to nothing, and HiddenBelow for one that
+// is hidden only because an element around it is.
 const (
-	HiddenMark = "data-scrape-hidden"
-	HiddenAll  = "all"
-	HiddenText = "text"
-	HiddenAway = "away"
+	HiddenMark  = "data-scrape-hidden"
+	HiddenAll   = "all"
+	HiddenText  = "text"
+	HiddenAway  = "away"
+	HiddenBelow = "below"
 )
 
-var withoutMarks = strings.NewReplacer(` `+HiddenMark+`="all"`, "", ` `+HiddenMark+`="text"`, "", ` `+HiddenMark+`="away"`, "")
+var withoutMarks = strings.NewReplacer(` `+HiddenMark+`="all"`, "", ` `+HiddenMark+`="text"`, "", ` `+HiddenMark+`="away"`, "", ` `+HiddenMark+`="below"`, "")
 
 // WithoutMarks returns a page as it was before the browser marked it.
 func WithoutMarks(source string) string { return withoutMarks.Replace(source) }
@@ -46,8 +48,8 @@ func (p *Page) markHidden(rendered bool) {
 		s := goquery.NewDocumentFromNode(n)
 		return n.DataAtom == atom.Main || s.Find("main, [role=main]").Length() > 0 || heading.Length() > 0 && s.Contains(heading.Get(0))
 	}
-	var walk func(n *html.Node)
-	walk = func(n *html.Node) {
+	var walk func(n *html.Node, canOpen bool)
+	walk = func(n *html.Node, canOpen bool) {
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			if c.Type != html.ElementNode {
 				continue
@@ -58,18 +60,22 @@ func (p *Page) markHidden(rendered bool) {
 					mark = ""
 				}
 			}
-			if mark != "" && (canBeOpened(c, opened) || mark == HiddenAway && isSpokenPrice(c)) {
+			below := canOpen
+			if mark != "" && canBeOpened(c, opened) {
+				mark, below = "", true
+			}
+			if mark == HiddenBelow && canOpen || mark == HiddenAway && isSpokenPrice(c) {
 				mark = ""
 			}
 			setMark(c, mark)
 			if mark == "" || mark == HiddenText {
-				walk(c)
+				walk(c, below)
 			}
 		}
 	}
 	if body := p.doc.Find("body"); body.Length() > 0 {
 		// Many pages hide the body itself until their scripts have run.
-		walk(body.Get(0))
+		walk(body.Get(0), false)
 	}
 }
 
@@ -149,7 +155,7 @@ var (
 func canBeOpened(n *html.Node, opened map[string]bool) bool {
 	names := attr(n, "id") + " " + attr(n, "class")
 	switch attr(n, "role") {
-	case "tabpanel":
+	case "tabpanel", "tooltip":
 		return true
 	case "region":
 		return attr(n, "aria-labelledby") != ""

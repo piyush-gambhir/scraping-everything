@@ -14,12 +14,15 @@ type Shape struct {
 	Heading  string // the first h1 that a reader would see
 	Text     string // everything a reader would see, on one line
 	Running  int    // the characters of Text outside links, menus, headers and footers
+	Hidden   int    // the characters that a reader would not see
 	Links    int
 	Images   int
 	Scripts  int
 	NoScript string // what readers without scripts are told
 	// EmptyRoot is true when the element that a script framework fills in is still empty.
 	EmptyRoot bool
+	// Skeletons are the grey boxes that keep the place of what a script will bring.
+	Skeletons int
 	Password  bool
 	// SignIn is true when a reader sees a password field in the page itself, and not only in its header or
 	// a dialog. SignInForm is where its form goes.
@@ -41,6 +44,10 @@ func (p *Page) Shape() Shape {
 		NoScript: tidy(p.doc.Find("noscript").Text()),
 		Password: p.doc.Find("input[type=password]").Length() > 0,
 	}
+	s.Hidden = max(0, size(p.doc.Find("body"))-utf8.RuneCountInString(s.Text))
+	s.Skeletons = p.doc.Find(`[class*="skeleton" i], [class*="shimmer" i]`).FilterFunction(func(_ int, e *goquery.Selection) bool {
+		return !hasText(0, e)
+	}).Length()
 	s.Running = utf8.RuneCountInString(runningText(p.doc.Find("body")))
 	p.doc.Find("h1").EachWithBreak(func(_ int, e *goquery.Selection) bool {
 		if e.Closest("["+HiddenMark+"]").Length() == 0 {

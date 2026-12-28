@@ -611,23 +611,24 @@ const markHidden = `const read = (type, name) => { const get = Object.getOwnProp
 		([s.left, s.top, s.right, s.bottom].some(v => parseFloat(v) <= -999) || clipped.test(s.clip) ||
 			parseFloat(s.width) <= 1 && parseFloat(s.height) <= 1 && s.overflow !== "visible") ||
 		parseFloat(s.textIndent) <= -999 || clipped.test(s.clipPath);
-	const visit = e => {
+	// above says whether the element around is shown, because visibility and size are inherited.
+	const visit = (e, above) => {
 		const s = getComputedStyle(e);
 		let mark = s.display === "none" || parseFloat(s.opacity) === 0 && !movesIn(s) ? "all" : away(s) ? "away" : "";
+		const shown = (s.visibility !== "hidden" && s.visibility !== "collapse" || waits) && !(parseFloat(s.fontSize) <= 1);
 		let text = false, seen = false;
 		for (const c of children(e)) {
 			if (type(c) === 3) text = text || c.data.trim() !== "";
-			else if (type(c) === 1 && !without.has(name(c))) seen = visit(c) || seen;
+			else if (type(c) === 1 && !without.has(name(c))) seen = visit(c, shown) || seen;
 		}
-		const shown = (s.visibility !== "hidden" && s.visibility !== "collapse" || waits) && !(parseFloat(s.fontSize) <= 1);
-		if (!mark && text && !shown) mark = seen ? "text" : "all";
+		if (!mark && !shown && (above || text)) mark = seen ? "text" : above ? "all" : "below";
 		if (mark) marked.push([e, mark]);
 		return mark ? mark === "text" : seen || text;
 	};
 	const unmark = () => { for (const [e] of marked) Element.prototype.removeAttribute.call(e, "` + page.HiddenMark + `") };
 	let done = false;
 	try {
-		if (body) for (const c of children(body)) if (type(c) === 1 && !without.has(name(c))) visit(c);
+		if (body) for (const c of children(body)) if (type(c) === 1 && !without.has(name(c))) visit(c, true);
 		for (const [e, mark] of marked) Element.prototype.setAttribute.call(e, "` + page.HiddenMark + `", mark);
 		done = true;
 	} catch {}

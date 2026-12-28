@@ -45,15 +45,16 @@ robots.txt matcher, which follows RFC 9309.
 
 1. Check the URL, then robots.txt. A refusal ends the read with `robots_disallowed`.
 2. Plain HTTP download.
-3. If the page is a scripted shell (scripts present, very little text, few or no links) or only sends the
-   reader on with a meta refresh, open it in a browser: Blood Browser if it is turned on, else Chromium.
-   A short page without scripts is never a shell. A page that lacks something in `expect` goes to a browser too.
+3. If the page is a scripted shell or only sends the reader on with a meta refresh, open it in a browser:
+   Blood Browser if it is turned on, else Chromium. A shell has scripts, and very little text with few or no
+   links, or less than 1300 characters for 20 scripts or more, or nothing to read but links, or little text while it hides more than twice as much, or at least five
+   empty grey boxes ("skeletons") that keep the place of what a script will bring. A short page without scripts is never a shell. A page that lacks something in `expect` goes to a browser too.
 4. If Blood Browser fails, crashes, times out or its page is still a shell or lacks something in `expect`, open it in Chromium.
 5. With `proxy: auto` and a proxy configured, retry through it only when the direct read was refused
    by address (403, 429, connection reset) or when `country` is set. `robots_disallowed`, 404, 401 and
    CAPTCHA pages never trigger a proxy.
 
-The best complete read wins: the one that lacks least of `expect`, then the one with most to read. If a browser adds nothing, the plain read is kept. If no browser could open a
+The best complete read wins: the one that lacks least of `expect`, then the one with most text, seen or not. If a browser adds nothing, the plain read is kept. If no browser could open a
 shell, the plain read is kept when it has something to say, and the read fails when it has not. Every
 attempt is reported, with its engine, time, bytes and outcome.
 
@@ -105,7 +106,7 @@ Text that visitors do not see never comes out in `markdown`, `text`, `html` or w
 opacity, type of 1 px or less, or a position far off the screen. A browser knows this from the stylesheets and marks
 it before we take the page. A plain read knows only what the HTML itself says. These stay:
 
-- What a visitor can open: closed tabs, folded answers and the other slides of a carousel. They are known by their
+- What a visitor can open: closed tabs, folded answers, tooltips and the other slides of a carousel. They are known by their
   roles, by a button that names them, or by a class such as `accordion`.
 - What waits to fade or slide in: zero opacity together with a transform or transition.
 - In a plain read, a part with the main heading or the `main` element, because it waits for a script.

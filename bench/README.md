@@ -22,7 +22,7 @@ Results change from day to day, because the sites do. One run shows a tendency, 
 
 ## The run of 28 December 2026
 
-32 sites in about two minutes, from a laptop with 5 cores for Docker. The [full table](results/2026-12-28.md)
+The list had 32 sites then, read in about two minutes, from a laptop with 5 cores for Docker. The [full table](results/2026-12-28.md)
 has every number.
 
 - Plain HTTP read 30 of 32 sites. It got a CAPTCHA page from apnews.com and an empty page from bsky.app.
@@ -33,8 +33,9 @@ has every number.
 - `auto` stayed with plain HTTP 27 times and used Blood Browser 4 times. It never needed Chromium's result. On
   those 4 sites it found much more than plain HTTP, and nowhere less.
 - On 6 sites Chromium had at least 25% more text than `auto`. Some of it is a cookie notice. On
-  zingermansdeli.com and ikea.com it is real content that arrives late. `auto` does not open a browser for a
-  page that already has text, so ask for `"render": "always"` if you need everything.
+  zingermansdeli.com and ikea.com it is real content that arrives late. A [closer look](results/auto-2026-12-29.md)
+  changed the rule for the second kind, and found that the first was mostly a notice too. Ask for
+  `"render": "always"` if you need everything.
 - patagonia.com showed a maintenance notice to every engine. It counts as read here.
 
 The rule for scripted pages was changed after a first run showed that `auto` missed quotes.toscrape.com/js, so

@@ -69,8 +69,10 @@ type Answer struct {
 	Missing []string
 	// Characters is the length of the text that a reader sees.
 	Characters int
-	Links      int
-	Images     int
+	// Hidden is the length of the text that a reader does not see, as far as we can tell.
+	Hidden int
+	Links  int
+	Images int
 
 	Content *Content
 	// Warnings are about the cleaned page.
@@ -116,7 +118,7 @@ func do(job *Job, source string) (answer *Answer) {
 	answer = &Answer{
 		Refusal: detect.Refusal(job.Requested, job.URL, job.Status, job.Header, &shape),
 		Shell:   detect.Shell(shape) || shape.Text == "" && p.Refresh() != "", EmptyRoot: shape.EmptyRoot,
-		Characters: utf8.RuneCountInString(shape.Text), Links: shape.Links, Images: shape.Images,
+		Characters: utf8.RuneCountInString(shape.Text), Hidden: shape.Hidden, Links: shape.Links, Images: shape.Images,
 		Missing: p.Lacks(job.Contains, job.Has),
 	}
 	if answer.Refusal != nil || (answer.Shell || len(answer.Missing) > 0) && !job.EvenShell {

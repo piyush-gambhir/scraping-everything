@@ -164,7 +164,8 @@ func measure(ctx context.Context, s *scrape.Scraper, url string, engine scrape.E
 	r.Characters, r.Links = utf8.RuneCountInString(*result.Text), len(result.Links)
 	if keep != "" {
 		folder := filepath.Join(keep, string(engine))
-		if err := errors.Join(os.MkdirAll(folder, 0o755), os.WriteFile(filepath.Join(folder, fileName(url)), []byte(*result.RawHTML), 0o644)); err != nil {
+		file := filepath.Join(folder, fileName(url))
+		if err := errors.Join(os.MkdirAll(folder, 0o755), os.WriteFile(file, []byte(*result.RawHTML), 0o644), os.WriteFile(file+".txt", []byte(*result.Text), 0o644)); err != nil {
 			log.Fatal(err)
 		}
 	}
