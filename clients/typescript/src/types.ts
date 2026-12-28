@@ -52,7 +52,7 @@ export type DefaultFormats = readonly ["markdown", "metadata"];
 export interface ReadOptions<F extends readonly Format[] = readonly Format[]> {
   /** Default `["markdown", "metadata"]`. */
   formats?: F;
-  /** Leave out menus, footers and cookie notices. Default `true`. */
+  /** Leave out menus, footers and cookie notices. Default `true`, and `false` for extract. */
   main_content?: boolean;
   /** Names and CSS selectors. Returns the matching texts. */
   selectors?: Record<string, string>;
@@ -108,11 +108,16 @@ export interface PageError {
   retry_after_ms?: number;
 }
 
-/** The content may not be what you expect. */
+/**
+ * The content may not be what you expect.
+ *
+ * - `main_content_fallback`: no part of the page is clearly the main one, so the content is all of it without menus.
+ * - `hidden_text_removed`: the page holds text that visitors do not see, which was left out. `count` says how many parts.
+ */
 export interface Warning {
-  /** No part of the page is clearly the main one, so the content is all of it without menus. */
-  code: "main_content_fallback";
+  code: "main_content_fallback" | "hidden_text_removed";
   message: string;
+  count?: number;
 }
 
 interface ResultBase {

@@ -81,8 +81,8 @@ func lacks(t *testing.T, text string, parts ...string) {
 func TestFullTextKeepsContactDetails(t *testing.T) {
 	text := load(t, "business").Content(false).Text()
 	contains(t, text, "14 Mill Street", "LS1 4AB", "Call us (+441134960123)", "0113 496 0199",
-		"Email (ciao@bellaforno.example)", "Tuesday to Friday\t12:00–22:00", "Christmas Eve: 11:00–16:00", "Margherita £9.50")
-	lacks(t, text, "(+441134960199)")
+		"Email (ciao@bellaforno.example)", "Tuesday to Friday\t12:00–22:00", "Margherita £9.50")
+	lacks(t, text, "(+441134960199)", "Christmas Eve")
 }
 
 func TestMainContentLeavesOutTheRest(t *testing.T) {
@@ -156,9 +156,9 @@ func TestPricingTableSurvives(t *testing.T) {
 	lacks(t, text, "Careers")
 }
 
-func TestQuestionsInButtons(t *testing.T) {
-	text := parse(t, menu+`<main><h1>Questions</h1><h2><button>Do you work on Sundays?</button></h2><p>Yes, from noon, and on public holidays too.</p><button>Send</button></main>`).Content(true).Text()
-	contains(t, text, "Do you work on Sundays?")
+func TestQuestionsAndCardsInButtons(t *testing.T) {
+	text := parse(t, menu+`<main><h1>Questions</h1><h2><button>Do you work on Sundays?</button></h2><p>Yes, from noon, and on public holidays too.</p><button><h3>Groups</h3><p>Ask for a table for ten.</p></button><button>Send</button></main>`).Content(true).Text()
+	contains(t, text, "Do you work on Sundays?", "Groups", "a table for ten")
 	lacks(t, text, "Send")
 }
 

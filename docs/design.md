@@ -91,6 +91,20 @@ links, or half of the page. Otherwise go-readability looks for one. Its choice c
 the text outside links, a third of all text and every large table. If not, the content is the whole page without
 menus, footers and notices, with the warning `main_content_fallback`.
 
+Text that visitors do not see never comes out in `markdown`, `text`, `html` or what a model gets, with
+`main_content` on and off. That is text under `hidden`, `aria-hidden`, `display: none`, `visibility: hidden`, zero
+opacity, type of 1 px or less, or a position far off the screen. A browser knows this from the stylesheets and marks
+it before we take the page. A plain read knows only what the HTML itself says. These stay:
+
+- What a visitor can open: closed tabs, folded answers and the other slides of a carousel. They are known by their
+  roles, by a button that names them, or by a class such as `accordion`.
+- What waits to fade or slide in: zero opacity together with a transform or transition.
+- In a plain read, a part with the main heading or the `main` element, because it waits for a script.
+- A short text for screen readers next to an `aria-hidden` one, because shops write prices like that.
+
+Runs of characters without a width and tag characters are taken out everywhere but in `raw_html`. This makes it harder
+to slip a model instructions that nobody sees. It does not stop someone who writes them in plain sight.
+
 `bench/content` scores the result by type of page on WCXB. go-trafilatura was compared with it once, on
 28 December 2026. By itself it is better on business pages than go-readability by itself, 0.67 to 0.61 on the
 part kept aside. Behind our rules, which reach 0.73, they are equal. So there is no reason to switch.
@@ -145,7 +159,7 @@ images do. They pin its version with a SHA-256, and the program works without it
 | --- | --- | --- |
 | `url` | required | Page address |
 | `formats` | `["markdown","metadata"]` | `markdown`, `text`, `html` (cleaned), `raw_html`, `links`, `images`, `metadata`, `structured_data`, `forms`, `tables`, `screenshot` |
-| `main_content` | `true` | Leave out menus, footers and cookie notices from `markdown`, `text` and `html` |
+| `main_content` | `true`, for extract `false` | Leave out menus, footers and cookie notices from `markdown`, `text` and `html` |
 | `selectors` | none | Map of name to CSS selector; returns the matching texts |
 | `render` | `auto` | `auto`, `never`, `always` |
 | `engine` | `auto` | `auto`, `http`, `blood`, `chromium`. Naming one turns the fallback off |
@@ -178,11 +192,12 @@ Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `i
 `unauthorized`, `forbidden` (a server without a token was called by a name that is not loopback),
 `not_found`, `too_busy`, `too_large`.
 
-`warnings` lists what may be wrong with the content, each with a `code` and a `message`:
+`warnings` lists what may be wrong with the content, each with a `code`, a `message` and, where it can be counted, a `count`:
 
 | Code | Meaning |
 | --- | --- |
 | `main_content_fallback` | No part of the page is clearly the main one, so the content is all of it without menus, footers and notices |
+| `hidden_text_removed` | The page holds text that visitors do not see. `count` is how many parts were left out |
 
 An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error codes are `invalid_url`, `address_not_allowed`, `robots_disallowed`, `robots_unavailable`,
 `dns_failed`, `connect_failed`, `tls_failed`, `timeout`, `too_large`, `too_many_redirects`,
@@ -199,7 +214,7 @@ An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error code
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST /v1/extract` | A scrape request plus `schema` (JSON Schema), optional `instructions`, `provider`, `model`. Returns `ok`, `data`, `valid`, `problems`, `page`, `usage` (`provider`, `model`, `input_tokens`, `output_tokens`) and `error`. `data` is null unless it matches the schema |
+| `POST /v1/extract` | A scrape request plus `schema` (JSON Schema), optional `instructions`, `provider`, `model`. The default of `main_content` is `false` here, because phone numbers, addresses and opening hours are often in the footer. Returns `ok`, `data`, `valid`, `problems`, `page`, `usage` (`provider`, `model`, `input_tokens`, `output_tokens`) and `error`. `data` is null unless it matches the schema |
 | `POST /v1/map` | `url`, `limit`, `search`, `include_subdomains`. Lists a site's addresses from robots.txt, sitemaps and the home page. Returns `ok`, `url`, `urls`, `truncated` and `error` |
 | `POST /v1/crawl` | A scrape request plus `limit`, `max_depth`, `include`, `exclude`, `include_subdomains`. Streams one JSON result per line, each with its `depth` (links away from the first page), then a summary line |
 | `POST /v1/batch` | `urls` (up to 1000) plus scrape options. Streams results per line as they finish, each with its `index` |

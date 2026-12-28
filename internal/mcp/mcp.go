@@ -65,7 +65,7 @@ type extractInput struct {
 	URL          string         `json:"url" jsonschema:"Page address"`
 	Schema       map[string]any `json:"schema" jsonschema:"JSON Schema of the data"`
 	Instructions string         `json:"instructions,omitempty" jsonschema:"Extra guidance for the model"`
-	FullPage     bool           `json:"full_page,omitempty" jsonschema:"Keep menus and footers, where contact details and opening hours often are"`
+	MainContent  bool           `json:"main_content,omitempty" jsonschema:"Leave out menus and footers. That costs less, but contact details and opening hours are often there"`
 }
 
 // New makes the MCP server. The extract tool costs money, so it is only there with a provider.
@@ -128,7 +128,7 @@ func New(reader server.Reader, version, provider string) *mcp.Server {
 		add(s, "extract", "Read a web page and let a model fill in a JSON Schema from it. Costs money at the model's provider."+untrusted,
 			func(ctx context.Context, in extractInput) (any, error) {
 				req := scrape.NewExtractRequest(in.URL, in.Schema)
-				req.Provider, req.Instructions, req.MainContent = provider, in.Instructions, !in.FullPage
+				req.Provider, req.Instructions, req.MainContent = provider, in.Instructions, in.MainContent
 				// The assistant wants the data, not the page around it.
 				req.Formats = []scrape.Format{scrape.MetadataFormat}
 				result, err := reader.Extract(ctx, req)

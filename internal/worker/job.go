@@ -39,6 +39,8 @@ type Job struct {
 	URL       *url.URL // the address of the page
 	Status    int
 	Header    http.Header
+	// Marked is true for a page from a browser that has marked what is hidden.
+	Marked bool
 
 	Formats     []string
 	MainContent bool
@@ -98,7 +100,11 @@ func do(job *Job, source string) (answer *Answer) {
 			answer = &Answer{Panic: fmt.Sprintf("panic: %v", p)}
 		}
 	}()
-	p, err := page.Parse(source, job.URL)
+	parse := page.Parse
+	if job.Marked {
+		parse = page.ParseRendered
+	}
+	p, err := parse(source, job.URL)
 	if err != nil {
 		return &Answer{Refusal: fault.From(err, fault.Internal)}
 	}

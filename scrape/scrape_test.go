@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"runtime"
 	"slices"
@@ -185,6 +186,59 @@ func TestWarnings(t *testing.T) {
 	r = get(t, s, NewRequest("http://nowhere.example/"))
 	if r.OK || r.Warnings == nil {
 		t.Errorf("a failed read has no list of warnings: %+v", r)
+	}
+}
+
+// askModel sends an extraction to a pretend model and returns what the model got.
+func askModel(t *testing.T, n *testnet.Net, c Config, url string) string {
+	t.Helper()
+	var asked string
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		asked = string(raw)
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"id":"c","model":"m","choices":[{"message":{"role":"assistant","content":"{}"},"finish_reason":"stop"}]}`)
+	}))
+	defer model.Close()
+	c.LLMBaseURL, c.LLMModel = model.URL, "m"
+	req := NewExtractRequest(url, map[string]any{"type": "object"})
+	req.Provider = "openai_compatible"
+	if r, err := newScraper(t, n, c).Extract(t.Context(), req); err != nil || !r.OK {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	return asked
+}
+
+const footer = `<footer>Call 0113 496 0123<p style="display:none">no-1</p><p class="off">no-2</p></footer>`
+
+func TestExtractReadsTheWholeVisiblePage(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page(`<nav><a href="/x">Menu</a></nav><main>`+words+`</main>`+footer))
+	n.Serve(t, "t.example", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		io.WriteString(w, "Open daily\U000E0068\U000E0069.")
+	}))
+	if got := askModel(t, n, Config{}, "http://a.example/"); !strings.Contains(got, "0113 496 0123") || strings.Contains(got, "no-1") {
+		t.Errorf("the model got %s", got)
+	}
+	if got := askModel(t, n, Config{}, "http://t.example/"); !strings.Contains(got, "Open daily.") {
+		t.Errorf("the model got %s", got)
+	}
+}
+
+func TestExtractLeavesOutWhatAStylesheetHides(t *testing.T) {
+	c := withBrowsers(t)
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page(`<style>.off{display:none}</style><div id="root"></div>
+		<script>document.getElementById("root").innerHTML = %q</script>`, words+footer))
+	if got := askModel(t, n, c, "http://a.example/"); !strings.Contains(got, "0113 496 0123") || strings.Contains(got, "no-") {
+		t.Errorf("the model got %s", got)
+	}
+	req := NewRequest("http://a.example/")
+	req.Formats = []Format{RawHTML}
+	r := get(t, newScraper(t, n, c), req)
+	if !r.OK || !strings.Contains(*r.RawHTML, `<p class="off">no-2`) {
+		t.Errorf("the raw page has changed: %+v", r)
 	}
 }
 

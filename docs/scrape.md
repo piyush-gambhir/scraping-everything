@@ -31,7 +31,7 @@ If the server has a token, add `-H "Authorization: Bearer $SCRAPE_TOKEN"`.
 | `tables` | The data tables, as headers and rows |
 | `screenshot` | A picture of the page: a PNG file in base64. This always needs a browser |
 
-`markdown`, `text` and `html` leave out menus, footers and cookie notices. Send `"main_content": false` to keep them.
+`markdown`, `text` and `html` leave out menus, footers and cookie notices. Send `"main_content": false` to keep them. Text that visitors do not see is left out either way, but closed tabs and folded answers stay. `raw_html` has everything.
 
 ## Pick out exact parts
 

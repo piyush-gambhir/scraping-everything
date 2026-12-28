@@ -390,6 +390,10 @@
                 "message": {
                   "type": "string",
                   "description": "The same in words"
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How often, if that can be counted"
                 }
               },
               "required": [
@@ -928,6 +932,10 @@
                 "message": {
                   "type": "string",
                   "description": "The same in words"
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How often, if that can be counted"
                 }
               },
               "required": [
@@ -1486,6 +1494,10 @@
                     "message": {
                       "type": "string",
                       "description": "The same in words"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "description": "How often, if that can be counted"
                     }
                   },
                   "required": [
@@ -2221,6 +2233,10 @@
                 "message": {
                   "type": "string",
                   "description": "The same in words"
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How often, if that can be counted"
                 }
               },
               "required": [
@@ -3043,8 +3059,7 @@
                   },
                   "main_content": {
                     "type": "boolean",
-                    "description": "Leave out menus, footers and cookie notices from markdown, text and html",
-                    "default": true
+                    "description": "Leave out menus, footers and cookie notices from markdown, text and html"
                   },
                   "selectors": {
                     "type": "object",

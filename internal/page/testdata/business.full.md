@@ -22,5 +22,3 @@ Leeds LS1 4AB
 | Weekend | 11:00–23:00 |
 
 Opening hours
-
-Christmas Eve: 11:00–16:00

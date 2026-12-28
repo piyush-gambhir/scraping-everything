@@ -22,6 +22,7 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/fetch"
 	"github.com/piyush-gambhir/scraping-everything/internal/llm"
 	"github.com/piyush-gambhir/scraping-everything/internal/pace"
+	"github.com/piyush-gambhir/scraping-everything/internal/page"
 	"github.com/piyush-gambhir/scraping-everything/internal/robots"
 	"github.com/piyush-gambhir/scraping-everything/internal/worker"
 )
@@ -79,6 +80,7 @@ type document struct {
 	header      http.Header
 	source      string
 	html        bool // and not plain text or JSON
+	marked      bool // by a browser: what is hidden
 	truncated   bool
 	screenshot  string
 	// answer is what the page holds, if it is HTML.
@@ -528,7 +530,7 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 
 func (r *reading) job(d *document) *worker.Job {
 	job := &worker.Job{
-		Requested: r.url, URL: d.url, Status: d.status, Header: d.header,
+		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Marked: d.marked,
 		MainContent: r.req.MainContent, Selectors: r.req.Selectors, Follow: r.how.links,
 	}
 	for _, f := range r.req.Formats {
@@ -576,7 +578,7 @@ func (r *reading) open(ctx context.Context, engine Engine, route egress.Route) (
 	}
 	// Whatever the browser opened, it shows it as HTML.
 	return &document{
-		url: resp.URL, status: resp.Status, header: resp.Header, contentType: "text/html", source: resp.HTML,
+		url: resp.URL, status: resp.Status, header: resp.Header, contentType: "text/html", source: resp.HTML, marked: resp.Marked,
 		truncated: resp.Truncated, screenshot: resp.Screenshot,
 	}, size, nil
 }
@@ -642,6 +644,9 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	}
 	if r.req.wants(RawHTML) {
 		out.RawHTML = &d.source
+		if d.marked {
+			out.RawHTML = new(page.WithoutMarks(d.source))
+		}
 	}
 	if r.req.wants(Screenshot) {
 		out.Screenshot = &d.screenshot
@@ -652,15 +657,16 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 // fillText is fill for plain text, JSON and XML, which have no parts.
 func (r *reading) fillText(d *document) {
 	out := r.result
+	text := page.CleanText(d.source)
 	if r.how.model {
-		r.model, r.cut = worker.Cut(d.source, llm.MaxPage)
+		r.model, r.cut = worker.Cut(text, llm.MaxPage)
 	}
 	for _, format := range r.req.Formats {
 		switch format {
 		case Markdown:
-			out.Markdown = &d.source
+			out.Markdown = &text
 		case Text:
-			out.Text = &d.source
+			out.Text = &text
 		case HTML:
 			out.HTML = new(string)
 		case RawHTML:

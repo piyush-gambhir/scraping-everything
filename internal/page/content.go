@@ -29,13 +29,18 @@ type Content struct {
 type Warning struct {
 	Code    string `json:"code" jsonschema:"What to act on"`
 	Message string `json:"message" jsonschema:"The same in words"`
+	Count   int    `json:"count,omitempty" jsonschema:"How often, if that can be counted"`
 }
 
-// MainContentFallback warns that the page does not show which part of it is the main one.
-const MainContentFallback = "main_content_fallback"
+const (
+	// MainContentFallback warns that the page does not show which part of it is the main one.
+	MainContentFallback = "main_content_fallback"
+	// HiddenTextRemoved warns that the page holds text that visitors do not see.
+	HiddenTextRemoved = "hidden_text_removed"
+)
 
-// Content cleans the page. With mainOnly it leaves out menus, footers, cookie notices and hidden
-// parts, and keeps the part of the page that the rest is wrapped around.
+// Content cleans the page. It leaves out what visitors do not see. With mainOnly it also leaves out
+// menus, footers and cookie notices, and keeps the part of the page that the rest is wrapped around.
 func (p *Page) Content(mainOnly bool) *Content {
 	doc := goquery.CloneDocument(p.doc)
 	doc.Find("script, style, noscript, template, svg, iframe, canvas, object, embed, link, meta, source, video, audio").Remove()
@@ -43,6 +48,9 @@ func (p *Page) Content(mainOnly bool) *Content {
 	p.resolve(doc)
 	body := doc.Find("body")
 	content := &Content{}
+	if n := removeHidden(body); n > 0 {
+		content.Warnings = append(content.Warnings, Warning{HiddenTextRemoved, "the page holds text that visitors do not see, which was left out", n})
+	}
 	if mainOnly {
 		full := body.Clone()
 		removeBoilerplate(body)
@@ -51,7 +59,7 @@ func (p *Page) Content(mainOnly bool) *Content {
 		} else {
 			var found bool
 			if body, found = p.pickMain(doc, body); !found {
-				content.Warnings = append(content.Warnings, Warning{MainContentFallback, "the main part of the page is not clear, so this is all of it without menus, footers and notices"})
+				content.Warnings = append(content.Warnings, Warning{MainContentFallback, "the main part of the page is not clear, so this is all of it without menus, footers and notices", 0})
 			}
 		}
 	}
@@ -89,12 +97,12 @@ var (
 	// consentTool is a notice of any length, because it lists every cookie. Its names are not used for
 	// anything else.
 	consentTool = regexp.MustCompile(`(?i)(cybotcookiebot|cookieconsent|cookieyes|onetrust|didomi|usercentrics|osano|truste|\bcky-)`)
-	hidden      = regexp.MustCompile(`(?i)(display\s*:\s*none|visibility\s*:\s*hidden)`)
 )
 
 func removeBoilerplate(body *goquery.Selection) {
-	// A button in a heading is the question of an answer that folds out.
-	body.Find("h1 button, h2 button, h3 button, h4 button, h5 button, h6 button, dt button, summary button").Each(func(_ int, s *goquery.Selection) { unwrap(s.Get(0)) })
+	// A button in a heading is the question of an answer that folds out. One around a heading or a
+	// paragraph is a card.
+	body.Find("h1 button, h2 button, h3 button, h4 button, h5 button, h6 button, dt button, summary button, button:has(h2, h3, h4, h5, h6, p)").Each(func(_ int, s *goquery.Selection) { unwrap(s.Get(0)) })
 	body.Find("nav, dialog, button, [role=navigation], [role=search], [role=dialog], [role=alertdialog], [role=menu], [role=contentinfo], [aria-modal=true]").Remove()
 	body.Find("footer, aside, [role=complementary]").Each(func(_ int, s *goquery.Selection) {
 		// An article may have a footer or a side note of its own.
@@ -104,16 +112,6 @@ func removeBoilerplate(body *goquery.Selection) {
 	})
 	body.Find("header, [role=banner]").Each(func(_ int, s *goquery.Selection) {
 		if s.Closest("article, main, [role=main]").Length() == 0 && s.Find("h1").Length() == 0 {
-			s.Remove()
-		}
-	})
-	body.Find("[hidden], [aria-hidden=true], [style]").Each(func(_ int, s *goquery.Selection) {
-		// Closed tabs hold real content: a product's details, the hours of a shop.
-		if s.AttrOr("role", "") == "tabpanel" || s.Find("[role=tabpanel]").Length() > 0 {
-			return
-		}
-		_, isHidden := s.Attr("hidden")
-		if isHidden || s.AttrOr("aria-hidden", "") == "true" || hidden.MatchString(s.AttrOr("style", "")) {
 			s.Remove()
 		}
 	})

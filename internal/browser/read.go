@@ -13,6 +13,7 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/egress"
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/fetch"
+	"github.com/piyush-gambhir/scraping-everything/internal/page"
 )
 
 const (
@@ -53,6 +54,8 @@ type Response struct {
 	Header      http.Header
 	ContentType string
 	HTML        string
+	// Marked is true when HTML has a page.HiddenMark on what visitors do not see.
+	Marked bool
 	// Screenshot is a PNG in base64.
 	Screenshot string
 	Truncated  bool
@@ -592,17 +595,57 @@ func (t *tab) scroll() error {
 	return nil
 }
 
+// markHidden sets page.HiddenMark on what visitors do not see, and returns a function that takes the
+// marks off again. Only here is it known what the stylesheets hide. hiddenByStyle in internal/page does
+// the same for a style attribute.
+const markHidden = `const read = (type, name) => { const get = Object.getOwnPropertyDescriptor(type.prototype, name).get; return n => get.call(n) };
+	const children = read(Node, "childNodes"), type = read(Node, "nodeType"), name = read(Element, "localName");
+	const body = doc("body"), marked = [];
+	const without = new Set(["script", "style", "noscript", "template", "svg", "iframe", "textarea", "select"]);
+	const waits = body && getComputedStyle(body).visibility === "hidden";
+	const movesIn = s => s.pointerEvents !== "none" && (s.transform && s.transform !== "none" || s.translate && s.translate !== "none" ||
+		s.filter && s.filter !== "none" || s.animationName && s.animationName !== "none" || s.willChange && s.willChange !== "auto" ||
+		(s.transitionDuration || "").split(",").some(d => parseFloat(d) > 0));
+	const clipped = /^(rect\([01](px)?[, ]+[01](px)?[, ]+[01](px)?[, ]+[01](px)?\)|inset\((50|100)%)/;
+	const away = s => (s.position === "absolute" || s.position === "fixed") &&
+		([s.left, s.top, s.right, s.bottom].some(v => parseFloat(v) <= -999) || clipped.test(s.clip) ||
+			parseFloat(s.width) <= 1 && parseFloat(s.height) <= 1 && s.overflow !== "visible") ||
+		parseFloat(s.textIndent) <= -999 || clipped.test(s.clipPath);
+	const visit = e => {
+		const s = getComputedStyle(e);
+		let mark = s.display === "none" || parseFloat(s.opacity) === 0 && !movesIn(s) ? "all" : away(s) ? "away" : "";
+		let text = false, seen = false;
+		for (const c of children(e)) {
+			if (type(c) === 3) text = text || c.data.trim() !== "";
+			else if (type(c) === 1 && !without.has(name(c))) seen = visit(c) || seen;
+		}
+		const shown = (s.visibility !== "hidden" && s.visibility !== "collapse" || waits) && !(parseFloat(s.fontSize) <= 1);
+		if (!mark && text && !shown) mark = seen ? "text" : "all";
+		if (mark) marked.push([e, mark]);
+		return mark ? mark === "text" : seen || text;
+	};
+	const unmark = () => { for (const [e] of marked) Element.prototype.removeAttribute.call(e, "` + page.HiddenMark + `") };
+	let done = false;
+	try {
+		if (body) for (const c of children(body)) if (type(c) === 1 && !without.has(name(c))) visit(c);
+		for (const [e, mark] of marked) Element.prototype.setAttribute.call(e, "` + page.HiddenMark + `", mark);
+		done = true;
+	} catch {}
+`
+
 func (t *tab) take() (*Response, error) {
 	var page struct {
 		HTML      string `json:"html"`
+		Marked    bool   `json:"marked"`
 		URL       string `json:"url"`
 		Truncated bool   `json:"truncated"`
 		Width     int    `json:"width"`
 		Height    int    `json:"height"`
 	}
 	limit, _ := json.Marshal(t.request.MaxBytes)
-	if err := t.evaluate(`const e = doc("documentElement"), h = e ? e.outerHTML : "", max = `+string(limit)+`;
-		return {html: h.slice(0, max), truncated: h.length > max, url: location.href,
+	if err := t.evaluate(markHidden+`const e = doc("documentElement"), h = e ? e.outerHTML : "", max = `+string(limit)+`;
+		unmark();
+		return {html: h.slice(0, max), marked: done, truncated: h.length > max, url: location.href,
 			width: Math.floor(e ? e.scrollWidth : 0), height: Math.floor(e ? e.scrollHeight : 0)}`, &page); err != nil {
 		return nil, err
 	}
@@ -614,7 +657,7 @@ func (t *tab) take() (*Response, error) {
 	if err != nil || (at.Scheme != "http" && at.Scheme != "https") {
 		return nil, fault.New(fault.BrowserFailed, "the browser ended up on something that is not a web page")
 	}
-	resp := &Response{URL: at, HTML: page.HTML, Truncated: page.Truncated}
+	resp := &Response{URL: at, HTML: page.HTML, Marked: page.Marked, Truncated: page.Truncated}
 	if t.request.Screenshot {
 		var shot struct {
 			Data string `json:"data"`

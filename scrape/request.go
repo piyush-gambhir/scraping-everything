@@ -147,9 +147,12 @@ type ExtractRequest struct {
 	Model        string `json:"model,omitempty" jsonschema:"The model to use instead of the default"`
 }
 
-// NewExtractRequest returns an extraction with the default options.
+// NewExtractRequest returns an extraction with the default options. The model gets the whole page,
+// because phone numbers, addresses and opening hours are often in the footer.
 func NewExtractRequest(url string, schema any) ExtractRequest {
-	return ExtractRequest{Request: NewRequest(url), Schema: schema}
+	r := ExtractRequest{Request: NewRequest(url), Schema: schema}
+	r.MainContent = false
+	return r
 }
 
 // RequestError says that a request makes no sense. Nothing was read.

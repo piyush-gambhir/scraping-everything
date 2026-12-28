@@ -92,12 +92,18 @@ type Table struct {
 
 // Parse reads HTML. It accepts anything a browser would, except a page that would take too much work.
 // That is a too_large error.
-func Parse(source string, at *url.URL) (*Page, error) {
+func Parse(source string, at *url.URL) (*Page, error) { return parsePage(source, at, false) }
+
+// ParseRendered is Parse for a page from a browser that has marked what is hidden.
+func ParseRendered(source string, at *url.URL) (*Page, error) { return parsePage(source, at, true) }
+
+func parsePage(source string, at *url.URL, rendered bool) (*Page, error) {
 	root, err := parseHTML(source)
 	if err != nil {
 		return nil, err
 	}
 	p := &Page{doc: goquery.NewDocumentFromNode(root), base: at}
+	p.placeStreamed()
 	// Menus often have no white space between links, only styles that keep them apart.
 	p.doc.Find("a + a, a + button, button + a, button + button, label + label").Each(func(_ int, s *goquery.Selection) {
 		if n := s.Get(0); n.PrevSibling != nil && n.PrevSibling.Type == html.ElementNode {
@@ -112,6 +118,18 @@ func Parse(source string, at *url.URL) (*Page, error) {
 	if err := limit(root, p.base); err != nil {
 		return nil, err
 	}
+	for n := range root.Descendants() {
+		if n.Type == html.TextNode {
+			n.Data = CleanText(n.Data)
+		}
+		for i, a := range n.Attr {
+			switch a.Key {
+			case "alt", "title", "content", "aria-label":
+				n.Attr[i].Val = CleanText(a.Val)
+			}
+		}
+	}
+	p.markHidden(rendered)
 	return p, nil
 }
 

@@ -47,6 +47,7 @@ The page was read, but look at the content before you rely on it.
 | Code | What happened |
 | --- | --- |
 | `main_content_fallback` | No part of the page is clearly the main one. The content is the whole page without menus, footers and notices |
+| `hidden_text_removed` | The page holds text that visitors do not see. It was left out, and `count` says how many parts there were. Most pages have some, such as closed menus |
 
 ## A page that could not be read
 

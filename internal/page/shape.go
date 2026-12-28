@@ -28,7 +28,7 @@ const frameworkRoots = "#root, #app, #__next, #__nuxt, #___gatsby, #svelte, #app
 func (p *Page) Shape() Shape {
 	s := Shape{
 		Title:    tidy(p.doc.Find("head title").First().Text()),
-		Text:     textOf(p.doc.Find("body")),
+		Text:     visibleText(p.doc.Find("body")),
 		Links:    p.doc.Find("a[href]").Length(),
 		Images:   p.doc.Find("img").Length(),
 		NoScript: tidy(p.doc.Find("noscript").Text()),
