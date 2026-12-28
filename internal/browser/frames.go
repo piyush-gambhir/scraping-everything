@@ -32,6 +32,16 @@ func ours(at *url.URL, frame *url.URL, name string) bool {
 	return sameSite(at, frame) || !others.MatchString(frame.Host+frame.Path)
 }
 
+// counters are the hosts of scripts that only watch visitors, show adverts or open a chat. A page reads the
+// same without them, as every visitor with a content blocker knows. Tools that hold the page back until they
+// are there, for consent or for experiments, are not among them.
+var counters = regexp.MustCompile(`(?i)(^|\.)(google-analytics\.com|googletagmanager\.com|googleadservices\.com|googlesyndication\.com|doubleclick\.net|adservice\.google\.[a-z.]+` +
+	`|connect\.facebook\.net|hotjar\.(com|io)|clarity\.ms|bat\.bing\.com|analytics\.tiktok\.com|sc-static\.net|ct\.pinterest\.com|s\.pinimg\.com|snap\.licdn\.com|px\.ads\.linkedin\.com|static\.ads-twitter\.com|analytics\.twitter\.com` +
+	`|cdn\.segment\.com|api\.segment\.io|mixpanel\.com|mxpnl\.com|amplitude\.com|fullstory\.com|heapanalytics\.com|mouseflow\.com|crazyegg\.com|luckyorange\.com|inspectlet\.com|logrocket\.(com|io)|lr-ingest\.io` +
+	`|quantserve\.com|scorecardresearch\.com|chartbeat\.(com|net)|parsely\.com|criteo\.(com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adnxs\.com|rubiconproject\.com|pubmatic\.com` +
+	`|nr-data\.net|js-agent\.newrelic\.com|browser-intake-datadoghq\.(com|eu)|ingest\.(us\.|de\.)?sentry\.io|bugsnag\.com|cloudflareinsights\.com` +
+	`|widget\.intercom\.io|js\.intercomcdn\.com|js\.driftt\.com|embed\.tawk\.to|client\.crisp\.chat|static\.zdassets\.com|code\.tidio\.co|cdn\.livechatinc\.com|static\.olark\.com)$`)
+
 func sameSite(a, b *url.URL) bool {
 	if strings.EqualFold(a.Hostname(), b.Hostname()) {
 		return true

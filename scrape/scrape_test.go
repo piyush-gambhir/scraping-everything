@@ -538,7 +538,7 @@ func TestBrowserLadder(t *testing.T) {
 // TestPageThatKeepsMoving opens a page that leaves for a new site every few milliseconds, and gets
 // every robots.txt answered at the same moment.
 // priced is a page with plenty to read whose price comes from a script.
-const priced = words + words + `<p>Price: <span class="price"></span></p>
+const priced = words + words + words + `<p>Price: <span class="price"></span></p>
 	<script>setTimeout(() => { document.querySelector(".price").textContent = "€12.50" }, 300)</script>`
 
 func TestExpect(t *testing.T) {

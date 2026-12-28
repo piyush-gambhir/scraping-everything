@@ -32,7 +32,7 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
     internal/testnet/      a pretend internet for the tests
     clients/typescript/    @scraping-everything/client, no runtime dependencies
     docs/                  the guide, and this file
-    bench/                 comparison of the engines on real sites, and a score of the main content
+    bench/                 scoreboard on real sites, load test on this machine, and a score of the main content
     docker/                seccomp profile and smoke test for the images
 
 Add an internal package only when it has a job. Prefer the standard library, then the listed
@@ -47,9 +47,10 @@ robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26
 2. Plain HTTP download.
 3. If the page is a scripted shell or only sends the reader on with a meta refresh, open it in a browser:
    Blood Browser if it is turned on, else Chromium. A shell has scripts, and very little text with few or no
-   links, or less than 1300 characters for 20 scripts or more, or nothing to read but links, or little text while it hides more than twice as much, or at least five
-   empty grey boxes ("skeletons") that keep the place of what a script will bring. A short page without scripts is never a shell. A page that lacks something in `expect` goes to a browser too.
-4. If Blood Browser fails, crashes, times out or its page is still a shell or lacks something in `expect`, open it in Chromium.
+   links, or less than 1300 characters for 20 scripts or more, or less than 500 characters besides links and menus, or little text while it hides more than twice as much, or at least five
+   empty boxes ("skeletons", "placeholders") that keep the place of what a script will bring, or at least 20 elements of the site's own (`<shop-card>`) with nothing in them. A short page without scripts is never a shell. A page that lacks something in `expect` goes to a browser too.
+4. If Blood Browser fails, crashes, times out or its page lacks something in `expect`, open it in Chromium. The same if
+   there are still less than 200 characters and few links, or five empty boxes. A page that is just short does not need a second browser.
 5. With `proxy: auto` and a proxy configured, retry through it only when the direct read was refused
    by address (403, 429, connection reset) or when `country` is set. `robots_disallowed`, 404, 401 and
    CAPTCHA pages never trigger a proxy.
@@ -93,6 +94,17 @@ A crawl takes no links from such pages. It does from an `incomplete` one.
 
 We identify ourselves with an honest default user agent. There is no fingerprint spoofing, CAPTCHA
 solving or stealth. A site that says no gets `blocked`.
+
+## When a page in a browser is done
+
+There is no sign for it, so we look every 200 ms. A page is done when it has loaded, no request is running and its text and
+links have stayed the same for 600 ms, or for 2 seconds if there is hardly any text. A clock or a text that types itself does not
+count as a change, and a request that stays open for more than 1.5 seconds is not waited for. After 15 seconds, or three quarters
+of the time that is left, we take the page as it is.
+
+When the page has loaded, we go to its end once, and then make the window as high as the page, up to 20,000 pixels and twice at most. So parts
+that load or fade in when a reader comes by do that at once. This brings one more round of an endless list, not all of it: `scroll` goes
+on for up to 10 seconds. For a screenshot or `scroll`, the window is then set back to 1280 by 900.
 
 ## Components and frames
 
@@ -206,8 +218,9 @@ This is the most important part of the program.
 ## Browsers
 
 Both run headless and are driven over the DevTools protocol through one driver. It talks over a pipe, so no
-port is open. A process opens one page at a time. Unwanted downloads
-(images, media, fonts) are blocked unless a screenshot is asked for. Processes are pooled, recycled
+port is open. A process opens one page at a time. Downloads that never matter for the text
+are blocked: images and fonts unless a screenshot is asked for, media, and the scripts of well-known services that only count
+visitors, show adverts or open a chat. Tools for consent and experiments are not blocked, because some pages wait for them. Processes are pooled, recycled
 after a number of pages, killed with their children on timeout, and never outlive the program. Each has a
 folder for its files. If the program itself is killed, the next start removes the folder: a lock on a file in
 it shows whether its owner still lives.

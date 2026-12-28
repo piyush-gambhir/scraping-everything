@@ -22,6 +22,24 @@ func shape(t *testing.T, source string) page.Shape {
 
 var long = strings.Repeat("Plenty of ordinary words that a person would read. ", 40)
 
+func TestUnfinished(t *testing.T) {
+	const script = `<script src="/app.js"></script>`
+	for name, tc := range map[string]struct {
+		source string
+		want   bool
+	}{
+		"a short page":          {script + strings.Repeat(`<a href="/x">x</a> `, 20) + `<h1>Salon</h1><p>Open from nine to five.</p>`, false},
+		"a short text":          {script + `<p>` + long[:300], false},
+		"nothing yet":           {script + `<div id="root"></div>`, true},
+		"next to nothing":       {script + `<p>Loading</p>`, true},
+		"boxes are still empty": {script + `<p>` + long + strings.Repeat(`<div class="skeleton"></div>`, 5), true},
+	} {
+		if got := Unfinished(shape(t, tc.source)); got != tc.want {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+}
+
 func TestShell(t *testing.T) {
 	const script = `<script src="/app.js"></script>`
 	links := strings.Repeat(`<a href="/x">x</a> `, 20)
@@ -42,7 +60,12 @@ func TestShell(t *testing.T) {
 		"empty page without scripts":  {``, false},
 		"data is not a script":        {`<script type="application/ld+json">{}</script><p>Short.</p>`, false},
 		"server-rendered app":         {script + `<div id="__next"><p>` + long + `</p></div>`, false},
-		"short page with menu":        {script + links + `<p>Welcome to the shop. We are open from nine to five, and closed on Sundays.</p>`, false},
+		"short page with menu":        {script + links + `<p>Welcome to the shop. We are open from nine to five, and closed on Sundays.</p>`, true},
+		"menu and enough text":        {script + links + `<p>` + long[:600] + `</p>`, false},
+		"placeholders":                {script + links + long + strings.Repeat(`<div class="styles_ndsPlaceholder__6h"><div></div></div>`, 5), true},
+		"placeholders of pictures":    {script + links + long + strings.Repeat(`<div class="placeholder"><img src="/a.jpg"></div>`, 5) + strings.Repeat(`<input class="with-placeholder">`, 5), false},
+		"parts still to come":         {script + links + long + strings.Repeat(`<shop-card id="1"></shop-card>`, 20), true},
+		"parts that are there":        {script + links + long + strings.Repeat(`<shop-card>Rye</shop-card>`, 20), false},
 		"article with noscript":       {script + `<noscript>Enable JavaScript for comments.</noscript><p>` + long, false},
 		"page that hides itself":      {script + links + `<p>Coffee</p><div style="display:none">` + long + `</div>`, true},
 		"page with a closed menu":     {script + links + `<div hidden>` + long + `</div><p>` + long + long + `</p>`, false},

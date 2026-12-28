@@ -7,8 +7,10 @@ With the default settings, a read goes down these steps and stops as soon as it 
 1. **Check the address.** It must be a public web address. See [network safety](network-safety.md).
 2. **Check `robots.txt`.** If the site does not allow the page, the read ends with `robots_disallowed`.
 3. **Download the page.** This is a plain request, with no browser. It is enough for most pages.
-4. **Open a browser, if needed.** Some pages arrive almost empty and fill themselves in with scripts. If the download has scripts and looks unfinished, the page is opened in a browser. It looks unfinished with very little text and few links, with little text for many scripts, with nothing but links, when it hides most of its text, or when empty grey boxes keep the place of something. The same happens if the page lacks something that you [expect](scrape.md#say-what-must-be-there).
+4. **Open a browser, if needed.** Some pages arrive almost empty and fill themselves in with scripts. If the download has scripts and looks unfinished, the page is opened in a browser. It looks unfinished with very little text and few links, with little text for many scripts, with hardly anything but links, when it hides most of its text, or when empty boxes keep the place of something. The same happens if the page lacks something that you [expect](scrape.md#say-what-must-be-there).
 5. **Try a second browser, if needed.** Blood Browser goes first if you [set it up](configuration.md), because it is lighter. If it fails or the page is still empty, Chromium opens it.
+
+In a browser, a page is done when nothing loads and its text has stopped changing. Parts that wait for a reader to scroll down load too. Ask for `"scroll": true` if a list goes on without an end.
 
 A browser also brings what is in the page's own components and frames, such as a booking form or reviews from another site. Adverts, chats, videos, maps and consent tools in frames stay out.
 

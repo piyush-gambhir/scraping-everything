@@ -147,3 +147,22 @@ func TestWhichFramesCount(t *testing.T) {
 		t.Error("an advert without an address counts")
 	}
 }
+
+func TestWhatIsNotDownloaded(t *testing.T) {
+	tab := &tab{}
+	for _, tc := range []struct {
+		address, kind string
+		want          bool
+	}{
+		{"https://www.googletagmanager.com/gtm.js?id=x", "Script", false}, {"https://region1.google-analytics.com/g/collect", "Fetch", false},
+		{"https://bakery.example/app.js", "Script", true}, {"https://bakery.example/site.css", "Stylesheet", true}, {"https://api.bakery.example/menu", "XHR", true},
+		{"https://bakery.example/a.jpg", "Image", false}, {"https://bakery.example/a.woff2", "Font", false}, {"https://bakery.example/a.mp4", "Media", false},
+		{"https://cdn.cookielaw.org/otSDKStub.js", "Script", true}, {"https://cdn.optimizely.com/js/1.js", "Script", true},
+		{"https://notgoogle-analytics.com/x.js", "Script", true}, {"https://www.googletagmanager.com/", "Document", true}, {"ftp://x.example/", "Script", false},
+	} {
+		u, _ := url.Parse(tc.address)
+		if got := tab.wants(u, tc.kind); got != tc.want {
+			t.Errorf("%s: got %v", tc.address, got)
+		}
+	}
+}

@@ -27,8 +27,8 @@ func Shell(s page.Shape) bool {
 		return true
 	case length < 200 && s.Links < 15:
 		return true
-	case s.Running < 50, s.Running < maxNotice && s.Hidden > 2*length, s.Skeletons >= 5:
-		// Nothing but links, a page that hides itself, or grey boxes that wait for something.
+	case s.Running < 500, s.Running < maxNotice && s.Hidden > 2*length, s.Skeletons >= 5, s.Unfilled >= 20:
+		// Hardly anything but links, a page that hides itself, or boxes that wait for something.
 		return true
 	case length < 1300 && s.Scripts >= 20:
 		return true
@@ -36,6 +36,13 @@ func Shell(s page.Shape) bool {
 		return true
 	}
 	return false
+}
+
+// Unfinished is Shell for a page from a browser. Its scripts have run, so a short page is a short page, and
+// another browser is only worth its time when there is next to nothing or something is still on its way.
+func Unfinished(s page.Shape) bool {
+	length := utf8.RuneCountInString(s.Text)
+	return s.Scripts > 0 && s.Links < 15 && (length < 200 || s.EmptyRoot && length < 1000) || s.Skeletons >= 5
 }
 
 // A challenge page is short. The same words in a long article mean nothing.

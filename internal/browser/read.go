@@ -28,7 +28,9 @@ const (
 	maxNavigations = 20
 
 	viewportWidth, viewportHeight = 1280, 900
-	maxScreenshotHeight           = 10_000
+	// maxWindow is how high the window gets, to show a page as a whole.
+	maxWindow           = 20_000
+	maxScreenshotHeight = 10_000
 
 	// MaxScreenshot is the longest screenshot in base64, a PNG of 30 MB.
 	MaxScreenshot = 40 << 20
@@ -148,6 +150,12 @@ func (t *tab) read() (*Response, error) {
 	if err := t.settle(); err != nil {
 		return nil, err
 	}
+	if t.request.Scroll || t.request.Screenshot {
+		// Pages that fill the window look odd in a high one, and nothing scrolls there.
+		if err := t.window(viewportHeight); err != nil {
+			return nil, err
+		}
+	}
 	if t.request.Scroll {
 		if err := t.scroll(); err != nil {
 			return nil, err
@@ -191,7 +199,7 @@ func (t *tab) open() error {
 			return err
 		}
 	}
-	if err := t.call("Emulation.setDeviceMetricsOverride", object{"width": viewportWidth, "height": viewportHeight, "deviceScaleFactor": 1, "mobile": false}, nil); err != nil {
+	if err := t.window(viewportHeight); err != nil {
 		return err
 	}
 	// Not every browser has this one, and nothing depends on it.
@@ -370,6 +378,9 @@ func (t *tab) wants(u *url.URL, resourceType string) bool {
 	default:
 		return false
 	}
+	if resourceType != "Document" && counters.MatchString(u.Hostname()) {
+		return false
+	}
 	switch resourceType {
 	case "Image", "Font":
 		return t.request.Screenshot
@@ -521,6 +532,14 @@ type look struct {
 	Text  int    `json:"text"`
 	Links int    `json:"links"`
 	Found bool   `json:"found"`
+	// Height is that of the page, and counts for nothing in settle.
+	Height int `json:"height"`
+}
+
+// like reports whether two looks show the same page. A clock or a text that types itself changes a little.
+func (l look) like(other look) bool {
+	some := max(5, l.Text/200)
+	return l.Ready == other.Ready && l.Links == other.Links && l.Found == other.Found && l.Text-other.Text <= some && other.Text-l.Text <= some
 }
 
 func (t *tab) look() (look, error) {
@@ -531,7 +550,8 @@ func (t *tab) look() (look, error) {
 	}
 	var l look
 	err := t.evaluate(`const body = doc("body");
-		return {ready: doc("readyState"), text: body ? body.innerText.length : 0, links: doc("links").length, found: `+found+`}`, &l)
+		return {ready: doc("readyState"), text: body ? body.innerText.length : 0, links: doc("links").length, found: `+found+`,
+			height: Math.floor(doc("documentElement").scrollHeight)}`, &l)
 	return l, err
 }
 
@@ -562,7 +582,8 @@ func (t *tab) settle() error {
 		limit = min(limit, time.Until(deadline)*3/4)
 	}
 	var last look
-	var steady, failures int
+	var steady, failures, stretched int
+	height := viewportHeight
 	for {
 		now, err := t.look()
 		switch {
@@ -576,7 +597,7 @@ func (t *tab) settle() error {
 				return err
 			}
 			steady = 0
-		case now == last:
+		case now.like(last):
 			steady++
 		default:
 			steady = 0
@@ -590,8 +611,16 @@ func (t *tab) settle() error {
 		} else {
 			running, since := t.quiet()
 			calm := running == 0 || since > 1500*time.Millisecond
+			if want := min(now.Height, maxWindow); err == nil && last.Ready == "complete" && stretched < 2 && want > height && waited < limit {
+				stretched++
+				height = want
+				if err := t.stretch(height); err != nil {
+					return err
+				}
+				steady = 0
+			}
 			// A page with next to nothing on it gets longer, because it is probably still working.
-			enough := 2
+			enough := 3
 			if last.Text < 200 {
 				enough = 10
 			}
@@ -603,6 +632,19 @@ func (t *tab) settle() error {
 			return err
 		}
 	}
+}
+
+// stretch makes the window as high as the page, so that everything that waits for a reader to come by
+// loads and fades in at once. First it goes to the end, because some pages only listen to that.
+func (t *tab) stretch(height int) error {
+	if err := t.evaluate(`window.scrollTo(0, doc("documentElement").scrollHeight); return 1`, new(int)); err != nil && t.ctx.Err() != nil {
+		return err
+	}
+	return t.window(height)
+}
+
+func (t *tab) window(height int) error {
+	return t.call("Emulation.setDeviceMetricsOverride", object{"width": viewportWidth, "height": height, "deviceScaleFactor": 1, "mobile": false}, nil)
 }
 
 // scroll goes to the end again and again, until nothing new appears.

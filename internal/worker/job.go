@@ -120,9 +120,13 @@ func do(job *Job, source string) (answer *Answer) {
 		return &Answer{Refusal: fault.From(err, fault.Internal)}
 	}
 	shape := p.Shape()
+	shell := detect.Shell
+	if job.Marked {
+		shell = detect.Unfinished
+	}
 	answer = &Answer{
 		Refusal: detect.Refusal(job.Requested, job.URL, job.Status, job.Header, &shape),
-		Shell:   detect.Shell(shape) || shape.Text == "" && p.Refresh() != "", EmptyRoot: shape.EmptyRoot,
+		Shell:   shell(shape) || shape.Text == "" && p.Refresh() != "", EmptyRoot: shape.EmptyRoot,
 		Characters: utf8.RuneCountInString(shape.Text), Hidden: shape.Hidden, Links: shape.Links, Images: shape.Images,
 		Missing: p.Lacks(job.Contains, job.Has),
 	}

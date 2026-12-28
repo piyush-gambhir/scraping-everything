@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/PuerkitoBio/goquery"
+	"golang.org/x/net/html"
 )
 
 // Shape is what the page looks like from a distance. It is enough to tell a real page from an empty
@@ -23,7 +24,9 @@ type Shape struct {
 	EmptyRoot bool
 	// Skeletons are the grey boxes that keep the place of what a script will bring.
 	Skeletons int
-	Password  bool
+	// Unfilled are the site's own elements, such as <shop-card>, with nothing in them yet.
+	Unfilled int
+	Password bool
 	// SignIn is true when a reader sees a password field in the page itself, and not only in its header or
 	// a dialog. SignInForm is where its form goes.
 	SignIn     bool
@@ -45,9 +48,15 @@ func (p *Page) Shape() Shape {
 		Password: p.doc.Find("input[type=password]").Length() > 0,
 	}
 	s.Hidden = max(0, size(p.doc.Find("body"))-utf8.RuneCountInString(s.Text))
-	s.Skeletons = p.doc.Find(`[class*="skeleton" i], [class*="shimmer" i]`).FilterFunction(func(_ int, e *goquery.Selection) bool {
-		return !hasText(0, e)
+	s.Skeletons = p.doc.Find(`[class*="skeleton" i], [class*="shimmer" i], [class*="placeholder" i]`).FilterFunction(func(_ int, e *goquery.Selection) bool {
+		const others = "img, picture, video, svg, iframe, input, textarea" // a placeholder of a picture or a field
+		return !hasText(0, e) && !e.Is(others) && (e.Find(others).Length() == 0 || !strings.Contains(strings.ToLower(e.AttrOr("class", "")), "placeholder"))
 	}).Length()
+	for n := range p.doc.Get(0).Descendants() {
+		if n.Type == html.ElementNode && n.FirstChild == nil && strings.Contains(n.Data, "-") {
+			s.Unfilled++
+		}
+	}
 	s.Running = utf8.RuneCountInString(runningText(p.doc.Find("body")))
 	p.doc.Find("h1").EachWithBreak(func(_ int, e *goquery.Selection) bool {
 		if e.Closest("["+HiddenMark+"]").Length() == 0 {
