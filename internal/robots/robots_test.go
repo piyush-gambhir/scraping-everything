@@ -3,7 +3,10 @@ package robots
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,5 +93,46 @@ func TestRulesForUs(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Errorf("robots.txt was read %d times", calls)
+	}
+}
+
+// TestMemory keeps the rules of many sites that each send as much as they can.
+func TestMemory(t *testing.T) {
+	c := New("foo/1")
+	files := [][]byte{
+		[]byte("User-agent: *\n" + strings.Repeat("Disallow:*1f*a*b*c\n", 26_000)),
+		[]byte("User-agent: *\n" + strings.Repeat("Allow:/\n", 60_000)),
+		[]byte("User-agent: *\nDisallow: /\n" + strings.Repeat("Sitemap:x\n", 49_000)),
+	}
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for i := range 300 {
+		rules, err := c.Rules(t.Context(), mustParse(fmt.Sprintf("https://%s%d.example/", strings.Repeat("a", 50), i)), false, func(context.Context, *url.URL) (int, []byte, error) {
+			return 200, files[i%3], nil
+		})
+		if err != nil || rules.Allowed(mustParse("https://a.example/1f-a-b-c")) != (i%3 == 1) {
+			t.Fatal("the rules are gone")
+		}
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if kept := int64(after.HeapAlloc-before.HeapAlloc) >> 20; kept > 80 {
+		t.Errorf("%d MB are kept", kept)
+	}
+	runtime.KeepAlive(c)
+}
+
+func TestMatchingIsQuick(t *testing.T) {
+	path := "/" + strings.Repeat("q", 8000)
+	for _, line := range []string{"Disallow:*qz\n", "Disallow:*q*q*q*z\n", "Disallow:" + strings.Repeat("*q", 200_000) + "z\n"} {
+		rules := New("foo/1").parse(mustParse("https://a.example/"), []byte("User-agent:*\n"+strings.Repeat(line, MaxBytes/len(line))))
+		start := time.Now()
+		if !rules.Allowed(mustParse("https://a.example" + path)) {
+			t.Error("the page was refused")
+		}
+		if took := time.Since(start); took > 2*time.Second {
+			t.Errorf("%.20q took %v", line, took)
+		}
 	}
 }

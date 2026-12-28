@@ -58,7 +58,7 @@ If `retryable` is true, the same request may work later.
 
 | Code | What happened |
 | --- | --- |
-| `invalid_url` | The address is not a web address |
+| `invalid_url` | The address is not a web address, or is longer than 8 KB |
 | `address_not_allowed` | The address is private or local. See [network safety](network-safety.md) |
 | `robots_disallowed` | `robots.txt` does not allow this page |
 | `robots_unavailable` | `robots.txt` could not be read, so the answer is not known |

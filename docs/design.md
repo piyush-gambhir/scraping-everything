@@ -57,6 +57,9 @@ The best complete read wins. If a browser adds nothing, the plain read is kept. 
 shell, the plain read is kept when it has something to say, and the read fails when it has not. Every
 attempt is reported, with its engine, time, bytes and outcome.
 
+We identify ourselves with an honest default user agent. There is no fingerprint spoofing, CAPTCHA
+solving or stealth. A site that says no gets `blocked`.
+
 ## Work on a page
 
 Parsing a page, judging it and writing it as Markdown take as long as the page makes them take, and Go
@@ -76,14 +79,11 @@ started with the argument `worker`. That is what makes `timeout_ms` and cancella
   the work is done in the host's process: the limits on the work still count, but a page that is slow in a
   way we did not think of can go on after its time is up.
 
-We identify ourselves with an honest default user agent. There is no fingerprint spoofing, CAPTCHA
-solving or stealth. A site that says no gets `blocked`.
-
 ## Network safety
 
 This is the most important part of the program.
 
-- Only `http` and `https`, no credentials in URLs, ports 80 and 443 unless the operator allows more.
+- Only `http` and `https`, no credentials in URLs, no URLs over 8 KB, ports 80 and 443 unless the operator allows more.
 - Loopback, private, link-local, CGNAT, multicast, documentation, benchmarking, reserved, IPv4-mapped,
   NAT64, 6to4 and Teredo forms of those, and cloud metadata addresses, are refused.
 - The check runs on the resolved address at connect time and that same address is dialled, so DNS
@@ -99,6 +99,7 @@ This is the most important part of the program.
 - Limits on the work one page can cause: 1,000,000 nodes, 512 levels, and its text times its depth. A page
   over them is `too_large`. A table cell covers at most 100 columns and rows, a form label is cut at 1000
   characters, and microdata stops at 5 MB.
+- What is remembered about sites is limited in bytes: robots.txt rules for an hour and at most 32 MB.
 - Browser contexts are per read: no shared cookies, storage or cache. Chromium's sandbox stays on
   unless the operator turns it off explicitly for a container that cannot support it.
 - `--allow-private-networks` exists for local development and is refused by `serve` off loopback and

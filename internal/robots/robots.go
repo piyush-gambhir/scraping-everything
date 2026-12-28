@@ -18,6 +18,10 @@ const (
 	keepFor        = time.Hour
 	keepFailureFor = 30 * time.Second
 	maxSites       = 2000
+	// maxKept is the memory for the rules of all sites together. Ordinary rules take a few kilobytes.
+	maxKept = 32 << 20
+	// maxSitemaps is more than anyone reads.
+	maxSitemaps = 100
 	// MaxBytes is how much of a robots.txt counts. Google reads the same.
 	MaxBytes = 500 << 10
 )
@@ -56,6 +60,7 @@ type Checker struct {
 
 	mu    sync.Mutex
 	sites map[string]*site
+	kept  int // the sizes of all sites
 }
 
 type site struct {
@@ -63,6 +68,8 @@ type site struct {
 	rules   *Rules
 	err     error
 	expires time.Time
+
+	size int // belongs to the checker's lock
 }
 
 // New returns a checker for a user agent string.
@@ -107,7 +114,41 @@ func (c *Checker) Rules(ctx context.Context, u *url.URL, proxied bool, fetch Fet
 	if err != nil {
 		s.expires = time.Now().Add(keepFailureFor)
 	}
+	c.weigh(key, s, rules)
 	return rules, err
+}
+
+// weigh counts what a site takes, and forgets others when it is too much together.
+func (c *Checker) weigh(key string, s *site, rules *Rules) {
+	size := len(key) + 200
+	if rules != nil {
+		for _, r := range rules.rules {
+			size += len(r.pattern) + 32
+		}
+		for _, address := range rules.Sitemaps {
+			size += len(address) + 16
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.sites[key] != s {
+		return // it was forgotten while we read it
+	}
+	c.kept += size - s.size
+	s.size = size
+	for old := range c.sites {
+		if c.kept <= maxKept {
+			break
+		}
+		if old != key {
+			c.forget(old)
+		}
+	}
+}
+
+func (c *Checker) forget(key string) {
+	c.kept -= c.sites[key].size
+	delete(c.sites, key)
 }
 
 func (c *Checker) site(key string) *site {
@@ -117,7 +158,7 @@ func (c *Checker) site(key string) *site {
 	if s == nil {
 		if len(c.sites) >= maxSites {
 			for old := range c.sites {
-				delete(c.sites, old)
+				c.forget(old)
 				break
 			}
 		}
@@ -159,7 +200,7 @@ func (c *Checker) parse(u *url.URL, body []byte) *Rules {
 	f := parseFile(body, c.token)
 	rules := &Rules{CrawlDelay: f.crawlDelay, rules: f.rules}
 	for _, s := range f.sitemaps {
-		if abs, err := u.Parse(s); err == nil {
+		if abs, err := u.Parse(s); err == nil && len(rules.Sitemaps) < maxSitemaps {
 			rules.Sitemaps = append(rules.Sitemaps, abs.String())
 		}
 	}

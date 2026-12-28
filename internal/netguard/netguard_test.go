@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
@@ -66,23 +67,24 @@ func TestAllowPrivateKeepsMetadataClosed(t *testing.T) {
 func TestCheckURL(t *testing.T) {
 	g := Guard{Ports: []uint16{80, 443, 8080}}
 	for raw, want := range map[string]fault.Code{
-		"https://example.com/":              "",
-		"http://example.com:8080/x":         "",
-		"http://8.8.8.8/":                   "",
-		"ftp://example.com/":                fault.InvalidURL,
-		"file:///etc/passwd":                fault.InvalidURL,
-		"gopher://example.com/":             fault.InvalidURL,
-		"//example.com/":                    fault.InvalidURL,
-		"https:///path":                     fault.InvalidURL,
-		"https://user:pw@example.com/":      fault.InvalidURL,
-		"https://user@example.com/":         fault.InvalidURL,
-		"http://example.com:99999/":         fault.InvalidURL,
-		"http://example.com:22/":            fault.AddressNotAllowed,
-		"http://127.0.0.1/":                 fault.AddressNotAllowed,
-		"http://[::1]/":                     fault.AddressNotAllowed,
-		"http://[::ffff:169.254.169.254]/":  fault.AddressNotAllowed,
-		"http://[fe80::1%25en0]/":           fault.AddressNotAllowed,
-		"http://169.254.169.254/meta-data/": fault.AddressNotAllowed,
+		"https://example.com/":      "",
+		"http://example.com:8080/x": "",
+		"http://8.8.8.8/":           "",
+		"ftp://example.com/":        fault.InvalidURL,
+		"file:///etc/passwd":        fault.InvalidURL,
+		"gopher://example.com/":     fault.InvalidURL,
+		"//example.com/":            fault.InvalidURL,
+		"https:///path":             fault.InvalidURL,
+		"https://example.com/" + strings.Repeat("a", maxURL): fault.InvalidURL,
+		"https://user:pw@example.com/":                       fault.InvalidURL,
+		"https://user@example.com/":                          fault.InvalidURL,
+		"http://example.com:99999/":                          fault.InvalidURL,
+		"http://example.com:22/":                             fault.AddressNotAllowed,
+		"http://127.0.0.1/":                                  fault.AddressNotAllowed,
+		"http://[::1]/":                                      fault.AddressNotAllowed,
+		"http://[::ffff:169.254.169.254]/":                   fault.AddressNotAllowed,
+		"http://[fe80::1%25en0]/":                            fault.AddressNotAllowed,
+		"http://169.254.169.254/meta-data/":                  fault.AddressNotAllowed,
 	} {
 		u, err := url.Parse(raw)
 		if err != nil {

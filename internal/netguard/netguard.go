@@ -19,6 +19,10 @@ import (
 // dialTimeout bounds one address, so that a dead one leaves time for the next.
 const dialTimeout = 5 * time.Second
 
+// maxURL is the longest address. Most servers take no more, and every rule of a robots.txt has to be
+// compared with it.
+const maxURL = 8 << 10
+
 // Resolver is the part of net.Resolver that the guard needs.
 type Resolver interface {
 	LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
@@ -118,6 +122,8 @@ func (g *Guard) portAllowed(port uint16) bool {
 // CheckURL checks what can be known before the name is looked up.
 func (g *Guard) CheckURL(u *url.URL) error {
 	switch {
+	case len(u.String()) > maxURL:
+		return fault.New(fault.InvalidURL, "the address is too long")
 	case u.Scheme != "http" && u.Scheme != "https":
 		return fault.New(fault.InvalidURL, "the address must start with http:// or https://")
 	case u.Hostname() == "":
