@@ -3,10 +3,12 @@ package scrape
 import (
 	"cmp"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -14,6 +16,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"golang.org/x/net/publicsuffix"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/browser"
 	"github.com/piyush-gambhir/scraping-everything/internal/detect"
@@ -194,6 +198,10 @@ func (r *reading) run(ctx context.Context) (err error) {
 		return err
 	}
 	err = r.permit(ctx, u, *first)
+	// Headers of the caller are for the origin that it named.
+	if other := sibling(u, err); other != nil && len(r.req.Headers) == 0 && r.permit(ctx, other, *first) == nil {
+		u, r.url, err = other, other, nil
+	}
 	if err != nil && !(r.wasRefused() && second != nil) {
 		return err
 	}
@@ -230,6 +238,37 @@ func (r *reading) run(ctx context.Context) (err error) {
 	incomplete := fault.New(fault.Incomplete, "the page lacks something that was expected")
 	incomplete.Missing = doc.missing
 	return incomplete
+}
+
+// sibling is where the page probably is when nobody answers at its address as it was written: at https if
+// only http fails to connect, and with or without "www." if the name does not exist or its certificate is
+// for the other one. Browsers do most of this too. It is nil if there is no such place.
+func sibling(u *url.URL, err error) *url.URL {
+	other := *u
+	var connect bool
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		f, ok := e.(*fault.Error)
+		connect = connect || ok && f.Code == fault.ConnectFailed && !errors.Is(f, fetch.ErrCutOff)
+	}
+	_, mismatch := errors.AsType[x509.HostnameError](err)
+	dns, _ := errors.AsType[*net.DNSError](err)
+	switch {
+	case u.Port() != "":
+		return nil
+	case connect && u.Scheme == "http":
+		other.Scheme = "https"
+	case mismatch, dns != nil && dns.IsNotFound:
+		if bare, ok := strings.CutPrefix(u.Host, "www."); ok {
+			other.Host = bare
+		} else if owner, err := publicsuffix.EffectiveTLDPlusOne(strings.ToLower(u.Host)); err == nil && owner == strings.ToLower(u.Host) {
+			other.Host = "www." + u.Host
+		} else {
+			return nil
+		}
+	default:
+		return nil
+	}
+	return &other
 }
 
 // tooSoon is the error for a site that wants no read yet.

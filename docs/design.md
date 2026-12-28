@@ -62,6 +62,10 @@ that is wrong, unknown or a character set, `deflate` that nobody asked for, and 
 transfer that ends too early gives what came, marked `truncated`; if nothing came, it is `connect_failed`. A name's IPv6 and
 IPv4 addresses are tried in turns, 300 ms apart, and the first connection wins.
 
+If nobody answers at an address as it was written, one more is tried: https when only http fails to connect, and the
+name with or without `www.` when it does not exist or its certificate is for the other one. `final_url` shows it. This does not
+happen when the request has `headers`, because they are for the origin that it named.
+
 The best complete read wins: the one that lacks least of `expect`, then the one with most text, seen or not. If a browser adds nothing, the plain read is kept. If no browser could open a
 shell, the plain read is kept when it has something to say, and the read fails when it has not. Every
 attempt is reported, with its engine, time, bytes and outcome.
