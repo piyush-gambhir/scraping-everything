@@ -12,6 +12,7 @@ import {
   SearchDialogOverlay,
   type SharedProps,
 } from "fumadocs-ui/components/dialog/search";
+import type { SearchLink } from "fumadocs-ui/contexts/search";
 import { useState } from "react";
 
 import { asset } from "@/lib/asset";
@@ -25,8 +26,13 @@ function focusInput(input: HTMLInputElement | null) {
 /** The index is downloaded and searched in the browser. */
 export default function StaticSearchDialog({
   initialSearch,
+  links = [],
   ...props
-}: SharedProps & { initialSearch: string }) {
+}: SharedProps & {
+  initialSearch: string;
+  /** Shown before anything is typed. */
+  links?: SearchLink[];
+}) {
   const [retry, setRetry] = useState(0);
   // A failed download is remembered by its URL, so a retry needs a new one.
   const search = useStaticSearch({
@@ -54,7 +60,18 @@ export default function StaticSearchDialog({
           <SearchDialogInput ref={focusInput} />
           <SearchDialogClose />
         </SearchDialogHeader>
-        <SearchDialogList />
+        <SearchDialogList
+          defaultItems={
+            links.length
+              ? links.map(([name, url]) => ({
+                  type: "page",
+                  id: url,
+                  content: name,
+                  url,
+                }))
+              : undefined
+          }
+        />
       </SearchDialogContent>
     </SearchDialog>
   );

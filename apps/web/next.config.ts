@@ -18,7 +18,11 @@ const staticSite: NextConfig = {
 const nextConfig: NextConfig = {
   allowedDevOrigins,
   ...(basePath ? staticSite : {}),
-  experimental: { agentUpgrade: "security" },
+  experimental: {
+    agentUpgrade: "security",
+    // The website and the dashboard have separate root layouts, so the 404 page needs this.
+    globalNotFound: true,
+  },
 };
 
 export default createMDX()(nextConfig);

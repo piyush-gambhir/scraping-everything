@@ -1,0 +1,29 @@
+import type { Metadata } from "next";
+
+import { site } from "@/lib/site";
+
+/** Shared by the website and the dashboard, which each have their own root layout. */
+export const metadata: Metadata = {
+  metadataBase: new URL(site.url),
+  title: {
+    default: `${site.name}: web pages to clean JSON`,
+    template: `%s | ${site.name}`,
+  },
+  description:
+    "Describe the data you want from a web page and get it back as checked JSON. Works with six LLM providers and runs on your own server.",
+  alternates: { canonical: "./" },
+  openGraph: {
+    type: "website",
+    siteName: "scraping-everything",
+    url: "./",
+    images: [
+      {
+        url: "/og.png",
+        width: 1200,
+        height: 630,
+        alt: "Turn any web page into clean JSON",
+      },
+    ],
+  },
+  twitter: { card: "summary_large_image", images: ["/og.png"] },
+};

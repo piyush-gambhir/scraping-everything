@@ -1,6 +1,7 @@
 "use client";
 
 import type { SharedProps } from "fumadocs-ui/components/dialog/search";
+import type { SearchLink } from "fumadocs-ui/contexts/search";
 import { Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -10,7 +11,9 @@ type SearchModule = typeof import("@/components/search-dialog");
 const loadSearch = () => import("@/components/search-dialog");
 
 /** Downloads the search code on first use, not with every page. */
-export default function LazySearchDialog(props: SharedProps) {
+export default function LazySearchDialog(
+  props: SharedProps & { links?: SearchLink[] },
+) {
   const [search, setSearch] = useState<SearchModule>();
   const [query, setQuery] = useState("");
 

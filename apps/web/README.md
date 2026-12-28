@@ -3,11 +3,10 @@
 The Scraping Everything website, docs and dashboard. Next.js App Router, Tailwind CSS and Fumadocs.
 
 ```
-app/(site)     landing page
-app/(app)      dashboard
-app/(auth)     sign-in screens (preview only, not connected to an auth provider)
-app/docs       docs routes
-content/docs   docs pages (MDX)
+app/(website)          landing page and docs, with their own styles (website.css)
+app/(console)/(app)    dashboard
+app/(console)/(auth)   sign-in screens (preview only, not connected to an auth provider)
+content/docs           docs pages (MDX)
 ```
 
 From the repository root:
