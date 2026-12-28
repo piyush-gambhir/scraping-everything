@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A release runs all of this first.
+  workflow_call:
+  # Debian's Chromium changes without a commit here. This shows when an image built today would fail.
+  schedule:
+    - cron: '17 5 * * 1'
 
 permissions:
   contents: read
@@ -50,6 +55,7 @@ jobs:
           target: test
           load: true
           tags: scrape-test
+          no-cache: ${{ github.event_name == 'schedule' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Test with Chromium and Blood Browser, without a network

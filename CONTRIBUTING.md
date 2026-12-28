@@ -54,5 +54,5 @@ pnpm --filter @scraping-everything/client test
 
 ## Releases
 
-Pushing a tag such as `v1.2.3` publishes the images to GHCR and the binaries to a GitHub release. Only the
+Pushing a tag such as `v1.2.3` runs all of CI, and then publishes the images to GHCR and the binaries to a GitHub release. Only the
 owner does this.

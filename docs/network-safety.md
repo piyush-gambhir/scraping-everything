@@ -18,6 +18,8 @@ The engine checks every connection before it is made. You do not have to turn an
 
 The result is `invalid_url` or `address_not_allowed`.
 
+Your own public addresses are not refused, because the engine cannot know them. If something listens there that only your network should reach, block it in your firewall for the machine that runs the engine.
+
 ## When it is checked
 
 - **At the moment of connecting.** The name is looked up, the address is checked, and that same address is used. A DNS answer that changes in between makes no difference.

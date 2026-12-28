@@ -35,6 +35,9 @@ reach your own network.
   connections of its own, around the proxy. Chromium has a sandbox against this. Blood Browser has none.
   Run the program in a container, away from anything that matters, and block private networks and cloud
   metadata addresses in the firewall too.
+- **Your own public addresses.** Every public address is allowed, and the program cannot know which are
+  yours: a router's admin page on its public side, a service that only trusts your network, neighbours in
+  your cloud with public IPv6. Block those in the firewall for the machine or container that runs this.
 - **An outside proxy that looks names up again.** The address is checked here first, but your proxy provider
   connects from its own network, to whatever address it finds.
 - **Many callers with one token.** There is one token and no accounts. Callers share the limits.
