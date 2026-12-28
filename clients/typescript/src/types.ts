@@ -1,0 +1,304 @@
+/** The wire format of the engine, field for field. docs/design.md is the contract. */
+
+export type Engine = "http" | "blood" | "chromium";
+
+export type ErrorCode =
+  | "invalid_url"
+  | "address_not_allowed"
+  | "robots_disallowed"
+  | "robots_unavailable"
+  | "dns_failed"
+  | "connect_failed"
+  | "tls_failed"
+  | "timeout"
+  | "too_large"
+  | "too_many_redirects"
+  | "http_error"
+  | "blocked"
+  | "captcha"
+  | "login_required"
+  | "rate_limited"
+  | "empty_page"
+  | "unsupported_content"
+  | "browser_unavailable"
+  | "browser_failed"
+  | "proxy_unavailable"
+  | "proxy_failed"
+  | "cancelled"
+  | "model_unavailable"
+  | "model_failed"
+  | "internal";
+
+/** Everything a read can return, by the name used in `formats`. */
+export interface FormatContent {
+  markdown: string;
+  text: string;
+  html: string;
+  raw_html: string;
+  links: Link[];
+  images: Image[];
+  metadata: Metadata;
+  structured_data: unknown[];
+  forms: Form[];
+  tables: Table[];
+  /** PNG in base64. */
+  screenshot: string;
+}
+
+export type Format = keyof FormatContent;
+export type DefaultFormats = readonly ["markdown", "metadata"];
+
+/** How to read a page. Shared by scrape, extract, crawl and batch. */
+export interface ReadOptions<F extends readonly Format[] = readonly Format[]> {
+  /** Default `["markdown", "metadata"]`. */
+  formats?: F;
+  /** Leave out menus, footers and cookie notices. Default `true`. */
+  main_content?: boolean;
+  /** Names and CSS selectors. Returns the matching texts. */
+  selectors?: Record<string, string>;
+  render?: "auto" | "never" | "always";
+  /** Naming one turns the fallback off. */
+  engine?: "auto" | Engine;
+  proxy?: "auto" | "never" | "always";
+  /** Two-letter code. Needs a proxy. */
+  country?: string;
+  /** CSS selector to wait for in a browser. */
+  wait_for?: string;
+  /** Scroll to the end to load more. */
+  scroll?: boolean;
+  /** Extra headers, for the page's own origin only. */
+  headers?: Record<string, string>;
+  /** Default `true`. Turn off only for sites you own. */
+  respect_robots?: boolean;
+  /** For the whole read: 1000 to 120000. Default 30000. */
+  timeout_ms?: number;
+  /** Longer pages are cut. Up to 20000000. Default 5000000. */
+  max_bytes?: number;
+  /** Accept a copy from memory up to this old. Default 0. */
+  max_age_ms?: number;
+}
+
+export interface ScrapeRequest<
+  F extends readonly Format[] = readonly Format[],
+> extends ReadOptions<F> {
+  url: string;
+}
+
+export interface Attempt {
+  engine: Engine;
+  proxied: boolean;
+  status?: number;
+  outcome: "ok" | "needs_browser" | ErrorCode;
+  duration_ms: number;
+  bytes: number;
+}
+
+export interface Usage {
+  duration_ms: number;
+  bytes: number;
+  proxy_bytes: number;
+}
+
+export interface PageError {
+  code: ErrorCode;
+  message: string;
+  /** The same request may work later. */
+  retryable: boolean;
+}
+
+interface ResultBase {
+  url: string;
+  fetched_at: string;
+  /** The page was cut at a limit. */
+  truncated: boolean;
+  /** This is a copy from memory. */
+  cached: boolean;
+  attempts: Attempt[];
+  usage: Usage;
+}
+
+/** The formats that were asked for. Without a fixed list, any of them may be there. */
+type Content<F extends readonly Format[]> = F extends unknown
+  ? number extends F["length"]
+    ? Partial<FormatContent>
+    : Pick<FormatContent, F[number]>
+  : never;
+
+export type PageRead<F extends readonly Format[] = readonly Format[]> =
+  ResultBase & {
+    ok: true;
+    final_url: string;
+    status: number;
+    content_type: string;
+    engine: Engine;
+    /** The matching texts, by the names in the request. */
+    selectors?: Record<string, string[]>;
+    error: null;
+  } & Content<F>;
+
+export interface PageFailed extends ResultBase {
+  ok: false;
+  final_url?: string;
+  status?: number;
+  content_type?: string;
+  engine?: Engine;
+  error: PageError;
+}
+
+/** Check `ok` first: it decides whether there is content or an `error`. */
+export type ScrapeResult<F extends readonly Format[] = readonly Format[]> =
+  PageRead<F> | PageFailed;
+
+export interface Link {
+  url: string;
+  text: string;
+  rel?: string;
+}
+
+export interface Image {
+  url: string;
+  alt: string;
+  width?: number;
+  height?: number;
+}
+
+export interface Form {
+  action: string;
+  method: string;
+  name?: string;
+  fields: FormField[];
+}
+
+export interface FormField {
+  name: string;
+  type: string;
+  label?: string;
+  required: boolean;
+  options?: string[];
+}
+
+export interface Table {
+  caption?: string;
+  headers: string[];
+  rows: string[][];
+}
+
+/** What the page says about itself. Dates are as the page writes them. */
+export interface Metadata {
+  title?: string;
+  description?: string;
+  canonical?: string;
+  language?: string;
+  robots?: string;
+  /** The page asks search engines not to list it. */
+  noindex: boolean;
+  author?: string;
+  published_at?: string;
+  modified_at?: string;
+  site_name?: string;
+  image?: string;
+  favicon?: string;
+  /** `og:` tags without the prefix. */
+  open_graph?: Record<string, string>;
+  /** `twitter:` tags without the prefix. */
+  twitter?: Record<string, string>;
+  /** Other languages and feeds. */
+  alternates?: { url: string; language?: string; type?: string }[];
+  headings?: { level: number; text: string }[];
+}
+
+export interface ExtractRequest extends ScrapeRequest {
+  /** The JSON Schema to fill in. */
+  schema: object | boolean;
+  /** Extra guidance for the model. */
+  instructions?: string;
+  provider?: "anthropic" | "openai" | "openai_compatible";
+  model?: string;
+}
+
+interface ExtractBase {
+  /** What does not match the schema. */
+  problems: string[];
+  /** The page that was read. */
+  page: ScrapeResult;
+  usage: ExtractUsage;
+}
+
+/** `valid` says whether there is `data`. `error` says why there was no answer to check. */
+export type ExtractResult<T = unknown> = ExtractBase &
+  (
+    | { ok: true; valid: true; data: T; error: null }
+    | { ok: true; valid: false; data: null; error: null }
+    | { ok: false; valid: false; data: null; error: PageError }
+  );
+
+export interface ExtractUsage {
+  provider?: string;
+  model?: string;
+  input_tokens: number;
+  output_tokens: number;
+}
+
+export interface MapRequest {
+  /** Any page of the site. */
+  url: string;
+  /** Up to 50000. Default 1000. */
+  limit?: number;
+  /** Only addresses that contain all these words. */
+  search?: string;
+  include_subdomains?: boolean;
+}
+
+export type MapResult = {
+  url: string;
+  urls: string[];
+  /** There were more than the limit. */
+  truncated: boolean;
+} & ({ ok: true; error: null } | { ok: false; error: PageError });
+
+export interface CrawlRequest<
+  F extends readonly Format[] = readonly Format[],
+> extends ScrapeRequest<F> {
+  /** The most pages to read, up to 10000. Default 50. */
+  limit?: number;
+  /** How many links away from the first page to go. Default 3. */
+  max_depth?: number;
+  /** Only follow addresses that match one of these. `*` stands for anything, as in `/blog/*`. */
+  include?: readonly string[];
+  /** Do not follow addresses that match one of these. */
+  exclude?: readonly string[];
+  include_subdomains?: boolean;
+}
+
+export type CrawlItem<F extends readonly Format[] = readonly Format[]> =
+  ScrapeResult<F> & {
+    /** How many links away from the first page. */
+    depth: number;
+  };
+
+export interface CrawlSummary {
+  /** How many pages were tried. */
+  pages: number;
+  ok: number;
+  failed: number;
+  /** How many addresses the crawl knows of. */
+  found: number;
+  /** There were more pages to read. */
+  limit_reached: boolean;
+  duration_ms: number;
+  bytes: number;
+  proxy_bytes: number;
+}
+
+export interface BatchRequest<
+  F extends readonly Format[] = readonly Format[],
+> extends ReadOptions<F> {
+  /** Up to 1000 addresses. */
+  urls: readonly string[];
+}
+
+export type BatchItem<F extends readonly Format[] = readonly Format[]> =
+  ScrapeResult<F> & {
+    /** The place of the address in `urls`, from 0. */
+    index: number;
+  };
