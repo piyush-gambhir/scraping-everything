@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/places"
 )
 
 const launchTimeout = 20 * time.Second
@@ -82,6 +83,7 @@ type process struct {
 	stderr *tail
 	exited chan struct{}
 	pages  int
+	slot   *places.Place // while it reads a page
 	idle   *time.Timer
 }
 

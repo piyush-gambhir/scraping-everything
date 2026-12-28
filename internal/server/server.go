@@ -24,15 +24,18 @@ const (
 	// maxBody is enough for a batch of 1000 long addresses.
 	maxBody  = 4 << 20
 	bodyTime = 30 * time.Second
-	// lineTime is how long a caller may take to accept one line of a stream.
-	lineTime = 30 * time.Second
+	// answerTime is how long a caller may take to accept an answer, or one line of a stream.
+	answerTime = 30 * time.Second
 )
 
-// Reader is the part of scrape.Scraper that the API needs.
+// Reader is the part of scrape.Scraper that the API and the MCP server need.
 type Reader interface {
 	Scrape(ctx context.Context, req scrape.Request) (*scrape.Result, error)
+	ScrapeFunc(ctx context.Context, req scrape.Request, use func(*scrape.Result)) error
 	Extract(ctx context.Context, req scrape.ExtractRequest) (*scrape.ExtractResult, error)
+	ExtractFunc(ctx context.Context, req scrape.ExtractRequest, use func(*scrape.ExtractResult)) error
 	Map(ctx context.Context, req scrape.MapRequest) (*scrape.MapResult, error)
+	MapFunc(ctx context.Context, req scrape.MapRequest, use func(*scrape.MapResult)) error
 	Crawl(ctx context.Context, req scrape.CrawlRequest, emit func(scrape.CrawlResult) error) (*scrape.CrawlSummary, error)
 	Batch(ctx context.Context, req scrape.BatchRequest, emit func(scrape.BatchResult) error) error
 	ProxyBytes() int64
@@ -47,14 +50,14 @@ type Server struct {
 	closing atomic.Bool
 	metrics metrics
 	api     *http.ServeMux
-	// bodyTime is how long a caller may take to send a request.
-	bodyTime time.Duration
+	// bodyTime is how long a caller may take to send a request, and answerTime to accept an answer.
+	bodyTime, answerTime time.Duration
 }
 
 // New makes a server that works on at most maxRequests requests at once. An empty token means that
 // none is asked for.
 func New(reader Reader, token string, maxRequests int) *Server {
-	s := &Server{reader: reader, token: token, places: make(chan struct{}, maxRequests), api: http.NewServeMux(), bodyTime: bodyTime}
+	s := &Server{reader: reader, token: token, places: make(chan struct{}, maxRequests), api: http.NewServeMux(), bodyTime: bodyTime, answerTime: answerTime}
 	s.api.HandleFunc("POST /v1/scrape", s.scrape)
 	s.api.HandleFunc("POST /v1/extract", s.extract)
 	s.api.HandleFunc("POST /v1/map", s.mapSite)
@@ -84,19 +87,37 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		refuse(w, http.StatusNotFound, "not_found", "there is nothing here")
 	})
-	return s.timeBody(mux)
+	return s.timeCaller(mux)
 }
 
-// timeBody bounds the time for the whole request to arrive. Go waits for the rest of a body even
-// after a refusal, so this comes before every check. decode ends it when it has read the body.
-func (s *Server) timeBody(next http.Handler) http.Handler {
+// timeCaller bounds the time for the whole request to arrive, and for the answer to be accepted. Go waits
+// for the rest of a body even after a refusal, so this comes before every check. decode ends the first when
+// it has read the body. The second starts again with every write.
+func (s *Server) timeCaller(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		control := http.NewResponseController(w)
 		if r.ContentLength != 0 {
-			http.NewResponseController(w).SetReadDeadline(time.Now().Add(s.bodyTime))
+			control.SetReadDeadline(time.Now().Add(s.bodyTime))
 		}
-		next.ServeHTTP(w, r)
+		control.SetWriteDeadline(time.Now().Add(s.answerTime))
+		next.ServeHTTP(&timed{ResponseWriter: w, control: control, time: s.answerTime}, r)
 	})
 }
+
+// timed gives the caller a fixed time for everything that is written at once. What Go still holds when the
+// answer is over has the time of the last write.
+type timed struct {
+	http.ResponseWriter
+	control *http.ResponseController
+	time    time.Duration
+}
+
+func (t *timed) Write(b []byte) (int, error) {
+	t.control.SetWriteDeadline(time.Now().Add(t.time))
+	return t.ResponseWriter.Write(b)
+}
+
+func (t *timed) Unwrap() http.ResponseWriter { return t.ResponseWriter }
 
 // Drain makes /readyz say no, so that a load balancer sends new work elsewhere.
 func (s *Server) Drain() { s.closing.Store(true) }
@@ -207,13 +228,12 @@ func (s *Server) scrape(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	result, err := s.reader.Scrape(r.Context(), req)
-	if err != nil {
+	if err := s.reader.ScrapeFunc(r.Context(), req, func(result *scrape.Result) {
+		s.metrics.observe(result)
+		reply(w, http.StatusOK, result)
+	}); err != nil {
 		badRequest(w, err)
-		return
 	}
-	s.metrics.observe(result)
-	reply(w, http.StatusOK, result)
 }
 
 func (s *Server) extract(w http.ResponseWriter, r *http.Request) {
@@ -221,15 +241,14 @@ func (s *Server) extract(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	result, err := s.reader.Extract(r.Context(), req)
-	if err != nil {
+	if err := s.reader.ExtractFunc(r.Context(), req, func(result *scrape.ExtractResult) {
+		s.metrics.observe(&result.Page)
+		s.metrics.inputTokens.Add(result.Usage.InputTokens)
+		s.metrics.outputTokens.Add(result.Usage.OutputTokens)
+		reply(w, http.StatusOK, result)
+	}); err != nil {
 		badRequest(w, err)
-		return
 	}
-	s.metrics.observe(&result.Page)
-	s.metrics.inputTokens.Add(result.Usage.InputTokens)
-	s.metrics.outputTokens.Add(result.Usage.OutputTokens)
-	reply(w, http.StatusOK, result)
 }
 
 func (s *Server) mapSite(w http.ResponseWriter, r *http.Request) {
@@ -237,12 +256,11 @@ func (s *Server) mapSite(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	result, err := s.reader.Map(r.Context(), req)
-	if err != nil {
+	if err := s.reader.MapFunc(r.Context(), req, func(result *scrape.MapResult) {
+		reply(w, http.StatusOK, result)
+	}); err != nil {
 		badRequest(w, err)
-		return
 	}
-	reply(w, http.StatusOK, result)
 }
 
 func (s *Server) crawl(w http.ResponseWriter, r *http.Request) {
@@ -293,7 +311,6 @@ func stream(w http.ResponseWriter) (line func(value any) error) {
 	control := http.NewResponseController(w)
 	control.Flush()
 	return func(value any) error {
-		control.SetWriteDeadline(time.Now().Add(lineTime))
 		if err := encode(w, value); err != nil {
 			return err
 		}

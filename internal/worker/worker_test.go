@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -50,7 +52,7 @@ func TestMain(m *testing.M) {
 		case "environment":
 			return &Answer{Model: strings.Join(os.Environ(), " ") + fmt.Sprint(" ", os.Getpid())}
 		}
-		return do(job, source)
+		return work(job, source)
 	})
 }
 
@@ -223,5 +225,108 @@ func TestOtherPrograms(t *testing.T) {
 			t.Errorf("%s: got %v", command, err)
 		}
 		p.Close()
+	}
+}
+
+// TestAddressesKeepTheirBytes reads a page whose address is not in UTF-8.
+func TestAddressesKeepTheirBytes(t *testing.T) {
+	for raw, want := range map[string]string{
+		"http://a.example/caf%E9/index.html":        "http://a.example/caf%E9/brot.html",
+		"http://a.example/a%2Fb/%FF?q=%E9#%E9":      "http://a.example/a%2Fb/brot.html",
+		"http://a.example:80/caf\xe9/?q=caf\xe9":    "http://a.example:80/caf%E9/brot.html",
+		"http://xn--caf-dma.example/%e9/%zz/a b/..": "",
+	} {
+		u, err := url.Parse(raw)
+		if err != nil {
+			continue
+		}
+		j := job(Links, Forms)
+		j.Requested, j.URL = u, u
+		for name, p := range map[string]*Pool{"in a process": newPool(t), "here": {}} {
+			a, err := p.Do(t.Context(), j, `<a href="brot.html">Brot</a><form action="brot.html">`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := a.Content.Links[0].URL; got != want || a.Content.Forms[0].Action != want {
+				t.Errorf("%q, %s: got %q", raw, name, got)
+			}
+		}
+	}
+}
+
+func TestWeightCoversMemoryAndJSON(t *testing.T) {
+	many := func(n int, s string) string { return strings.Repeat(s, n) }
+	j := job(Markdown, Text, HTML, Links, Images, Metadata, StructuredData, Forms, Tables)
+	j.Selectors = map[string]string{"all": "*"}
+	for name, source := range map[string]string{
+		"empty cells":        "<table><tr><th>a" + many(200, "<tr>"+many(200, "<td>")) + "</table>",
+		"small objects":      `<script type="application/ld+json">[` + many(50_000, `{"a":0},`) + `0]</script>`,
+		"empty lists":        `<script type="application/ld+json">{"a":[` + many(50_000, `[],`) + `0]}</script>`,
+		"control characters": "<p>" + many(100_000, "a\x01"),
+		"line separators":    "<p>" + many(100_000, "a\u2028"),
+		"quotes":             "<p>" + many(100_000, `"\`),
+		"links":              many(20_000, "<a href=?1>") + many(20_000, "<a href=#>x</a>"),
+		"options":            "<form><select>" + many(50_000, "<option>a"),
+	} {
+		var raw bytes.Buffer
+		answer := do(j, source)
+		if answer.Panic != "" || answer.Refusal != nil {
+			t.Fatalf("%s: %+v", name, answer)
+		}
+		if err := send(&raw, answer, ""); err != nil {
+			t.Fatal(err)
+		}
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		back := &Answer{}
+		if _, err := receive(&raw, back, 1<<30); err != nil {
+			t.Fatal(err)
+		}
+		size := raw.Cap()
+		raw = bytes.Buffer{}
+		runtime.GC()
+		runtime.ReadMemStats(&after)
+		weight, held := Weigh(answer), int(after.HeapAlloc-before.HeapAlloc)+size
+		if held > weight*3/2 || size/2 > weight {
+			t.Errorf("%s: weighs %d, takes %d and is %d long in JSON", name, weight, held, size)
+		}
+		runtime.KeepAlive(back)
+	}
+}
+
+// TestLongPagesAreCut reads pages that are too much as a whole.
+func TestLongPagesAreCut(t *testing.T) {
+	if withRaceDetector {
+		t.Skip("it makes this twenty times slower, and there is nothing concurrent here. The container runs it without")
+	}
+	p := newPool(t)
+	row := "<tr><td>one<td>two<td>three<td>four</tr>"
+	for name, tc := range map[string]struct {
+		source string
+		max    int
+		cut    bool
+		want   fault.Code
+	}{
+		"many parts":           {source: "<h1>Start</h1><table>" + strings.Repeat(row, 200_000), cut: true},
+		"a long answer":        {source: "<h1>Start</h1>" + strings.Repeat("<p>word", 600_000), max: 3 << 20, cut: true},
+		"an ordinary page":     {source: "<h1>Start</h1>" + strings.Repeat("<p>word", 1000), max: 3 << 20},
+		"a short hostile page": {source: "<h1>Start</h1>" + strings.Repeat("<p>word", 100_000), max: 1000, want: fault.TooLarge},
+	} {
+		j := job(Markdown)
+		j.MaxAnswer = tc.max
+		a, err := p.Do(t.Context(), j, tc.source)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if tc.want != "" {
+			if a.Refusal == nil || a.Refusal.Code != tc.want {
+				t.Errorf("%s: got %v", name, a.Refusal)
+			}
+			continue
+		}
+		if a.Refusal != nil || a.Cut != tc.cut || !strings.HasPrefix(*a.Content.Markdown, "# Start\n") {
+			t.Errorf("%s: got %v, cut %v", name, a.Refusal, a.Cut)
+		}
 	}
 }

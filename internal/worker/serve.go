@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -19,7 +20,7 @@ const (
 	maxMemory = 1 << 30
 	// memoryExit is the exit code of a worker that took more.
 	memoryExit = 3
-	// maxJob and maxAnswer bound one message.
+	// maxJob bounds a message to a worker, and maxAnswer one from it if the job has no limit.
 	maxJob    = 64 << 20
 	maxAnswer = 128 << 20
 )
@@ -29,7 +30,7 @@ const (
 func Serve(in io.Reader, out io.Writer, ready func()) error {
 	limitMemory()
 	ready()
-	return serve(in, out, do)
+	return serve(in, out, work)
 }
 
 func serve(in io.Reader, out io.Writer, work func(*Job, string) *Answer) error {
@@ -89,14 +90,19 @@ func watchMemory(done chan struct{}) {
 
 // send writes a message: two lengths, a value as JSON and a text as it is.
 func send(w io.Writer, value any, text string) error {
-	raw, err := json.Marshal(value)
-	if err != nil {
+	var message bytes.Buffer
+	message.Write(make([]byte, 8))
+	e := json.NewEncoder(&message)
+	e.SetEscapeHTML(false) // it makes a page much longer
+	if err := e.Encode(value); err != nil {
 		return err
 	}
-	message := make([]byte, 8, 8+len(raw)+len(text))
-	binary.BigEndian.PutUint32(message, uint32(len(raw)))
-	binary.BigEndian.PutUint32(message[4:], uint32(len(text)))
-	_, err = w.Write(append(append(message, raw...), text...))
+	binary.BigEndian.PutUint32(message.Bytes(), uint32(message.Len()-8))
+	binary.BigEndian.PutUint32(message.Bytes()[4:], uint32(len(text)))
+	if _, err := message.WriteTo(w); err != nil {
+		return err
+	}
+	_, err := io.WriteString(w, text)
 	return err
 }
 

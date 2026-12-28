@@ -53,7 +53,7 @@ func TestStatus(t *testing.T) {
 		"private":      {err: fault.New(fault.AddressNotAllowed, "no"), code: fault.AddressNotAllowed},
 		"no such name": {err: fault.New(fault.DNSFailed, "no"), code: fault.DNSFailed},
 	} {
-		rules, err := New("Bot/1").Rules(t.Context(), mustParse("https://a.example/x"), false, func(context.Context, *url.URL) (int, []byte, error) {
+		rules, err := New("Bot/1", 2).Rules(t.Context(), "me", mustParse("https://a.example/x"), false, func(context.Context, *url.URL) (int, []byte, error) {
 			return tc.status, []byte(tc.body), tc.err
 		})
 		if tc.code != "" {
@@ -71,7 +71,7 @@ func TestStatus(t *testing.T) {
 func TestRulesForUs(t *testing.T) {
 	const body = "User-agent: *\nDisallow: /\n\nUser-agent: ScrapingEverything\nDisallow: /private\nAllow: /private/open\nDisallow: /*?sort=\nCrawl-delay: 3\n\nSitemap: https://a.example/map.xml\nSitemap: /other.xml"
 	calls := 0
-	c := New("Mozilla/5.0 (compatible; ScrapingEverything/1.0)")
+	c := New("Mozilla/5.0 (compatible; ScrapingEverything/1.0)", 2)
 	fetch := func(_ context.Context, u *url.URL) (int, []byte, error) {
 		calls++
 		if u.String() != "https://a.example/robots.txt" {
@@ -80,7 +80,7 @@ func TestRulesForUs(t *testing.T) {
 		return 200, []byte(body), nil
 	}
 	for path, want := range map[string]bool{"": true, "/shop": true, "/private/x": false, "/private/open/1": true, "/shop?sort=price": false} {
-		rules, err := c.Rules(t.Context(), mustParse("https://a.example"+path), false, fetch)
+		rules, err := c.Rules(t.Context(), "me", mustParse("https://a.example"+path), false, fetch)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -98,7 +98,7 @@ func TestRulesForUs(t *testing.T) {
 
 // TestMemory keeps the rules of many sites that each send as much as they can.
 func TestMemory(t *testing.T) {
-	c := New("foo/1")
+	c := New("foo/1", 2)
 	files := [][]byte{
 		[]byte("User-agent: *\n" + strings.Repeat("Disallow:*1f*a*b*c\n", 26_000)),
 		[]byte("User-agent: *\n" + strings.Repeat("Allow:/\n", 60_000)),
@@ -108,7 +108,7 @@ func TestMemory(t *testing.T) {
 	runtime.GC()
 	runtime.ReadMemStats(&before)
 	for i := range 300 {
-		rules, err := c.Rules(t.Context(), mustParse(fmt.Sprintf("https://%s%d.example/", strings.Repeat("a", 50), i)), false, func(context.Context, *url.URL) (int, []byte, error) {
+		rules, err := c.Rules(t.Context(), "me", mustParse(fmt.Sprintf("https://%s%d.example/", strings.Repeat("a", 50), i)), false, func(context.Context, *url.URL) (int, []byte, error) {
 			return 200, files[i%3], nil
 		})
 		if err != nil || rules.Allowed(mustParse("https://a.example/1f-a-b-c")) != (i%3 == 1) {
@@ -126,7 +126,7 @@ func TestMemory(t *testing.T) {
 func TestMatchingIsQuick(t *testing.T) {
 	path := "/" + strings.Repeat("q", 8000)
 	for _, line := range []string{"Disallow:*qz\n", "Disallow:*q*q*q*z\n", "Disallow:" + strings.Repeat("*q", 200_000) + "z\n"} {
-		rules := New("foo/1").parse(mustParse("https://a.example/"), []byte("User-agent:*\n"+strings.Repeat(line, MaxBytes/len(line))))
+		rules := New("foo/1", 2).parse(mustParse("https://a.example/"), []byte("User-agent:*\n"+strings.Repeat(line, MaxBytes/len(line))))
 		start := time.Now()
 		if !rules.Allowed(mustParse("https://a.example" + path)) {
 			t.Error("the page was refused")

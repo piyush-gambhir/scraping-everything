@@ -53,6 +53,8 @@ type Job struct {
 	ForModel int
 	// EvenShell asks for the content of a page that is an empty shell too, or lacks something.
 	EvenShell bool
+	// MaxAnswer is what the answer may weigh. See Weigh. 0 is no limit.
+	MaxAnswer int
 
 	// Time is what is left for the job. A worker ends itself soon after, in case nobody else can.
 	Time time.Duration
@@ -81,6 +83,9 @@ type Answer struct {
 	Model    string
 	// ModelCut is true when the page was longer than a model may get.
 	ModelCut bool
+
+	// Cut is true when only the start of the page was read, because all of it was too much.
+	Cut bool
 
 	// Panic is why the work failed, for the log.
 	Panic string

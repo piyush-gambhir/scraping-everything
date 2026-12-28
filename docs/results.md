@@ -32,11 +32,11 @@ Check `ok` first. It says whether the page was read.
 | `final_url` | The address after redirects |
 | `status` | The HTTP status of the page |
 | `engine` | What read it: `http`, `blood` or `chromium` |
-| `truncated` | The page was longer than `max_bytes` and was cut |
+| `truncated` | The page was longer than `max_bytes`, or had more in it than the engine takes on, and was cut |
 | `cached` | This is a copy from memory |
 | `warnings` | What may be wrong with the content |
 | `attempts` | Every try, in order |
-| `usage` | Time and bytes in total, and bytes through the proxy. In a browser, what the page sends counts too |
+| `usage` | Time and bytes in total, and bytes through the proxy. In a browser, what the page sends counts too, with addresses and headers |
 
 The formats you asked for are fields too, such as `markdown` and `links`.
 
@@ -77,7 +77,7 @@ If `retryable` is true, the same request may work later. If the site said how lo
 | `connect_failed` | The site did not accept a connection |
 | `tls_failed` | The secure connection failed, for example because of a bad certificate |
 | `timeout` | The read took longer than `timeout_ms` |
-| `too_large` | A JSON file is longer than `max_bytes`, so cutting it would break it. Or the page has more parts, or deeper ones, than any real page |
+| `too_large` | A JSON file is longer than `max_bytes`, so cutting it would break it. Or a short page has more parts, or deeper ones, than any real page |
 | `too_many_redirects` | The page kept sending the reader on |
 | `http_error` | The site answered with an error, such as 404, or with a redirect that leads nowhere |
 | `blocked` | The site refused the reader |

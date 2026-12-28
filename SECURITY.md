@@ -28,7 +28,7 @@ reach your own network.
   it over a pipe and not a port, and stop when it stops.
 - The work on a page is done in a child process without our environment, which is killed when the time is up
   or when it takes more than 1 GB. A Go program that uses the `scrape` package has to ask for this with
-  `Config.Worker`.
+  `Config.Worker`. Without it, `New` logs a warning.
 - On Linux, other processes of the same user cannot read the program's memory or environment.
 - Page text goes to a model as data, without tools, and only an answer that matches the schema is accepted.
 
@@ -79,7 +79,8 @@ processes are not a sandbox. This is how we use it:
   and HTTPS in front.
 - Without a token it only answers to loopback names, so that a website cannot reach it through a visitor's
   browser.
-- A caller has 30 seconds to send a request, with or without a token. After that the connection is closed.
+- A caller has 30 seconds to send a request and 30 to accept the answer, with or without a token. After that
+  the connection is closed.
 - `SCRAPE_ALLOW_PRIVATE_NETWORKS` is for development on your own machine.
 - Keep keys in the environment. They have no command line options, and they are not written to logs, errors,
   results or metrics.

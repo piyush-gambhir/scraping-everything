@@ -17,7 +17,9 @@ What the engine will not do, and what may go wrong.
 | --- | --- |
 | Time for one read | 30 seconds, up to 120 |
 | Size of one page | 5 MB, up to 20 MB. A longer page is cut |
-| Parts of one page | 1,000,000 elements and texts, 512 levels deep. Beyond that it is `too_large` |
+| Parts of one page | 1,000,000 elements and texts, 512 levels deep. A page with more is cut |
+| Size of one result | 5 times `max_bytes`, and 1 MB. A page with more is cut |
+| Size of a screenshot | 30 MB |
 | Columns or rows that one table cell covers | 100 |
 | Addresses in one batch | 1000 |
 | Pages in one crawl | 50, up to 10000 |

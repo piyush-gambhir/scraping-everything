@@ -23,7 +23,7 @@ ACMEREADER reads public web pages for COMPANY. If it is in your log, this page s
 
 It comes from these addresses: YOUR ADDRESSES, or "changing cloud addresses".
 
-**How it behaves.** It follows `robots.txt`. It opens at most two pages of a site at a time, and waits between them as long as your `Crawl-delay` or `Retry-After` says. It does not sign in, solve CAPTCHAs or pretend to be a person.
+**How it behaves.** It follows `robots.txt`. It opens at most two pages of a site at a time, and waits between them as long as your `Crawl-delay` says. After a `Retry-After` it stays away for that time, or for five minutes if that is shorter. It does not sign in, solve CAPTCHAs or pretend to be a person.
 
 **How to stop it.** Add this to your `robots.txt`. It takes up to an hour to notice:
 

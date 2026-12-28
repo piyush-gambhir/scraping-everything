@@ -3,6 +3,7 @@ package scrape
 import (
 	"bytes"
 	"container/list"
+	"context"
 	"encoding/json"
 	"sync"
 	"time"
@@ -24,6 +25,7 @@ type cachedPage struct {
 	result []byte
 	kept   kept
 	size   int64
+	weight int // as it is when it is handed out
 	stored time.Time
 }
 
@@ -46,22 +48,46 @@ func cacheKey(r *reading) string {
 	return string(key)
 }
 
-// get fills the reading in from a copy, if there is one that is new enough.
-func (c *cache) get(r *reading) bool {
-	if c.max <= 0 || r.req.MaxAgeMS <= 0 {
+// fromCache fills the reading in from a copy, if there is one that is new enough.
+func (s *Scraper) fromCache(ctx context.Context, r *reading) bool {
+	found := s.cache.get(r)
+	if found == nil {
 		return false
+	}
+	if !r.how.patient {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, r.req.timeout())
+		defer cancel()
+	}
+	var err error
+	if r.memory, err = s.memory.Enter(ctx, r.who, copies*int64(found.weight)); err != nil {
+		return false // the read will find the same
+	}
+	if found.fill(r) {
+		return true
+	}
+	r.deliver()
+	return false
+}
+
+// get finds a copy that is new enough, or returns nil.
+func (c *cache) get(r *reading) *cachedPage {
+	if c.max <= 0 || r.req.MaxAgeMS <= 0 {
+		return nil
 	}
 	c.mu.Lock()
-	var found *cachedPage
+	defer c.mu.Unlock()
 	if e := c.pages[cacheKey(r)]; e != nil {
-		found = e.Value.(*cachedPage)
+		if found := e.Value.(*cachedPage); time.Since(found.stored) <= time.Duration(r.req.MaxAgeMS)*time.Millisecond {
+			return found
+		}
 	}
-	c.mu.Unlock()
-	if found == nil || time.Since(found.stored) > time.Duration(r.req.MaxAgeMS)*time.Millisecond {
-		return false
-	}
+	return nil
+}
+
+func (p *cachedPage) fill(r *reading) bool {
 	result := &Result{}
-	d := json.NewDecoder(bytes.NewReader(found.result))
+	d := json.NewDecoder(bytes.NewReader(p.result))
 	d.UseNumber() // numbers in structured data stay as the page wrote them
 	if d.Decode(result) != nil {
 		return false
@@ -69,7 +95,7 @@ func (c *cache) get(r *reading) bool {
 	result.Cached = true
 	result.Attempts = []Attempt{}
 	result.Usage = Usage{}
-	r.result, r.kept = result, found.kept
+	r.result, r.kept = result, p.kept
 	return true
 }
 
@@ -94,7 +120,7 @@ func (c *cache) put(r *reading) {
 	if old := c.pages[key]; old != nil {
 		c.drop(old)
 	}
-	c.pages[key] = c.order.PushFront(&cachedPage{key: key, result: raw, kept: r.kept, size: size, stored: time.Now()})
+	c.pages[key] = c.order.PushFront(&cachedPage{key: key, result: raw, kept: r.kept, size: size, weight: r.weight(), stored: time.Now()})
 	c.size += size
 	for c.size > c.max {
 		c.drop(c.order.Back())

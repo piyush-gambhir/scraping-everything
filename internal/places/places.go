@@ -1,0 +1,159 @@
+// Package places shares what there is a limited amount of, such as reads at once or memory, so that
+// nobody can take it all.
+package places
+
+import (
+	"context"
+	"slices"
+	"sync"
+)
+
+// Places is an amount that callers take from and give back to. A caller is anything that can be
+// compared: all reads of a batch come as one.
+type Places struct {
+	size int64
+	// greedy callers may take all there is. Others may never hold more than they leave free, unless it
+	// is a single place. So one caller gets half, and there is always something left for the next.
+	greedy bool
+
+	mu      sync.Mutex
+	used    int64
+	callers map[any]*caller
+	waiting []*Place
+}
+
+type caller struct {
+	held   int64
+	places int // also those it waits for
+}
+
+// Place is what one caller holds or waits for.
+type Place struct {
+	of      *Places
+	who     any
+	caller  *caller
+	amount  int64
+	granted chan struct{}
+}
+
+// New makes an amount of which nobody can take everything.
+func New(size int64) *Places { return &Places{size: size, callers: map[any]*caller{}} }
+
+// NewGreedy makes an amount of which one caller can take everything, for as long as nobody else waits.
+func NewGreedy(size int64) *Places {
+	p := New(size)
+	p.greedy = true
+	return p
+}
+
+// Used is how much is taken.
+func (p *Places) Used() int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.used
+}
+
+// Size is how much there is.
+func (p *Places) Size() int64 { return p.size }
+
+// Ask gets in line for an amount. Whoever stops waiting has to Leave as well.
+func (p *Places) Ask(who any, amount int64) *Place {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	c := p.callers[who]
+	if c == nil {
+		c = &caller{}
+		p.callers[who] = c
+	}
+	c.places++
+	place := &Place{of: p, who: who, caller: c, amount: amount, granted: make(chan struct{})}
+	// Those who wait could not have it a moment ago, so they cannot have it now.
+	if p.fits(place) {
+		p.grant(place)
+	} else {
+		p.waiting = append(p.waiting, place)
+	}
+	return place
+}
+
+// Enter waits for an amount. If the context is over, it takes only what is free now.
+func (p *Places) Enter(ctx context.Context, who any, amount int64) (*Place, error) {
+	place := p.Ask(who, amount)
+	select {
+	case <-place.granted:
+		return place, nil
+	default:
+	}
+	select {
+	case <-place.granted:
+		return place, nil
+	case <-ctx.Done():
+		place.Leave()
+		return nil, ctx.Err()
+	}
+}
+
+func (p *Places) fits(w *Place) bool {
+	free := p.size - p.used
+	return w.amount <= free && (p.greedy || w.caller.held == 0 || w.caller.held+w.amount <= free)
+}
+
+func (p *Places) grant(w *Place) {
+	p.used += w.amount
+	w.caller.held += w.amount
+	close(w.granted)
+}
+
+// next hands out what is free. Whoever holds least goes first, and then whoever came first.
+func (p *Places) next() {
+	for p.used < p.size {
+		best := -1
+		for i, w := range p.waiting {
+			if (best < 0 || w.caller.held < p.waiting[best].caller.held) && p.fits(w) {
+				if best = i; w.caller.held == 0 {
+					break
+				}
+			}
+		}
+		if best < 0 {
+			return
+		}
+		p.grant(p.waiting[best])
+		p.waiting = slices.Delete(p.waiting, best, best+1)
+	}
+}
+
+// Granted is closed when the place is there.
+func (w *Place) Granted() <-chan struct{} { return w.granted }
+
+// Leave gives the place back, or stops waiting for it.
+func (w *Place) Leave() {
+	p := w.of
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if w.caller.places--; w.caller.places == 0 {
+		delete(p.callers, w.who)
+	}
+	select {
+	case <-w.granted:
+		p.used -= w.amount
+		w.caller.held -= w.amount
+		p.next()
+	default:
+		i := slices.Index(p.waiting, w)
+		p.waiting = slices.Delete(p.waiting, i, i+1)
+	}
+}
+
+// Shrink gives back all but an amount.
+func (w *Place) Shrink(amount int64) {
+	p := w.of
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if less := w.amount - amount; less > 0 {
+		w.amount = amount
+		p.used -= less
+		w.caller.held -= less
+		p.next()
+	}
+}

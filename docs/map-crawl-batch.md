@@ -55,6 +55,8 @@ If you send `headers`, only pages with the same scheme, host and port as the fir
 
 A site can ask for time between reads, with `Crawl-delay` in its `robots.txt` or with `Retry-After`. The crawl keeps to that. If the site wants more than 30 seconds, the pages that are left come back as `rate_limited`.
 
+A crawl or a batch reads at most half of `SCRAPE_CONCURRENCY` pages at once, so that others can read too. If nobody else uses your server, [set it](configuration.md) twice as high.
+
 ## Send a list
 
 `/v1/batch` reads up to 1000 addresses with the same options.

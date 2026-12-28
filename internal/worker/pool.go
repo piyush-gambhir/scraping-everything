@@ -65,7 +65,7 @@ func (p *Pool) Close() {
 // Do does the job on a page, and stops when the context ends.
 func (p *Pool) Do(ctx context.Context, job *Job, source string) (*Answer, error) {
 	if len(p.command) == 0 {
-		return do(job, source).check()
+		return work(job, source).check()
 	}
 	job.Time = time.Hour
 	if deadline, ok := ctx.Deadline(); ok {
@@ -194,10 +194,13 @@ func (p *Pool) start(ctx context.Context) (*process, error) {
 // do gives the worker one job. After an error the worker is gone.
 func (w *process) do(ctx context.Context, job *Job, source string) (*Answer, error) {
 	stop := context.AfterFunc(ctx, w.kill)
-	answer := &Answer{}
+	answer, limit := &Answer{}, int64(maxAnswer)
+	if job.MaxAnswer > 0 {
+		limit = int64(job.MaxAnswer) + 64<<10 // for the names around the content
+	}
 	err := send(w.in, job, source)
 	if err == nil {
-		_, err = receive(w.out, answer, maxAnswer)
+		_, err = receive(w.out, answer, limit)
 	}
 	if !stop() {
 		w.kill() // wait until it is gone
@@ -207,14 +210,13 @@ func (w *process) do(ctx context.Context, job *Job, source string) (*Answer, err
 		return answer, nil
 	}
 	w.kill()
-	status, _ := w.cmd.ProcessState.Sys().(syscall.WaitStatus)
 	switch {
 	case errors.Is(err, errTooLong):
 		return nil, fault.New(fault.TooLarge, "the page's content is longer than we take on")
 	case w.cmd.ProcessState.ExitCode() == memoryExit, strings.Contains(w.stderr.String(), "out of memory"):
 		return nil, fault.New(fault.TooLarge, "the page needs more memory than one page may take")
 	}
-	return nil, fmt.Errorf("the page worker stopped: %w, status %v: %s", err, status, w.stderr.line())
+	return nil, fmt.Errorf("the page worker stopped: %w, %v: %s", err, w.cmd.ProcessState, w.stderr.line())
 }
 
 // kill ends the process, if it has not ended by itself, and waits for that.

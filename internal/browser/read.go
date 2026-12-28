@@ -28,14 +28,17 @@ const (
 
 	viewportWidth, viewportHeight = 1280, 900
 	maxScreenshotHeight           = 10_000
-	// maxScreenshot is the longest screenshot in base64: every pixel in three bytes.
-	maxScreenshot = 2 * viewportWidth * maxScreenshotHeight * 3 * 4 / 3
+
+	// MaxScreenshot is the longest screenshot in base64, a PNG of 30 MB.
+	MaxScreenshot = 40 << 20
 )
 
 // Request is one page to open.
 type Request struct {
 	Engine *Engine
 	URL    *url.URL
+	// Caller shares the browsers with others. All reads of a batch have the same one.
+	Caller any
 	Route  egress.Route
 	// Headers go to requests for the origin of URL only.
 	Headers    map[string]string
@@ -67,7 +70,7 @@ func (p *Pool) Read(ctx context.Context, r Request) (resp *Response, bytes int64
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	defer context.AfterFunc(p.ctx, func() { cancel(context.Canceled) })()
-	b, err := p.acquire(ctx, r.Engine)
+	b, err := p.acquire(ctx, r.Engine, r.Caller)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -155,7 +158,7 @@ func (t *tab) open() error {
 	// JSON can write one byte as six.
 	limit := maxMessage + 6*t.request.MaxBytes
 	if t.request.Screenshot {
-		limit += maxScreenshot
+		limit = max(limit, maxMessage+MaxScreenshot)
 	}
 	t.pipe.limit.Store(limit)
 	var out struct {

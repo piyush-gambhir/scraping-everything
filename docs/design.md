@@ -39,7 +39,7 @@ Add an internal package only when it has a job. Prefer the standard library, the
 dependencies: goquery, html-to-markdown v2, go-readability v2, the official MCP Go SDK and its JSON Schema
 package, aws-lambda-go, the official Anthropic and OpenAI Go SDKs, brotli and zstd decoders,
 golang.org/x/net. The browsers need so few DevTools commands that the driver is our own. So is the
-robots.txt matcher, which follows RFC 9309.
+robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26` is not `&`.
 
 ## How a page is read (`render: auto`)
 
@@ -54,13 +54,23 @@ robots.txt matcher, which follows RFC 9309.
    by address (403, 429, connection reset) or when `country` is set. `robots_disallowed`, 404, 401 and
    CAPTCHA pages never trigger a proxy.
 
+A file whose type is missing or makes no sense is what its first bytes say. One that calls itself a text, and
+begins like a PDF, an archive or another binary file, is `unsupported_content`.
+
 The best complete read wins: the one that lacks least of `expect`, then the one with most text, seen or not. If a browser adds nothing, the plain read is kept. If no browser could open a
 shell, the plain read is kept when it has something to say, and the read fails when it has not. Every
 attempt is reported, with its engine, time, bytes and outcome.
 
-Reads of one host start at least 250 ms apart, two at a time, or as far apart as its Crawl-delay says. A
-`Retry-After` on a 429 or 503, up to a day, stops all reads of the host until then. A read waits up to 30
-seconds for its turn. If the site wants a longer pause, or the read has less time, the answer is
+Reads of one host start at least 250 ms apart, two at a time, or as far apart as its Crawl-delay says.
+That holds for the host of the robots.txt only, and not for others that it names sitemaps on.
+A `Retry-After` on a 429 or 503 is the answer's `retry_after_ms`, up to a day. It also stops the other reads
+of the host, but only:
+
+- for 5 minutes at most, because the answer may be about something that only its own caller did;
+- those that go the same way, direct or through the proxy;
+- those of the same batch or crawl, if the read had `headers` of its own.
+
+A read waits up to 30 seconds for its turn. If the site wants a longer pause, or the read has less time, the answer is
 `rate_limited` with `retry_after_ms`, and the site is not asked.
 
 Some sites answer 200 when they do not give us the page. The read fails all the same:
@@ -87,12 +97,14 @@ started with the argument `worker`. That is what makes `timeout_ms` and cancella
   needs more is `too_large`.
 - It gets the page over a pipe. It has none of our environment, and its code opens no connections. Network
   and browsers stay in the parent.
+- On Linux the program finds itself through `/proc/self/exe`, so it can start workers also after an update has
+  replaced or removed its file.
 - One is always waiting, and a worker is used for one page after another. On an ordinary page this costs
   about a millisecond.
 - The Go package is also used inside other programs, where running the host program again would be wrong. There
   `Config.Worker` names the command, for example `{"/usr/local/bin/scrape", "worker"}`. Without it
   the work is done in the host's process: the limits on the work still count, but a page that is slow in a
-  way we did not think of can go on after its time is up.
+  way we did not think of can go on after its time is up, and its memory is not limited. `New` logs a warning then.
 
 ## Main content
 
@@ -135,12 +147,27 @@ This is the most important part of the program.
 - With an upstream proxy, the target is resolved and checked here before the request is handed over. The
   proxy gets the name, so what it then finds is up to its own network.
   The proxy's own address is operator configuration and may be private.
-- Limits: bytes, decompressed bytes, redirects, total time, concurrent reads, per-host pace.
-- Limits on the work one page can cause: 1,000,000 nodes, 512 levels, and its text times its depth. A page
-  over them is `too_large`. A table cell covers at most 100 columns and rows, a form label is cut at 1000
-  characters, and microdata stops at 5 MB.
+- Limits: bytes, decompressed bytes, redirects, total time, concurrent reads, per-host pace. In a browser, a
+  page may send and receive 60 MB, with every address, header and body in both directions.
+- Limits on the work one page can cause: 1,000,000 nodes, 512 levels, and its text times its depth. A table
+  cell covers at most 100 columns and rows, a form label is cut at 1000 characters, and microdata stops at 5 MB.
+  Links may repeat 20 MB of the page's own address.
+- A page over them is cut in half until it fits, and marked `truncated`. If less than 1 MB would be left, or only
+  the start of a script, it is `too_large`: a page that is too much in so little text was made to be.
+- A result weighs at most 5 times `max_bytes` and 1 MB, in memory and as JSON. All formats of an ordinary page
+  together stay below that. A page over it is cut in the same way. A screenshot may have 30 MB besides.
+- Pages and results share 96 MB of memory for each of `SCRAPE_CONCURRENCY`, and 512 MB at least. A read takes its
+  part before it starts: three times the longest result and 8 MB, which is 86 MB with the default `max_bytes`, and
+  120 MB more for a screenshot. After that it keeps three times what the result weighs, until the caller has it.
+  This is shared like the places above. So with a large `max_bytes`, fewer pages are read at once. A Go program
+  that hands results on can count them in with `ScrapeFunc`, `ExtractFunc` and `MapFunc`.
+- A crawl remembers 16 MB of addresses, and a map lists as much.
 - `SCRAPE_CONCURRENCY` counts pages. Downloads of robots.txt have as many places of their own, and maps half as
   many for their sitemaps.
+- Nobody can take all the places. A batch or a crawl is one caller, whatever it reads, and a caller may not
+  hold more than it leaves free. So one batch gets half of the places for pages, robots.txt files and browsers,
+  a second one gets half of the rest, and a single read finds one. The two places of a host go to whoever has
+  fewest of them, and a read that waits for another place gives its own back.
 - What is remembered about sites is limited in bytes: robots.txt rules for an hour and at most 32 MB.
 - Browser contexts are per read: no shared cookies, storage or cache. Chromium's sandbox stays on
   unless the operator turns it off explicitly for a container that cannot support it.
@@ -181,7 +208,7 @@ images do. They pin its version with a SHA-256, and the program works without it
 | `headers` | none | Extra request headers for the page's own origin. In a crawl they go to the first page's origin only, and in a batch to every address in the list. Hop-by-hop, Host, User-Agent and proxy headers are refused |
 | `respect_robots` | `true` | Turn off only for sites you own |
 | `timeout_ms` | `30000` | 1000 to 120000, for the whole read. In a crawl or batch it starts when the page's turn comes |
-| `max_bytes` | `5000000` | Up to 20000000 per page. A longer page is cut and marked `truncated`; longer JSON is `too_large` |
+| `max_bytes` | `5000000` | Up to 20000000 per page. A longer page is cut and marked `truncated`, and so is one with more parts than we take on; longer JSON is `too_large` |
 | `max_age_ms` | `0` | Accept an in-memory copy up to this old |
 
 ## Result
@@ -242,7 +269,8 @@ Lambda is called directly with `{"path": "/v1/scrape", "body": {...}}` and retur
 stream comes back as an array. A refused request comes back as
 `{"status": 400, "error": {code, message, retryable}}`, and so does an answer over 5.5 MB, with status 413.
 
-Streams stop work when the caller disconnects. There is no job store: the caller keeps the results.
+A caller has 30 seconds to send a request, and 30 to accept an answer or one line of a stream. After that the
+connection is closed. Streams stop work when the caller disconnects. There is no job store: the caller keeps the results.
 
 Extraction providers: `anthropic` (the default, with model `claude-haiku-5-5`), `openai` and
 `openai_compatible` (base URL set by the operator, never by a request). The last two use `SCRAPE_LLM_MODEL`

@@ -96,11 +96,25 @@ func (s *Session) Close() {
 	s.transport.CloseIdleConnections()
 }
 
-// Bytes is what the page has downloaded and sent.
+// Bytes is what the page has downloaded and sent, with addresses and headers.
 func (s *Session) Bytes() int64 { return s.bytes.Load() }
 
 // Full reports whether the byte limit cut the session short.
 func (s *Session) Full() bool { return s.bytes.Load() >= s.maxBytes }
+
+// count adds to the bytes of the session, and reports whether there may be more.
+func (s *Session) count(n int) bool { return s.bytes.Add(int64(n)) < s.maxBytes }
+
+// headerSize is how long the first line and the headers of a message are, but for the address.
+func headerSize(h http.Header) int {
+	size := len(" HTTP/1.1\r\n\r\n")
+	for name, values := range h {
+		for _, value := range values {
+			size += len(name) + len(value) + len(": \r\n")
+		}
+	}
+	return size
+}
 
 // Failure returns why the last connection to a host failed, or nil.
 func (s *Session) Failure(host string) *fault.Error {
@@ -144,7 +158,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer context.AfterFunc(s.ctx, cancel)()
 	r = r.WithContext(ctx)
 	switch {
-	case s.Full():
+	// A page chooses its addresses and headers too, so they count before anything is sent.
+	case s.Full() || !s.count(len(r.Method)+len(r.RequestURI)+headerSize(r.Header)):
 		w.WriteHeader(http.StatusBadGateway)
 	case r.Method == http.MethodConnect:
 		s.tunnel(w, r)
@@ -219,6 +234,9 @@ func (s *Session) forward(w http.ResponseWriter, r *http.Request) {
 		s.fail(r.URL.Hostname(), fault.New(fault.ProxyFailed, "the proxy answered 407"))
 		hangUp()
 	}
+	if !s.count(headerSize(resp.Header)) {
+		hangUp()
+	}
 	dropHopHeaders(resp.Header)
 	for name, values := range resp.Header {
 		w.Header()[name] = values
@@ -269,7 +287,7 @@ type meter struct {
 
 func (m *meter) Read(p []byte) (int, error) {
 	n, err := m.r.Read(p)
-	if m.s.bytes.Add(int64(n)) >= m.s.maxBytes && err == nil {
+	if !m.s.count(n) && err == nil {
 		err = errFull
 	}
 	return n, err

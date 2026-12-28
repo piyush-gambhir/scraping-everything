@@ -119,15 +119,22 @@ type Frontier struct {
 	Scope    *Scope
 	MaxDepth int
 
-	queue []Page
+	queue []queued
 	seen  map[string]bool
-	bytes int // the length of everything in seen
+	bytes int // what seen and queue take
+}
+
+// queued is a Page that takes little memory.
+type queued struct {
+	address string
+	depth   int
 }
 
 const (
-	// maxQueue and MaxBytes bound the memory of a crawl on a site with endless links.
-	maxQueue = 200_000
-	MaxBytes = 32 << 20
+	// MaxBytes bounds the memory of a crawl on a site with endless links, or the list of a map. It is
+	// enough for 100,000 addresses of ordinary length. Each takes its own length and Overhead.
+	MaxBytes = 16 << 20
+	Overhead = 64
 	// MaxAddress is the longest address to follow or list.
 	MaxAddress = 4000
 )
@@ -136,11 +143,22 @@ const (
 func (f *Frontier) Start(u *url.URL) {
 	u = Normalize(u)
 	f.seen = map[string]bool{u.String(): true}
-	f.queue = []Page{{URL: u}}
+	f.queue = []queued{{u.String(), 0}}
 }
 
 // Seen marks an address as read, for example where a redirect ended.
-func (f *Frontier) Seen(u *url.URL) { f.seen[Normalize(u).String()] = true }
+func (f *Frontier) Seen(u *url.URL) { f.note(Normalize(u).String()) }
+
+// note remembers an address. It says no if that was done before, or if there is no room.
+func (f *Frontier) note(address string) bool {
+	size := len(address) + Overhead
+	if f.seen[address] || f.bytes+size > MaxBytes {
+		return false
+	}
+	f.seen[address] = true
+	f.bytes += size
+	return true
+}
 
 // Add queues the links of a page.
 func (f *Frontier) Add(from Page, links []string) {
@@ -153,22 +171,22 @@ func (f *Frontier) Add(from Page, links []string) {
 			continue
 		}
 		u = Normalize(u)
-		if key := u.String(); !f.seen[key] && len(f.seen) < maxQueue && f.bytes+len(key) <= MaxBytes {
-			f.seen[key] = true
-			f.bytes += len(key)
-			f.queue = append(f.queue, Page{URL: u, Depth: from.Depth + 1})
+		if key := u.String(); f.note(key) {
+			f.queue = append(f.queue, queued{key, from.Depth + 1})
 		}
 	}
 }
 
 // Next takes an address from the queue.
 func (f *Frontier) Next() (Page, bool) {
-	if len(f.queue) == 0 {
-		return Page{}, false
+	for len(f.queue) > 0 {
+		next := f.queue[0]
+		f.queue = f.queue[1:]
+		if u, err := url.Parse(next.address); err == nil {
+			return Page{URL: u, Depth: next.depth}, true
+		}
 	}
-	next := f.queue[0]
-	f.queue = f.queue[1:]
-	return next, true
+	return Page{}, false
 }
 
 // Found is how many addresses the crawl knows of.

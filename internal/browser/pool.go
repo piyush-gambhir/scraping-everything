@@ -8,6 +8,7 @@ import (
 
 	"github.com/piyush-gambhir/scraping-everything/internal/egress"
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/places"
 )
 
 const (
@@ -20,7 +21,7 @@ const (
 type Pool struct {
 	proxy     *egress.Proxy
 	userAgent string
-	slots     chan struct{}
+	slots     *places.Places
 	ctx       context.Context
 	stop      context.CancelFunc
 
@@ -37,7 +38,7 @@ func NewPool(size int, userAgent string) (*Pool, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Pool{proxy: proxy, userAgent: userAgent, slots: make(chan struct{}, size)}
+	p := &Pool{proxy: proxy, userAgent: userAgent, slots: places.New(int64(size))}
 	p.ctx, p.stop = context.WithCancel(context.Background())
 	return p, nil
 }
@@ -58,22 +59,23 @@ func (p *Pool) Close() {
 	p.stop()
 	p.proxy.Close()
 	// Running reads give their slot back when they have cleaned up.
-	for range cap(p.slots) {
-		p.slots <- struct{}{}
+	for i := range p.slots.Size() {
+		p.slots.Enter(context.Background(), i, 1)
 	}
 }
 
-func (p *Pool) acquire(ctx context.Context, e *Engine) (*process, error) {
-	select {
-	case p.slots <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
+func (p *Pool) acquire(ctx context.Context, e *Engine, caller any) (*process, error) {
+	slot, err := p.slots.Enter(ctx, caller, 1)
+	if err != nil {
+		return nil, err
 	}
 	b, err := p.take(ctx, e)
 	if err != nil {
-		<-p.slots
+		slot.Leave()
+		return nil, err
 	}
-	return b, err
+	b.slot = slot
+	return b, nil
 }
 
 func (p *Pool) take(ctx context.Context, e *Engine) (*process, error) {
@@ -95,7 +97,7 @@ func (p *Pool) take(ctx context.Context, e *Engine) (*process, error) {
 		}
 	}
 	// An idle browser of the other kind makes room for this one.
-	if len(p.idle) > 0 && len(p.idle)+len(p.slots) > cap(p.slots) && p.idle[0].idle.Stop() {
+	if len(p.idle) > 0 && int64(len(p.idle))+p.slots.Used() > p.slots.Size() && p.idle[0].idle.Stop() {
 		extra = p.idle[0]
 		p.idle = p.idle[1:]
 	}
@@ -108,7 +110,7 @@ func (p *Pool) take(ctx context.Context, e *Engine) (*process, error) {
 
 // release takes a browser back. One that is worn out or broken is ended.
 func (p *Pool) release(b *process, healthy bool) {
-	defer func() { <-p.slots }()
+	defer b.slot.Leave()
 	b.pages++
 	p.mu.Lock()
 	keep := healthy && b.alive() && b.pages < pagesPerProcess && !p.closed

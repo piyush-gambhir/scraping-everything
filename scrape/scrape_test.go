@@ -714,7 +714,7 @@ func TestCacheIsBounded(t *testing.T) {
 		has := func(url string) bool {
 			r := &reading{req: NewRequest(url)}
 			r.req.MaxAgeMS = 1000
-			return c.get(r)
+			return c.get(r) != nil
 		}
 		for i := range 10 {
 			put(fmt.Sprint(i))
@@ -1163,13 +1163,13 @@ func TestBusyEngineIsNotTheSitesFault(t *testing.T) {
 	n := testnet.New(t)
 	n.Serve(t, "a.example", testnet.Page(words))
 	s := newScraper(t, n, Config{Concurrency: 1})
-	s.slots <- struct{}{}
+	slot, _ := s.slots.Enter(t.Context(), "someone", 1)
 	req := NewRequest("http://a.example/")
 	req.TimeoutMS = 1000
 	if r := get(t, s, req); code(r) != fault.Timeout {
 		t.Errorf("got %v", r.Error)
 	}
-	<-s.slots
+	slot.Leave()
 }
 
 func TestTimeoutAndCancel(t *testing.T) {

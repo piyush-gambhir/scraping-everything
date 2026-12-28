@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -162,7 +163,22 @@ func redirect(at *url.URL, resp *http.Response) *url.URL {
 	if next.Fragment == "" {
 		next.Fragment = at.Fragment
 	}
+	next.RawQuery = escape(next.RawQuery)
 	return next
+}
+
+// escape writes the bytes of a query that cannot be in an address, as browsers do. url.Parse does that
+// for a path only.
+func escape(query string) string {
+	var b strings.Builder
+	for i := range len(query) {
+		if c := query[i]; c > ' ' && c < 0x7f {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
 }
 
 func (r Request) read(ctx context.Context, at *url.URL, resp *http.Response) (*Response, error) {

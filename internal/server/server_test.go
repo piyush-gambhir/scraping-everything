@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -415,5 +416,49 @@ func TestSlowReadsOutliveTheBodyLimit(t *testing.T) {
 	defer api.Close()
 	if _, body := post(t, api, "/v1/scrape", `{"url":"`+site+`"}`); !strings.Contains(body, `"ok":true`) {
 		t.Errorf("got %s", body)
+	}
+}
+
+// TestCallersWhoDoNotRead asks again and again and never takes an answer.
+func TestCallersWhoDoNotRead(t *testing.T) {
+	_, site, s := newAPI(t, "", 4, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(700 * time.Millisecond) // longer than an answer may take
+		testnet.Page("%s", text+"<p>"+strings.Repeat("word ", 800_000))(w, r)
+	}))
+	s.answerTime = 500 * time.Millisecond
+	api := httptest.NewUnstartedServer(s.Handler())
+	closed := make(chan bool, 10)
+	api.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateClosed {
+			closed <- true
+		}
+	}
+	api.Start()
+	defer api.Close()
+	scrape := `{"url":"` + site + `/"}`
+	for name, tc := range map[string]struct {
+		request string
+		times   int
+	}{
+		"openapi.json": {"GET /openapi.json HTTP/1.1\r\nHost: localhost\r\n\r\n", 2000},
+		"scrape":       {fmt.Sprintf("POST /v1/scrape HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", len(scrape), scrape), 4},
+	} {
+		conn, err := net.Dial("tcp", api.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn.(*net.TCPConn).SetReadBuffer(4 << 10)
+		go io.WriteString(conn, strings.Repeat(tc.request, tc.times))
+		begun := time.Now()
+		select {
+		case <-closed:
+			t.Logf("%s: closed after %v", name, time.Since(begun))
+		case <-time.After(15 * time.Second):
+			t.Errorf("%s: the connection is still held, with %d places", name, len(s.places))
+		}
+		conn.Close()
+	}
+	if resp, body := post(t, api, "/v1/scrape", scrape); resp.StatusCode != 200 || !strings.Contains(body, `"ok":true`) {
+		t.Errorf("a slow page gave %d, %.200s", resp.StatusCode, body)
 	}
 }
