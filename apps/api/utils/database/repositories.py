@@ -2,7 +2,7 @@ from typing import Optional, List, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, delete, func, and_, or_
 from sqlalchemy.orm import selectinload
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 import hashlib
 import json
 
@@ -243,32 +243,21 @@ class ApiKeyRepository:
         await self.session.flush()
         return api_key
     
-    async def get_api_key(self, key_hash: str) -> Optional[ApiKey]:
-        """Get API key by hash"""
+    async def record_valid_key_usage(self, key_hash: str) -> Optional[tuple[str, int]]:
+        """Count one use only if the key is still active and unexpired."""
+        now = datetime.now(UTC).replace(tzinfo=None)
         result = await self.session.execute(
-            select(ApiKey).where(
-                and_(
-                    ApiKey.key_hash == key_hash,
-                    ApiKey.is_active == True,
-                    or_(
-                        ApiKey.expires_at.is_(None),
-                        ApiKey.expires_at > datetime.utcnow()
-                    )
-                )
-            )
-        )
-        return result.scalar_one_or_none()
-    
-    async def update_usage(self, key_hash: str):
-        """Update API key usage"""
-        await self.session.execute(
             update(ApiKey)
-            .where(ApiKey.key_hash == key_hash)
-            .values(
-                usage_count=ApiKey.usage_count + 1,
-                last_used=datetime.utcnow()
+            .where(
+                ApiKey.key_hash == key_hash,
+                ApiKey.is_active.is_(True),
+                or_(ApiKey.expires_at.is_(None), ApiKey.expires_at > now),
             )
+            .values(usage_count=ApiKey.usage_count + 1, last_used=now)
+            .returning(ApiKey.name, ApiKey.usage_count)
         )
+        row = result.one_or_none()
+        return (row.name, row.usage_count) if row is not None else None
 
 
 class CacheRepository:
