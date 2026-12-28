@@ -75,7 +75,7 @@ type Attempt struct {
 // Usage is what a read cost.
 type Usage struct {
 	DurationMS int64 `json:"duration_ms"`
-	Bytes      int64 `json:"bytes" jsonschema:"Downloaded for the page, by all attempts"`
+	Bytes      int64 `json:"bytes" jsonschema:"Downloaded for the page by all attempts, and sent by its scripts"`
 	ProxyBytes int64 `json:"proxy_bytes" jsonschema:"Sent and received through the operator's proxy"`
 }
 

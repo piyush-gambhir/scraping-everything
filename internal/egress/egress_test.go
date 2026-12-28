@@ -157,8 +157,8 @@ func TestTunnelEndsWithTheSession(t *testing.T) {
 	if line, err := br.ReadString('\n'); line != "ping\n" {
 		t.Fatalf("got %q, %v", line, err)
 	}
-	if s.Bytes() != 5 {
-		t.Errorf("counted %d bytes, want 5", s.Bytes())
+	if s.Bytes() != 10 {
+		t.Errorf("counted %d bytes, want 5 in each direction", s.Bytes())
 	}
 	s.Close()
 	if _, err := br.ReadByte(); err == nil {
@@ -191,6 +191,62 @@ func TestProxyByteLimit(t *testing.T) {
 	}
 	if !s.Full() {
 		t.Error("the session does not know that it is full")
+	}
+}
+
+// TestUploadsCount sends far more than the limit through a tunnel and as the body of a request.
+func TestUploadsCount(t *testing.T) {
+	n := testnet.New(t)
+	var got atomic.Int64
+	sink, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sink.Close()
+	go func() {
+		for {
+			conn, err := sink.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				for buf := make([]byte, 32<<10); ; {
+					k, err := conn.Read(buf)
+					got.Add(int64(k))
+					if err != nil {
+						return
+					}
+				}
+			}()
+		}
+	}()
+	n.Listen("sink.example", 80, sink.Addr().String())
+	const limit = 1 << 20
+	chunk := make([]byte, 64<<10)
+	for name, request := range map[string]string{
+		"tunnel": "CONNECT sink.example:80 HTTP/1.1", "body": "POST http://sink.example/ HTTP/1.1\r\nContent-Length: 300000000",
+	} {
+		got.Store(0)
+		p, s := open(t, egress.Route{Guard: n.Guard}, limit)
+		conn, err := net.Dial("tcp", p.Addr())
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(conn, "%s\r\nHost: x\r\nProxy-Authorization: Basic %s\r\n\r\n", request, base64.StdEncoding.EncodeToString([]byte(s.User+":"+s.Password)))
+		if name == "tunnel" {
+			http.ReadResponse(bufio.NewReader(conn), nil)
+		}
+		conn.SetDeadline(time.Now().Add(5 * time.Second))
+		for range 1000 {
+			if _, err := conn.Write(chunk); err != nil {
+				break
+			}
+		}
+		conn.Close()
+		if !s.Full() || got.Load() > 2*limit {
+			t.Errorf("%s: %d bytes went out, and %d were counted", name, got.Load(), s.Bytes())
+		}
 	}
 }
 

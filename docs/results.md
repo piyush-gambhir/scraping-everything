@@ -34,7 +34,7 @@ Check `ok` first. It says whether the page was read.
 | `truncated` | The page was longer than `max_bytes` and was cut |
 | `cached` | This is a copy from memory |
 | `attempts` | Every try, in order |
-| `usage` | Time and bytes in total, and bytes through the proxy |
+| `usage` | Time and bytes in total, and bytes through the proxy. In a browser, what the page sends counts too |
 
 The formats you asked for are fields too, such as `markdown` and `links`.
 

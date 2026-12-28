@@ -96,7 +96,7 @@ func (s *Session) Close() {
 	s.transport.CloseIdleConnections()
 }
 
-// Bytes is what the page has downloaded.
+// Bytes is what the page has downloaded and sent.
 func (s *Session) Bytes() int64 { return s.bytes.Load() }
 
 // Full reports whether the byte limit cut the session short.
@@ -183,7 +183,7 @@ func (s *Session) tunnel(w http.ResponseWriter, r *http.Request) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		io.Copy(far, buffered)
+		io.Copy(far, &meter{s: s, r: buffered})
 		far.Close()
 	}()
 	io.Copy(near, &meter{s: s, r: far})
@@ -199,6 +199,9 @@ func (s *Session) forward(w http.ResponseWriter, r *http.Request) {
 	dropHopHeaders(out.Header)
 	if _, ok := out.Header["User-Agent"]; !ok {
 		out.Header.Set("User-Agent", "")
+	}
+	if r.ContentLength != 0 {
+		out.Body = io.NopCloser(&meter{s: s, r: r.Body})
 	}
 	target := &url.URL{Scheme: "http", Host: r.URL.Host}
 	if err := s.route.Guard.CheckURL(target); err != nil {
@@ -258,7 +261,7 @@ func dropHopHeaders(h http.Header) {
 	}
 }
 
-// meter counts a download against the session and stops it at the limit.
+// meter counts a download or an upload against the session and stops it at the limit.
 type meter struct {
 	s *Session
 	r io.Reader
