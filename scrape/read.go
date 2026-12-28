@@ -168,12 +168,11 @@ func (r *reading) run(ctx context.Context) (release func(), err error) {
 		return release, waitErr
 	}
 	release = leave
-	select {
-	case r.s.slots <- struct{}{}:
-		release = func() { <-r.s.slots; leave() }
-	case <-wait.Done():
-		return release, wait.Err()
+	free, waitErr := enter(wait, r.s.slots)
+	if waitErr != nil {
+		return release, waitErr
 	}
+	release = func() { free(); leave() }
 	if r.how.patient {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, r.req.timeout())
@@ -247,6 +246,11 @@ func (r *reading) permit(ctx context.Context, u *url.URL, route egress.Route) er
 
 func (s *Scraper) rules(ctx context.Context, u *url.URL, route egress.Route) (*robots.Rules, error) {
 	return s.robots.Rules(ctx, u, route.Upstream != nil, func(ctx context.Context, u *url.URL) (int, []byte, error) {
+		leave, err := enter(ctx, s.lookups)
+		if err != nil {
+			return 0, nil, err
+		}
+		defer leave()
 		ctx, cancel := context.WithTimeout(ctx, robotsTimeout)
 		defer cancel()
 		resp, err := s.get(ctx, fetch.Request{URL: u, MaxBytes: robots.MaxBytes, Route: route})

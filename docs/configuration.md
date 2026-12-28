@@ -10,7 +10,7 @@ Each setting also has a [command line flag](cli.md), apart from the secrets. Sec
 | --- | --- |
 | `SCRAPE_LISTEN` | Address and port of the HTTP API. Default `127.0.0.1:8080` |
 | `SCRAPE_TOKEN` | Secret. The token that callers must send. Required for any address other than your own machine |
-| `SCRAPE_CONCURRENCY` | How many pages to read at once. Default 8 |
+| `SCRAPE_CONCURRENCY` | How many pages to read at once. Default 8. As many `robots.txt` files may be read beside them |
 | `SCRAPE_CACHE_BYTES` | Memory for recent pages, used by `max_age_ms`. Default 64 MB. `0` turns it off |
 
 ## Reading

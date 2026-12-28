@@ -69,6 +69,10 @@ func (s *Scraper) Map(ctx context.Context, req MapRequest) (*MapResult, error) {
 	if len(rules.Sitemaps) > 0 {
 		sitemaps = rules.Sitemaps
 	}
+	leave, err := enter(ctx, s.maps)
+	if err != nil {
+		return fail(err)
+	}
 	sitemap.Walk(ctx, sitemaps, func(ctx context.Context, u *url.URL) []byte {
 		leave, err := s.pacer.Wait(ctx, u.Hostname(), rules.CrawlDelay)
 		if err != nil {
@@ -81,6 +85,7 @@ func (s *Scraper) Map(ctx context.Context, req MapRequest) (*MapResult, error) {
 		}
 		return resp.Body
 	}, func(e sitemap.Entry) bool { return add(e.URL) })
+	leave()
 
 	if !out.Truncated {
 		page := NewRequest(home.String())

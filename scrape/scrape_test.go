@@ -576,6 +576,70 @@ func TestBatch(t *testing.T) {
 	}
 }
 
+// busiest wraps a handler and remembers how many requests were open at once.
+func busiest(h http.HandlerFunc) (http.HandlerFunc, *atomic.Int32) {
+	var now, most atomic.Int32
+	return func(w http.ResponseWriter, r *http.Request) {
+		n := now.Add(1)
+		defer now.Add(-1)
+		for old := most.Load(); n > old && !most.CompareAndSwap(old, n); old = most.Load() {
+		}
+		time.Sleep(30 * time.Millisecond)
+		h(w, r)
+	}, &most
+}
+
+func TestConcurrencyCoversEveryDownload(t *testing.T) {
+	n := testnet.New(t)
+	h, most := busiest(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			http.NotFound(w, r)
+			return
+		}
+		testnet.Page(words)(w, r)
+	})
+	req := BatchRequest{Options: DefaultOptions()}
+	for i := range 60 {
+		host := fmt.Sprintf("s%d.example", i)
+		n.Serve(t, host, h)
+		req.URLs = append(req.URLs, "http://"+host+"/")
+	}
+	s := newScraper(t, n, Config{Concurrency: 2})
+	ok := 0
+	if err := s.Batch(t.Context(), req, func(r BatchResult) error {
+		if r.OK {
+			ok++
+		}
+		return nil
+	}); err != nil || ok != 60 {
+		t.Errorf("%d pages, %v", ok, err)
+	}
+	// Two pages, and the robots.txt of two more.
+	if most.Load() > 4 {
+		t.Errorf("%d requests at once", most.Load())
+	}
+
+	h, most = busiest(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/sitemap.xml" {
+			time.Sleep(100 * time.Millisecond)
+			io.WriteString(w, "<urlset></urlset>")
+			return
+		}
+		http.NotFound(w, r)
+	})
+	var all sync.WaitGroup
+	for i := range 20 {
+		host := fmt.Sprintf("m%d.example", i)
+		n.Serve(t, host, h)
+		all.Go(func() { s.Map(t.Context(), NewMapRequest("http://"+host+"/")) })
+	}
+	all.Wait()
+	// One map, two robots.txt and two home pages.
+	if most.Load() > 5 {
+		t.Errorf("%d requests at once for maps", most.Load())
+	}
+}
+
 func site(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/":

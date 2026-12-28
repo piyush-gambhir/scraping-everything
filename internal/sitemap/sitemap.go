@@ -51,7 +51,7 @@ func Walk(ctx context.Context, start []string, fetch Fetch, found func(Entry) bo
 		}
 		seen[next.url] = true
 		more := true
-		parse(fetch(ctx, u), func(e Entry, isSitemap bool) bool {
+		parse(ctx, fetch(ctx, u), func(e Entry, isSitemap bool) bool {
 			if !isSitemap {
 				more = found(e)
 				return more
@@ -67,7 +67,7 @@ func Walk(ctx context.Context, start []string, fetch Fetch, found func(Entry) bo
 	}
 }
 
-func parse(body []byte, yield func(e Entry, isSitemap bool) bool) {
+func parse(ctx context.Context, body []byte, yield func(e Entry, isSitemap bool) bool) {
 	if bytes.HasPrefix(body, []byte{0x1f, 0x8b}) {
 		z, err := gzip.NewReader(bytes.NewReader(body))
 		if err != nil {
@@ -80,7 +80,7 @@ func parse(body []byte, yield func(e Entry, isSitemap bool) bool) {
 		parseText(trimmed, yield)
 		return
 	}
-	d := xml.NewDecoder(bytes.NewReader(body))
+	d := xml.NewDecoder(untilDone{ctx, bytes.NewReader(body)})
 	d.Strict = false
 	d.CharsetReader = charset.NewReaderLabel
 	for {
@@ -116,4 +116,17 @@ func parseText(body []byte, yield func(Entry, bool) bool) {
 			}
 		}
 	}
+}
+
+// untilDone ends when the context does, because a long file takes seconds to read.
+type untilDone struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (u untilDone) Read(p []byte) (int, error) {
+	if err := u.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return u.r.Read(p)
 }

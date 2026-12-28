@@ -98,7 +98,9 @@ type Scraper struct {
 	blood    *browser.Engine
 	chromium *browser.Engine
 	cache    *cache
-	slots    chan struct{}
+	// slots are the places for pages, lookups those for robots.txt and maps those for sitemaps. A
+	// page may need a robots.txt while it has its place, so they cannot share.
+	slots, lookups, maps chan struct{}
 
 	proxySpent atomic.Int64
 	ctx        context.Context
@@ -133,7 +135,11 @@ func New(c Config) (*Scraper, error) {
 		robots: robots.New(c.UserAgent),
 		pacer:  &pace.Pacer{Gap: 250 * time.Millisecond, MaxGap: 10 * time.Second, PerHost: 2},
 		cache:  newCache(c.CacheBytes),
-		slots:  make(chan struct{}, c.Concurrency),
+
+		slots:   make(chan struct{}, c.Concurrency),
+		lookups: make(chan struct{}, c.Concurrency),
+		// A sitemap is much larger than a page.
+		maps: make(chan struct{}, max(1, c.Concurrency/2)),
 	}
 	s.direct = egress.Route{Guard: s.guard}.Transport()
 	if c.ChromiumPath != "" {
@@ -204,4 +210,14 @@ func (s *Scraper) Scrape(ctx context.Context, req Request) (*Result, error) {
 		return nil, err
 	}
 	return s.read(ctx, req, how{}).result, nil
+}
+
+// enter waits for one of the places. Give it back with leave.
+func enter(ctx context.Context, places chan struct{}) (leave func(), err error) {
+	select {
+	case places <- struct{}{}:
+		return func() { <-places }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
