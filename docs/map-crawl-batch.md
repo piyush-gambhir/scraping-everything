@@ -1,0 +1,75 @@
+# Read many pages
+
+List a site, follow its links, or send a list of addresses.
+
+| You have | Use |
+| --- | --- |
+| A site, and want to know its pages | [Map](#list-a-site) |
+| A site, and want to read its pages | [Crawl](#follow-the-links) |
+| A list of addresses | [Batch](#send-a-list) |
+
+## List a site
+
+`/v1/map` finds addresses in `robots.txt`, the sitemaps and the home page. It does not read the pages.
+
+```bash
+curl http://127.0.0.1:8080/v1/map \
+  -H "Content-Type: application/json" \
+  -d '{ "url": "https://example.com", "limit": 100 }'
+```
+
+| Field | Meaning |
+| --- | --- |
+| `url` | The site |
+| `limit` | The most addresses to return, up to 50000. Default 1000 |
+| `search` | Only addresses that contain all these words |
+| `include_subdomains` | Also list subdomains, such as `blog.example.com` |
+
+The addresses are in `urls`. `truncated` is true if there were more than the limit.
+
+## Follow the links
+
+`/v1/crawl` starts at one page and follows links on the same site.
+
+```bash
+curl -N http://127.0.0.1:8080/v1/crawl \
+  -H "Content-Type: application/json" \
+  -d '{ "url": "https://example.com", "limit": 20, "max_depth": 2 }'
+```
+
+You can send every [scrape option](scrape.md), and these:
+
+| Field | Meaning |
+| --- | --- |
+| `limit` | The most pages to read, up to 10000. Default 50 |
+| `max_depth` | How many links away from the first page to go. Default 3 |
+| `include` | A list of patterns. Only follow addresses that match one |
+| `exclude` | A list of patterns. Do not follow addresses that match one |
+| `include_subdomains` | Also follow links to subdomains |
+
+In a pattern, `*` stands for anything. `/blog/*` matches every address that starts with `/blog/`. A pattern that starts with `http` is compared with the whole address.
+
+Each page has a `depth`: how many links away from the first page it is. Links to files, such as PDFs and images, are not followed.
+
+## Send a list
+
+`/v1/batch` reads up to 1000 addresses with the same options.
+
+```bash
+curl -N http://127.0.0.1:8080/v1/batch \
+  -H "Content-Type: application/json" \
+  -d '{ "urls": ["https://example.com", "https://example.org"] }'
+```
+
+Pages come back in the order they finish. Each has an `index`, which is its place in your list, starting at 0.
+
+## Read the stream
+
+Crawl and batch answer with one JSON [result](results.md) per line, as soon as each page is done. This format is called NDJSON. A crawl ends with one more line, `{"summary": {...}}`, that has the totals. If that line is missing, the crawl did not finish.
+
+- One failed page does not stop the rest. Its line has `"ok": false`.
+- If you close the connection, the work stops.
+- Keep reading. If your program does not take a line for 30 seconds, the stream ends.
+- Nothing is stored. Save each line as it arrives.
+
+The [TypeScript client](typescript.md#read-many-pages) reads the stream for you.

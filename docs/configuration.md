@@ -1,0 +1,53 @@
+# Configuration
+
+Every setting, as an environment variable.
+
+Each setting also has a [command line flag](cli.md), apart from the secrets. Secrets are only read from the environment, so they do not show up in a list of running programs.
+
+## Server
+
+| Variable | Meaning |
+| --- | --- |
+| `SCRAPE_LISTEN` | Address and port of the HTTP API. Default `127.0.0.1:8080` |
+| `SCRAPE_TOKEN` | Secret. The token that callers must send. Required for any address other than your own machine |
+| `SCRAPE_CONCURRENCY` | How many pages to read at once. Default 8 |
+| `SCRAPE_CACHE_BYTES` | Memory for recent pages, used by `max_age_ms`. Default 64 MB. `0` turns it off |
+
+## Reading
+
+| Variable | Meaning |
+| --- | --- |
+| `SCRAPE_USER_AGENT` | How the engine introduces itself to sites. Keep it honest |
+| `SCRAPE_ALLOWED_PORTS` | Ports that may be opened besides 80 and 443, separated by commas |
+| `SCRAPE_ALLOW_PRIVATE_NETWORKS` | For local development only. See [network safety](network-safety.md) |
+
+## Browsers
+
+| Variable | Meaning |
+| --- | --- |
+| `SCRAPE_BROWSERS` | How many browsers to run at once. Default 2 |
+| `SCRAPE_CHROMIUM_PATH` | Where Chromium is, if it is not found by itself |
+| `SCRAPE_CHROMIUM_NO_SANDBOX` | Turns off Chromium's own protection. Only for containers that cannot support it |
+| `SCRAPE_BLOOD_PATH` | Where Blood Browser is. It is off unless this is set |
+
+## Proxy
+
+| Variable | Meaning |
+| --- | --- |
+| `SCRAPE_PROXY_URL` | Secret. The address of your [proxy](proxies.md) |
+| `SCRAPE_PROXY_COUNTRY` | The country for the proxy when a request names none. Required if the address has `{country}` |
+| `SCRAPE_PROXY_MAX_BYTES` | Stop using the proxy after this many bytes |
+
+## Models
+
+These are only for [JSON by schema](extract.md).
+
+| Variable | Meaning |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | Secret. For the `anthropic` provider |
+| `OPENAI_API_KEY` | Secret. For the `openai` provider |
+| `SCRAPE_LLM_BASE_URL` | Address of an OpenAI-compatible service |
+| `SCRAPE_LLM_API_KEY` | Secret. Key for that service |
+| `SCRAPE_LLM_MODEL` | The model to use with `openai` and `openai_compatible` if a request names none |
+
+To see what the program makes of your settings, run `scrape doctor`.

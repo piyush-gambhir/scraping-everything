@@ -1,0 +1,43 @@
+# How a page is read
+
+A plain download first, and a real browser only when the page needs one.
+
+With the default settings, a read goes down these steps and stops as soon as it has the page.
+
+1. **Check the address.** It must be a public web address. See [network safety](network-safety.md).
+2. **Check `robots.txt`.** If the site does not allow the page, the read ends with `robots_disallowed`.
+3. **Download the page.** This is a plain request, with no browser. It is enough for most pages.
+4. **Open a browser, if needed.** Some pages arrive almost empty and fill themselves in with scripts. If the download has scripts, very little text and few or no links, the page is opened in a browser.
+5. **Try a second browser, if needed.** Blood Browser goes first if you [set it up](configuration.md), because it is lighter. If it fails or the page is still empty, Chromium opens it.
+
+The best complete read wins. If the browser adds nothing, the plain download is kept.
+
+## See what happened
+
+Every result lists its attempts. The outcome is `ok`, `needs_browser` or an [error code](results.md):
+
+```json
+"engine": "chromium",
+"attempts": [
+  { "engine": "http", "proxied": false, "status": 200, "outcome": "needs_browser" },
+  { "engine": "chromium", "proxied": false, "status": 200, "outcome": "ok" }
+]
+```
+
+## Take control
+
+| To do this | Send |
+| --- | --- |
+| Never open a browser | `"render": "never"` |
+| Always open a browser | `"render": "always"` |
+| Use one engine and no other | `"engine": "http"`, `"blood"` or `"chromium"` |
+| Wait for something to appear | `"wait_for": ".price"` |
+| Scroll down to load more | `"scroll": true` |
+
+Naming an engine turns the fallback off. If it cannot read the page, the read fails.
+
+If a page needs a browser and none is installed, the result is `browser_unavailable`.
+
+## When a proxy is used
+
+A proxy is used only if you [set one up](proxies.md). Even then, the direct way is tried first.
