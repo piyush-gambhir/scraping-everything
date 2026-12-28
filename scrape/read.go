@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -13,15 +12,15 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/browser"
 	"github.com/piyush-gambhir/scraping-everything/internal/detect"
 	"github.com/piyush-gambhir/scraping-everything/internal/egress"
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/fetch"
-	"github.com/piyush-gambhir/scraping-everything/internal/page"
+	"github.com/piyush-gambhir/scraping-everything/internal/llm"
 	"github.com/piyush-gambhir/scraping-everything/internal/robots"
+	"github.com/piyush-gambhir/scraping-everything/internal/worker"
 )
 
 // robotsTimeout bounds one robots.txt, so that a slow one leaves time for the page.
@@ -31,11 +30,11 @@ const robotsTimeout = 10 * time.Second
 type reading struct {
 	s       *Scraper
 	req     Request
+	how     how
 	url     *url.URL
 	started time.Time
 	result  *Result
-	// doc is the page that was kept, for callers that need more than the result.
-	doc *document
+	kept
 
 	proxyBytes atomic.Int64
 
@@ -46,6 +45,24 @@ type reading struct {
 	refused bool
 }
 
+// how says what else a caller inside this package wants of a read.
+type how struct {
+	// patient reads wait for their turn as long as it takes, and their time starts after that.
+	// Crawls and batches are patient.
+	patient bool
+	// links asks for the addresses that the page links to, for a crawl.
+	links bool
+	// model asks for the page as a model should see it.
+	model bool
+}
+
+// kept is what a caller inside this package needs besides the result.
+type kept struct {
+	links []string // when how.links is set
+	model string   // when how.model is set
+	cut   bool     // model is not the whole page
+}
+
 // document is what one attempt brought back.
 type document struct {
 	engine      Engine
@@ -54,42 +71,40 @@ type document struct {
 	contentType string
 	header      http.Header
 	source      string
-	page        *page.Page // nil for plain text and JSON
-	shape       page.Shape
-	shell       bool
+	html        bool // and not plain text or JSON
 	truncated   bool
 	screenshot  string
+	// answer is what the page holds, if it is HTML.
+	answer *worker.Answer
 }
 
 // score says how much there is to read. It compares two versions of one page.
 func (d *document) score() int {
-	if d.page == nil {
+	if !d.html {
 		return len(d.source)
 	}
-	return utf8.RuneCountInString(d.shape.Text) + 20*d.shape.Links
+	return d.answer.Characters + 20*d.answer.Links
 }
+
+func (d *document) shell() bool { return d.html && d.answer.Shell }
 
 func (d *document) empty() bool {
-	return d.page != nil && d.shape.Text == "" && d.shape.Images == 0 && d.screenshot == ""
+	return d.html && d.answer.Characters == 0 && d.answer.Images == 0 && d.screenshot == ""
 }
 
-// read reads one page and hands it to done, before it gives up its place among the running reads.
-// A patient read waits for its turn as long as it takes, and its time starts after that. Crawls
-// and batches are patient. The request must be valid.
-func (s *Scraper) read(ctx context.Context, req Request, patient bool, done func(*reading)) {
+// read reads one page. The request must be valid.
+func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer context.AfterFunc(s.ctx, cancel)()
 
-	r := &reading{s: s, req: req, started: time.Now(), rules: map[string]*robots.Rules{}}
+	r := &reading{s: s, req: req, how: how, started: time.Now(), rules: map[string]*robots.Rules{}}
 	r.result = &Result{URL: req.URL, FetchedAt: r.started.UTC(), Attempts: []Attempt{}}
-	if cached := s.cache.get(req); cached != nil {
-		r.result, r.doc = cached.result, cached.doc
-		done(r)
-		return
+	if s.cache.get(r) {
+		return r
 	}
 
-	release, err := r.run(ctx, patient)
+	release, err := r.run(ctx)
 	defer release()
 	r.result.Usage.DurationMS = time.Since(r.started).Milliseconds()
 	r.result.Usage.ProxyBytes = r.proxyBytes.Load()
@@ -106,20 +121,14 @@ func (s *Scraper) read(ctx context.Context, req Request, patient bool, done func
 		}
 	} else {
 		r.result.OK = true
-		s.cache.put(req, r)
+		s.cache.put(r)
 	}
-	done(r)
+	return r
 }
 
 // run waits for a place and reads the page. release gives the place back.
-func (r *reading) run(ctx context.Context, patient bool) (release func(), err error) {
+func (r *reading) run(ctx context.Context) (release func(), err error) {
 	release = func() {}
-	defer func() {
-		// The HTML libraries meet pages that nobody has tried them on.
-		if p := recover(); p != nil {
-			err = fmt.Errorf("panic: %v", p)
-		}
-	}()
 	u, err := parseURL(r.req.URL)
 	if err != nil {
 		return release, fault.New(fault.InvalidURL, "the address cannot be read")
@@ -130,7 +139,7 @@ func (r *reading) run(ctx context.Context, patient bool) (release func(), err er
 	}
 
 	wait := ctx
-	if !patient {
+	if !r.how.patient {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, r.req.timeout())
 		defer cancel()
@@ -165,7 +174,7 @@ func (r *reading) run(ctx context.Context, patient bool) (release func(), err er
 	case <-wait.Done():
 		return release, wait.Err()
 	}
-	if patient {
+	if r.how.patient {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, r.req.timeout())
 		defer cancel()
@@ -183,7 +192,7 @@ func (r *reading) run(ctx context.Context, patient bool) (release func(), err er
 	if err != nil {
 		return release, err
 	}
-	return release, r.fill(doc)
+	return release, r.fill(ctx, doc)
 }
 
 // routes returns the way to try first, and the one to try if the first is refused by address.
@@ -271,7 +280,7 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 		if err != nil {
 			return nil, err
 		}
-		if !doc.shell || r.req.Engine == HTTP || r.req.Render == Never {
+		if !doc.shell() || r.req.Engine == HTTP || r.req.Render == Never {
 			return doc, nil
 		}
 		if len(rungs) == 0 {
@@ -298,7 +307,7 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 		if best == nil || doc.score()*10 > best.score()*11 || best.score() == 0 {
 			best = doc
 		}
-		if !doc.shell {
+		if !doc.shell() {
 			break
 		}
 	}
@@ -314,7 +323,7 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 // keepShell decides what a shell is worth when no browser could open it. Some short pages only look
 // like one.
 func keepShell(doc *document, err error) (*document, error) {
-	if doc.shape.EmptyRoot || utf8.RuneCountInString(doc.shape.Text) < 50 {
+	if doc.answer.EmptyRoot || doc.answer.Characters < 50 {
 		return nil, err
 	}
 	return doc, nil
@@ -375,7 +384,7 @@ func (r *reading) try(ctx context.Context, engine Engine, route egress.Route, mo
 		r.result.FinalURL, r.result.Status, r.result.ContentType, r.result.Engine = doc.url.String(), doc.status, doc.contentType, engine
 	}
 	if err == nil {
-		err = doc.inspect(r.url)
+		err = r.inspect(ctx, doc)
 	}
 	switch {
 	case err != nil:
@@ -387,7 +396,7 @@ func (r *reading) try(ctx context.Context, engine Engine, route egress.Route, mo
 			r.refused = refusedByAddress(f) || doc != nil && doc.status == http.StatusForbidden && f.Code == fault.Blocked
 			r.mu.Unlock()
 		}
-	case engine == HTTP && doc.shell:
+	case engine == HTTP && doc.shell():
 		attempt.Outcome = NeedsBrowser
 	}
 	attempt.DurationMS = time.Since(start).Milliseconds()
@@ -396,26 +405,40 @@ func (r *reading) try(ctx context.Context, engine Engine, route egress.Route, mo
 	return doc, err
 }
 
-// inspect parses the document and checks that it is the page and not a refusal.
-func (d *document) inspect(requested *url.URL) error {
-	var shape *page.Shape
-	if isHTML(d.contentType) {
+// inspect checks that the document is the page and not a refusal. If it is a page to keep, it also
+// takes the content, so that a page is parsed once.
+func (r *reading) inspect(ctx context.Context, d *document) error {
+	if d.html = isHTML(d.contentType); d.html {
 		var err error
-		if d.page, err = page.Parse(d.source, d.url); err != nil {
+		if d.answer, err = r.s.workers.Do(ctx, r.job(d), d.source); err != nil {
 			return err
 		}
-		d.shape = d.page.Shape()
-		shape = &d.shape
+		if d.answer.Refusal != nil {
+			return d.answer.Refusal
+		}
+		return nil
 	}
-	if refusal := detect.Refusal(requested, d.url, d.status, d.header, shape); refusal != nil {
+	if refusal := detect.Refusal(r.url, d.url, d.status, d.header, nil); refusal != nil {
 		return refusal
 	}
-	if d.page != nil {
-		d.shell = detect.Shell(d.shape) || d.shape.Text == "" && d.page.Refresh() != ""
-	} else if d.truncated && strings.Contains(d.contentType, "json") {
+	if d.truncated && strings.Contains(d.contentType, "json") {
 		return fault.New(fault.TooLarge, "the file is larger than max_bytes")
 	}
 	return nil
+}
+
+func (r *reading) job(d *document) *worker.Job {
+	job := &worker.Job{
+		Requested: r.url, URL: d.url, Status: d.status, Header: d.header,
+		MainContent: r.req.MainContent, Selectors: r.req.Selectors, Follow: r.how.links,
+	}
+	for _, f := range r.req.Formats {
+		job.Formats = append(job.Formats, string(f))
+	}
+	if r.how.model {
+		job.ForModel = llm.MaxPage
+	}
+	return job
 }
 
 func (r *reading) download(ctx context.Context, route egress.Route) (*document, int64, error) {
@@ -487,59 +510,38 @@ func accept(contentType string) error {
 }
 
 // fill writes the document into the result, in the formats that were asked for.
-func (r *reading) fill(d *document) error {
-	r.doc = d
+func (r *reading) fill(ctx context.Context, d *document) error {
 	out := r.result
 	out.FinalURL, out.Status, out.ContentType, out.Engine, out.Truncated = d.url.String(), d.status, d.contentType, d.engine, d.truncated
 	if d.empty() {
 		return fault.New(fault.EmptyPage, "the page has nothing to read")
 	}
-	if d.page == nil {
+	if !d.html {
 		r.fillText(d)
 		return nil
 	}
-	var content *page.Content
-	if r.req.wants(Markdown) || r.req.wants(Text) || r.req.wants(HTML) {
-		content = d.page.Content(r.req.MainContent)
-	}
-	for _, format := range r.req.Formats {
-		switch format {
-		case Markdown:
-			text, err := content.Markdown()
-			if err != nil {
-				return err
-			}
-			out.Markdown = &text
-		case Text:
-			out.Text = new(content.Text())
-		case HTML:
-			out.HTML = new(content.HTML())
-		case RawHTML:
-			out.RawHTML = &d.source
-		case Links:
-			out.Links = d.page.Links()
-		case Images:
-			out.Images = d.page.Images()
-		case MetadataFormat:
-			out.Metadata = d.page.Metadata()
-			if strings.Contains(strings.ToLower(strings.Join(d.header.Values("X-Robots-Tag"), ",")), "noindex") {
-				out.Metadata.NoIndex = true
-			}
-		case StructuredData:
-			out.StructuredData = d.page.StructuredData()
-		case Forms:
-			out.Forms = d.page.Forms()
-		case Tables:
-			out.Tables = d.page.Tables()
-		case Screenshot:
-			out.Screenshot = &d.screenshot
+	if d.answer.Content == nil {
+		// It looked like a shell, and turned out to be the best there is.
+		job := r.job(d)
+		job.EvenShell = true
+		var err error
+		if d.answer, err = r.s.workers.Do(ctx, job, d.source); err != nil {
+			return err
 		}
 	}
-	if len(r.req.Selectors) > 0 {
-		out.Selectors = map[string][]string{}
-		for name, selector := range r.req.Selectors {
-			out.Selectors[name] = d.page.Select(selector)
-		}
+	r.kept = kept{links: d.answer.Follow, model: d.answer.Model, cut: d.answer.ModelCut}
+	c := d.answer.Content
+	out.Markdown, out.Text, out.HTML, out.Links, out.Images = c.Markdown, c.Text, c.HTML, c.Links, c.Images
+	out.StructuredData, out.Forms, out.Tables, out.Selectors = c.StructuredData, c.Forms, c.Tables, c.Selectors
+	if out.Metadata = c.Metadata; out.Metadata != nil &&
+		strings.Contains(strings.ToLower(strings.Join(d.header.Values("X-Robots-Tag"), ",")), "noindex") {
+		out.Metadata.NoIndex = true
+	}
+	if r.req.wants(RawHTML) {
+		out.RawHTML = &d.source
+	}
+	if r.req.wants(Screenshot) {
+		out.Screenshot = &d.screenshot
 	}
 	return nil
 }
@@ -547,6 +549,9 @@ func (r *reading) fill(d *document) error {
 // fillText is fill for plain text, JSON and XML, which have no parts.
 func (r *reading) fillText(d *document) {
 	out := r.result
+	if r.how.model {
+		r.model, r.cut = worker.Cut(d.source, llm.MaxPage)
+	}
 	for _, format := range r.req.Formats {
 		switch format {
 		case Markdown:

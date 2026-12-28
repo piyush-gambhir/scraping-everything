@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -25,7 +26,8 @@ import (
 
 // TestMain lets the test binary be the program itself, so that the tests can run it.
 func TestMain(m *testing.M) {
-	if os.Getenv("SCRAPE_TEST_MAIN") == "1" {
+	// A page worker gets no environment, so its argument has to be enough.
+	if os.Getenv("SCRAPE_TEST_MAIN") == "1" || len(os.Args) == 2 && os.Args[1] == workerCommand {
 		os.Exit(run(os.Args[1:]))
 	}
 	os.Exit(m.Run())
@@ -159,7 +161,7 @@ func start(t *testing.T, env []string, args ...string) (*exec.Cmd, string) {
 	return c, "http://" + line.Address
 }
 
-func browserProcesses(t *testing.T, parent int) []string {
+func childProcesses(t *testing.T, parent int) []string {
 	t.Helper()
 	out, err := exec.Command("ps", "-A", "-o", "pid=,ppid=").Output()
 	if err != nil {
@@ -202,7 +204,7 @@ func TestBrowsersNeverOutliveTheProgram(t *testing.T) {
 			if !strings.Contains(string(body), "Read by a browser") {
 				t.Fatalf("got %s", body)
 			}
-			browsers := browserProcesses(t, c.Process.Pid)
+			browsers := childProcesses(t, c.Process.Pid)
 			if len(browsers) == 0 {
 				t.Fatal("no browser is running")
 			}
@@ -219,6 +221,66 @@ func TestBrowsersNeverOutliveTheProgram(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestSlowPagesDoNotHoldTheServer asks for pages that take seconds of work, with a time limit of one
+// second, and then for an ordinary page.
+func TestSlowPagesDoNotHoldTheServer(t *testing.T) {
+	slow := `<form>` + strings.Repeat("<select><option>a</select>", 190_000)
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		if r.URL.Path == "/slow" {
+			io.WriteString(w, slow)
+			return
+		}
+		io.WriteString(w, bakery)
+	}))
+	defer web.Close()
+	u, _ := url.Parse(web.URL)
+	c, api := start(t, nil, "--allow-private-networks", "--allowed-ports", u.Port(), "--concurrency", "2")
+	ask := func(body string) string {
+		resp, err := http.Post(api+"/v1/scrape", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Error(err)
+			return ""
+		}
+		defer resp.Body.Close()
+		out, _ := io.ReadAll(resp.Body)
+		return string(out)
+	}
+	var both sync.WaitGroup
+	begun := time.Now()
+	for range 2 {
+		both.Go(func() {
+			if got := ask(`{"url":"` + web.URL + `/slow","timeout_ms":1000,"formats":["markdown","html","text","forms","tables","metadata"]}`); !strings.Contains(got, `"code":"timeout"`) {
+				t.Errorf("got %.300s", got)
+			}
+		})
+	}
+	both.Wait()
+	if took := time.Since(begun); took > 3*time.Second {
+		t.Errorf("took %v", took)
+	}
+	if got := ask(`{"url":"` + web.URL + `/","timeout_ms":2000}`); !strings.Contains(got, "We bake bread") {
+		t.Errorf("the next page gave %.300s", got)
+	}
+
+	// Without the program, its workers go too, also in the middle of a page.
+	go http.Post(api+"/v1/scrape", "application/json", strings.NewReader(`{"url":"`+web.URL+`/slow","formats":["markdown","html","text","forms","tables","metadata"]}`))
+	time.Sleep(500 * time.Millisecond)
+	workers := childProcesses(t, c.Process.Pid)
+	if len(workers) == 0 {
+		t.Error("there is no worker")
+	}
+	c.Process.Kill()
+	c.Wait()
+	for _, pid := range workers {
+		for deadline := time.Now().Add(5 * time.Second); alive(pid); time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("worker %s is still running", pid)
+			}
+		}
 	}
 }
 

@@ -2,9 +2,7 @@ package scrape
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
@@ -13,9 +11,6 @@ import (
 
 // modelTimeout is what the model gets, on top of the time for the page.
 const modelTimeout = 2 * time.Minute
-
-// maxStructuredData is how much of a page's structured data the model sees.
-const maxStructuredData = 50_000
 
 // Providers lists who can run the model.
 var Providers = llm.Providers
@@ -28,17 +23,9 @@ func (s *Scraper) Extract(ctx context.Context, req ExtractRequest) (*ExtractResu
 		return nil, err
 	}
 	out := &ExtractResult{Problems: []string{}}
-	var text string
-	s.read(ctx, req.Request, false, func(r *reading) {
-		out.Page = *r.result
-		if r.result.OK {
-			text = r.doc.forModel(req.MainContent)
-			if len(text) > llm.MaxPage {
-				text = strings.ToValidUTF8(text[:llm.MaxPage], "")
-				out.Page.Truncated = true
-			}
-		}
-	})
+	r := s.read(ctx, req.Request, how{model: true})
+	out.Page = *r.result
+	out.Page.Truncated = out.Page.Truncated || r.cut
 	if !out.Page.OK {
 		out.Error = out.Page.Error
 		return out, nil
@@ -50,7 +37,7 @@ func (s *Scraper) Extract(ctx context.Context, req ExtractRequest) (*ExtractResu
 	answer, err := llm.Extract(ctx, llm.Config{
 		AnthropicAPIKey: s.config.AnthropicAPIKey, OpenAIAPIKey: s.config.OpenAIAPIKey,
 		BaseURL: s.config.LLMBaseURL, APIKey: s.config.LLMAPIKey, Model: s.config.LLMModel,
-	}, llm.Request{Provider: req.Provider, Model: req.Model, Instructions: req.Instructions, Schema: schema, Page: text})
+	}, llm.Request{Provider: req.Provider, Model: req.Model, Instructions: req.Instructions, Schema: schema, Page: r.model})
 	if answer != nil {
 		out.Usage = ExtractUsage{
 			Provider: answer.Provider, Model: answer.Model,
@@ -88,30 +75,4 @@ func (r ExtractRequest) check() (*llm.Schema, error) {
 		return nil, bad("schema: %v", err)
 	}
 	return schema, nil
-}
-
-// forModel writes the page for a model: what a reader sees, and the data behind it, where prices
-// and opening hours often are.
-func (d *document) forModel(mainContent bool) string {
-	if d.page == nil {
-		return d.source
-	}
-	var b strings.Builder
-	b.WriteString("Address: " + d.url.String() + "\n")
-	m := d.page.Metadata()
-	b.WriteString("Title: " + m.Title + "\n")
-	if m.Description != "" {
-		b.WriteString("Description: " + m.Description + "\n")
-	}
-	content, err := d.page.Content(mainContent).Markdown()
-	if err != nil {
-		content = d.shape.Text
-	}
-	b.WriteString("\n" + content + "\n")
-	if data := d.page.StructuredData(); len(data) > 0 {
-		if raw, err := json.Marshal(data); err == nil && len(raw) <= maxStructuredData {
-			b.WriteString("\nStructured data:\n" + string(raw) + "\n")
-		}
-	}
-	return b.String()
 }

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/netguard"
 	"github.com/piyush-gambhir/scraping-everything/internal/pace"
 	"github.com/piyush-gambhir/scraping-everything/internal/robots"
+	"github.com/piyush-gambhir/scraping-everything/internal/worker"
 )
 
 // DefaultUserAgent says honestly who we are.
@@ -51,6 +53,13 @@ type Config struct {
 	AllowedPorts []uint16
 	// AllowPrivateNetworks opens loopback and private addresses, for local development.
 	AllowPrivateNetworks bool
+
+	// Worker is the command that does the work on a page, such as parsing it, in a process of its own:
+	// this module's program with the argument "worker", as in {"/usr/local/bin/scrape", "worker"}. It is
+	// ended when a read runs out of time, is cancelled or takes too much memory, whatever the page
+	// holds. Without it, that work is done in this process. A hostile page can then keep a processor
+	// busy after its time is up, because Go cannot stop a goroutine.
+	Worker []string
 
 	// CacheBytes is the memory for recent pages. 0 turns the cache off.
 	CacheBytes int64
@@ -85,6 +94,7 @@ type Scraper struct {
 	robots   *robots.Checker
 	pacer    *pace.Pacer
 	browsers *browser.Pool
+	workers  *worker.Pool
 	blood    *browser.Engine
 	chromium *browser.Engine
 	cache    *cache
@@ -133,7 +143,12 @@ func New(c Config) (*Scraper, error) {
 		s.blood = browser.Blood(c.BloodPath)
 	}
 	var err error
+	// More workers than processors would only wait for each other.
+	if s.workers, err = worker.NewPool(c.Worker, min(c.Concurrency, runtime.GOMAXPROCS(0))); err != nil {
+		return nil, err
+	}
 	if s.browsers, err = browser.NewPool(c.Browsers, c.UserAgent); err != nil {
+		s.workers.Close()
 		return nil, err
 	}
 	s.ctx, s.stop = context.WithCancel(context.Background())
@@ -147,6 +162,7 @@ func FindChromium() string { return browser.FindChromium() }
 func (s *Scraper) Close() {
 	s.stop()
 	s.browsers.Close()
+	s.workers.Close()
 	s.direct.CloseIdleConnections()
 }
 
@@ -187,7 +203,5 @@ func (s *Scraper) Scrape(ctx context.Context, req Request) (*Result, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
-	var result *Result
-	s.read(ctx, req, false, func(r *reading) { result = r.result })
-	return result, nil
+	return s.read(ctx, req, how{}).result, nil
 }

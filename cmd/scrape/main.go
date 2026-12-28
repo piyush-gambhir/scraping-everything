@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+
+	"github.com/piyush-gambhir/scraping-everything/internal/worker"
 )
 
 // version is set by the release build.
@@ -41,6 +43,19 @@ var commands = map[string]func(ctx context.Context, args []string) error{
 // errFailed ends the program with an error that has already been printed.
 var errFailed = errors.New("failed")
 
+// workerCommand makes the program do the work on pages for another copy of itself. It is not for
+// people, so the help does not name it.
+const workerCommand = "worker"
+
+func work() int {
+	// The limits of the process come first: after protectMemory they cannot be written.
+	err := worker.Serve(os.Stdin, os.Stdout, protectMemory)
+	if err != nil {
+		return 1
+	}
+	return 0
+}
+
 func main() {
 	if code, done := runAsInit(); done {
 		os.Exit(code)
@@ -60,6 +75,9 @@ func run(args []string) int {
 	case "version", "--version":
 		fmt.Println(version)
 		return 0
+	}
+	if args[0] == workerCommand {
+		return work()
 	}
 	command, ok := commands[args[0]]
 	if !ok {

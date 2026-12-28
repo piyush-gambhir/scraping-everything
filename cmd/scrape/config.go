@@ -110,6 +110,11 @@ func (p *ports) Set(s string) error {
 // on a machine can see the arguments of a program.
 func addSettings(f *flag.FlagSet) (*settings, error) {
 	s, e := &settings{}, &environment{}
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	s.Worker = []string{self, workerCommand}
 	s.token = os.Getenv("SCRAPE_TOKEN")
 	s.ProxyURL = os.Getenv("SCRAPE_PROXY_URL")
 	s.AnthropicAPIKey = os.Getenv("ANTHROPIC_API_KEY")

@@ -85,18 +85,16 @@ func (s *Scraper) Map(ctx context.Context, req MapRequest) (*MapResult, error) {
 	if !out.Truncated {
 		page := NewRequest(home.String())
 		page.Formats = []Format{Links}
-		s.read(ctx, page, false, func(r *reading) {
-			if !r.result.OK {
-				out.Error = r.result.Error
-				return
-			}
+		r := s.read(ctx, page, how{})
+		out.Error = r.result.Error
+		if r.result.OK {
 			add(r.result.FinalURL)
 			for _, l := range r.result.Links {
 				if !add(l.URL) {
 					break
 				}
 			}
-		})
+		}
 	}
 	// The sitemaps are enough. Without them, the home page has to work.
 	if len(out.URLs) > 0 {

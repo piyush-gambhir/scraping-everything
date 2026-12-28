@@ -25,6 +25,7 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
     internal/robots/ internal/sitemap/ internal/pace/
     internal/page/         HTML to content
     internal/detect/       "needs a browser" and "blocked" decisions
+    internal/worker/       the work on a page, in a child process that can be stopped
     internal/crawl/ internal/llm/ internal/server/ internal/mcp/
     internal/fault/        error codes, shared by every layer
     internal/schema/       Go types as JSON Schema, for openapi.json and MCP
@@ -55,6 +56,25 @@ robots.txt matcher, which follows RFC 9309.
 The best complete read wins. If a browser adds nothing, the plain read is kept. If no browser could open a
 shell, the plain read is kept when it has something to say, and the read fails when it has not. Every
 attempt is reported, with its engine, time, bytes and outcome.
+
+## Work on a page
+
+Parsing a page, judging it and writing it as Markdown take as long as the page makes them take, and Go
+cannot stop a goroutine. So the program does this work in a child process, `internal/worker`: itself,
+started with the argument `worker`. That is what makes `timeout_ms` and cancellation hold for every page.
+
+- The child is killed when the read runs out of time, is cancelled or its caller leaves. It ends by itself
+  when the program is gone, when its job is over time, and when it holds more than 1 GB. On Linux the
+  system holds it to 2 GB as well, and picks it first if the machine runs out of memory. A page that
+  needs more is `too_large`.
+- It gets the page over a pipe. It has none of our environment, and its code opens no connections. Network
+  and browsers stay in the parent.
+- One is always waiting, and a worker is used for one page after another. On an ordinary page this costs
+  about a millisecond.
+- The Go package is also used inside other programs, where running the host program again would be wrong. There
+  `Config.Worker` names the command, for example `{"/usr/local/bin/scrape", "worker"}`. Without it
+  the work is done in the host's process: the limits on the work still count, but a page that is slow in a
+  way we did not think of can go on after its time is up.
 
 We identify ourselves with an honest default user agent. There is no fingerprint spoofing, CAPTCHA
 solving or stealth. A site that says no gets `blocked`.

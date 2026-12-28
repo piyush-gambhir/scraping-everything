@@ -27,7 +27,7 @@ The result is `invalid_url` or `address_not_allowed`.
 
 ## Limits on each read
 
-There is a limit on size, also after decompression, on redirects, on time, on reads at once and on how fast one site is asked for pages. Each read in a browser starts clean, with no cookies or storage from another.
+There is a limit on size, also after decompression, on redirects, on time, on reads at once and on how fast one site is asked for pages. The work on a page, such as writing it as Markdown, is done in a process of its own. That process is stopped when the time is up, whatever the page holds, and it gets none of your keys. Each read in a browser starts clean, with no cookies or storage from another.
 
 ## Reading a site on your own machine
 

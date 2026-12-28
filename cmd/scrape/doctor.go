@@ -29,7 +29,7 @@ func doctor(ctx context.Context, args []string) error {
 	port := page.Listener.Addr().(*net.TCPAddr).Port
 	scraper, err := scrape.New(scrape.Config{
 		ChromiumPath: s.ChromiumPath, ChromiumNoSandbox: s.ChromiumNoSandbox, BloodPath: s.BloodPath,
-		AllowPrivateNetworks: true, AllowedPorts: []uint16{uint16(port)},
+		Worker: s.Worker, AllowPrivateNetworks: true, AllowedPorts: []uint16{uint16(port)},
 	})
 	if err != nil {
 		return err

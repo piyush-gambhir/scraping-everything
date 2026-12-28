@@ -22,6 +22,7 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/egress"
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/testnet"
+	"github.com/piyush-gambhir/scraping-everything/internal/worker"
 )
 
 const words = `<h1>Bakery</h1><p>We bake bread every morning from six, and sell it until it is gone. Our rye keeps for a week, and the
@@ -29,9 +30,23 @@ const words = `<h1>Bakery</h1><p>We bake bread every morning from six, and sell 
 
 const shell = `<title>App</title><div id="root"></div><script src="/app.js"></script>`
 
+// TestMain lets the test binary be a page worker.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "worker" {
+		worker.Serve(os.Stdin, os.Stdout, func() {})
+		return
+	}
+	os.Exit(m.Run())
+}
+
+var testWorker = []string{os.Args[0], "worker"}
+
 // newScraper reads from the pretend internet.
 func newScraper(t *testing.T, n *testnet.Net, c Config) *Scraper {
 	t.Helper()
+	if c.Worker == nil {
+		c.Worker = testWorker
+	}
 	s, err := New(c)
 	if err != nil {
 		t.Fatal(err)
@@ -231,6 +246,39 @@ func proxySite(t *testing.T, n *testnet.Net, name string, refuse http.HandlerFun
 		testnet.Page(words)(w, r)
 	}))
 	return up
+}
+
+// TestPageWorkEndsAtTheDeadline reads a page that takes several seconds to parse and convert.
+func TestPageWorkEndsAtTheDeadline(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page("%s", `<form>`+strings.Repeat("<select><option>a</select>", 190_000)))
+	s := newScraper(t, n, Config{Concurrency: 1})
+	req := NewRequest("http://a.example/")
+	req.Formats, req.TimeoutMS = []Format{Forms, Markdown, Text, HTML, Tables, MetadataFormat}, 1000
+	start := time.Now()
+	if r := get(t, s, req); code(r) != fault.Timeout || time.Since(start) > 2*time.Second {
+		t.Errorf("got %v after %v", r.Error, time.Since(start))
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	start = time.Now()
+	req.TimeoutMS = 60_000
+	s.Crawl(ctx, CrawlRequest{Request: req, Limit: 1}, func(CrawlResult) error { return nil })
+	if took := time.Since(start); took > time.Second || s.Active() != 0 {
+		t.Errorf("a cancelled crawl took %v, and %d reads are active", took, s.Active())
+	}
+}
+
+func TestWithoutAWorker(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page(words))
+	s := newScraper(t, n, Config{Worker: []string{}})
+	if r := get(t, s, NewRequest("http://a.example/")); !r.OK || !strings.HasPrefix(*r.Markdown, "# Bakery") {
+		t.Errorf("got %+v", r)
+	}
+	if _, err := New(Config{Worker: []string{"/no/such/program"}}); err == nil {
+		t.Error("a missing worker was accepted")
+	}
 }
 
 func TestProxyLadder(t *testing.T) {
@@ -463,21 +511,40 @@ func TestCache(t *testing.T) {
 	}
 }
 
+func TestCachedPagesCannotBeChanged(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page(words+`<a href="/x">x</a>`))
+	s := newScraper(t, n, Config{CacheBytes: 1 << 20})
+	req := NewRequest("http://a.example/")
+	req.Formats, req.MaxAgeMS = append(req.Formats, Links), 60_000
+	for range 3 {
+		r := get(t, s, req)
+		if !strings.HasPrefix(*r.Markdown, "# Bakery") || r.Links[0].Text != "x" {
+			t.Fatalf("an earlier caller changed the copy: %q, %v", *r.Markdown, r.Links)
+		}
+		*r.Markdown, r.Links[0].Text = "changed", "changed"
+	}
+}
+
 func TestCacheIsBounded(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := newCache(10_000)
 		put := func(url string) {
-			c.put(NewRequest(url), &reading{result: &Result{URL: url}, doc: &document{source: strings.Repeat("x", 500)}})
+			c.put(&reading{req: NewRequest(url), result: &Result{URL: url, RawHTML: new(strings.Repeat("x", 1500))}})
 		}
-		aged := func(url string) Request { r := NewRequest(url); r.MaxAgeMS = 1000; return r }
+		has := func(url string) bool {
+			r := &reading{req: NewRequest(url)}
+			r.req.MaxAgeMS = 1000
+			return c.get(r)
+		}
 		for i := range 10 {
 			put(fmt.Sprint(i))
 		}
-		if c.size > c.max || c.get(aged("9")) == nil || c.get(aged("0")) != nil {
+		if c.size > c.max || !has("9") || has("0") {
 			t.Errorf("size %d, %d pages", c.size, len(c.pages))
 		}
 		time.Sleep(2 * time.Second)
-		if c.get(aged("9")) != nil {
+		if has("9") {
 			t.Error("an old copy was used")
 		}
 	})
@@ -683,6 +750,7 @@ func TestNothingLeaks(t *testing.T) {
 	n.Listen("silent.example", 80, silent.Addr().String())
 	before := runtime.NumGoroutine()
 
+	c.Worker = testWorker
 	s, err := New(c)
 	if err != nil {
 		t.Fatal(err)
@@ -708,7 +776,7 @@ func TestNothingLeaks(t *testing.T) {
 	// The test servers keep a few connections for a while. Nothing of ours may be among the rest.
 	buf := make([]byte, 1<<20)
 	stacks := string(buf[:runtime.Stack(buf, true)])
-	for _, ours := range []string{"scrape.(*Scraper)", "scrape.(*reading)", "browser.(*", "egress.(*Session)", "pace.(*Pacer)"} {
+	for _, ours := range []string{"scrape.(*Scraper)", "scrape.(*reading)", "browser.(*", "egress.(*Session)", "pace.(*Pacer)", "worker.("} {
 		if strings.Contains(stacks, ours) {
 			t.Errorf("a goroutine in %s is left:\n%s", ours, stacks)
 			break

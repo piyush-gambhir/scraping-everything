@@ -1,0 +1,200 @@
+// Package worker does the work on a page that was read: parsing it, judging it and writing it as
+// Markdown and so on. How long that takes is up to the page, and Go cannot stop a goroutine. So the
+// work is done in a child process, which can be killed at any moment.
+package worker
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/piyush-gambhir/scraping-everything/internal/detect"
+	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/page"
+)
+
+// The formats that a job can ask for. They have the names of the API.
+const (
+	Markdown       = "markdown"
+	Text           = "text"
+	HTML           = "html"
+	Links          = "links"
+	Images         = "images"
+	Metadata       = "metadata"
+	StructuredData = "structured_data"
+	Forms          = "forms"
+	Tables         = "tables"
+)
+
+// maxStructuredData is how much of a page's structured data a model sees.
+const maxStructuredData = 50_000
+
+// Job is one HTML page and what to take from it. The source of the page goes beside it.
+type Job struct {
+	Requested *url.URL // the address that was asked for
+	URL       *url.URL // the address of the page
+	Status    int
+	Header    http.Header
+
+	Formats     []string
+	MainContent bool
+	Selectors   map[string]string
+	// Follow asks for the addresses that the page links to.
+	Follow bool
+	// ForModel asks for the page as a model should see it, up to this many bytes.
+	ForModel int
+	// EvenShell asks for the content of a page that is an empty shell too.
+	EvenShell bool
+
+	// Time is what is left for the job. A worker ends itself soon after, in case nobody else can.
+	Time time.Duration
+}
+
+// Answer is what a page holds. The content is missing when the page is a refusal, or a shell and
+// the job does not want those.
+type Answer struct {
+	Refusal *fault.Error
+	// Shell is true when the page is likely to show more in a browser.
+	Shell     bool
+	EmptyRoot bool
+	// Characters is the length of the text that a reader sees.
+	Characters int
+	Links      int
+	Images     int
+
+	Content *Content
+	Follow  []string
+	Model   string
+	// ModelCut is true when the page was longer than a model may get.
+	ModelCut bool
+
+	// Panic is why the work failed, for the log.
+	Panic string
+}
+
+// Content holds the formats of a job. Those that were not asked for are nil.
+type Content struct {
+	Markdown, Text, HTML *string
+	Links                []page.Link
+	Images               []page.Image
+	Metadata             *page.Metadata
+	StructuredData       []any
+	Forms                []page.Form
+	Tables               []page.Table
+	Selectors            map[string][]string
+}
+
+// do is the work on a page. The HTML libraries meet pages that nobody has tried them on, so a panic
+// is an answer too.
+func do(job *Job, source string) (answer *Answer) {
+	defer func() {
+		if p := recover(); p != nil {
+			answer = &Answer{Panic: fmt.Sprintf("panic: %v", p)}
+		}
+	}()
+	p, err := page.Parse(source, job.URL)
+	if err != nil {
+		return &Answer{Refusal: fault.From(err, fault.Internal)}
+	}
+	shape := p.Shape()
+	answer = &Answer{
+		Refusal: detect.Refusal(job.Requested, job.URL, job.Status, job.Header, &shape),
+		Shell:   detect.Shell(shape) || shape.Text == "" && p.Refresh() != "", EmptyRoot: shape.EmptyRoot,
+		Characters: utf8.RuneCountInString(shape.Text), Links: shape.Links, Images: shape.Images,
+	}
+	if answer.Refusal != nil || answer.Shell && !job.EvenShell {
+		return answer
+	}
+	if answer.Content, err = job.content(p); err != nil {
+		return &Answer{Panic: err.Error()}
+	}
+	if job.Follow {
+		answer.Follow = []string{}
+		for _, l := range p.Links() {
+			answer.Follow = append(answer.Follow, l.URL)
+		}
+	}
+	if job.ForModel > 0 {
+		answer.Model, answer.ModelCut = job.forModel(p, shape.Text)
+	}
+	return answer
+}
+
+func (job *Job) content(p *page.Page) (*Content, error) {
+	out := &Content{}
+	var body *page.Content
+	cleaned := func() *page.Content {
+		if body == nil {
+			body = p.Content(job.MainContent)
+		}
+		return body
+	}
+	for _, format := range job.Formats {
+		switch format {
+		case Markdown:
+			text, err := cleaned().Markdown()
+			if err != nil {
+				return nil, err
+			}
+			out.Markdown = &text
+		case Text:
+			out.Text = new(cleaned().Text())
+		case HTML:
+			out.HTML = new(cleaned().HTML())
+		case Links:
+			out.Links = p.Links()
+		case Images:
+			out.Images = p.Images()
+		case Metadata:
+			out.Metadata = p.Metadata()
+		case StructuredData:
+			out.StructuredData = p.StructuredData()
+		case Forms:
+			out.Forms = p.Forms()
+		case Tables:
+			out.Tables = p.Tables()
+		}
+	}
+	if len(job.Selectors) > 0 {
+		out.Selectors = map[string][]string{}
+		for name, selector := range job.Selectors {
+			out.Selectors[name] = p.Select(selector)
+		}
+	}
+	return out, nil
+}
+
+// forModel writes the page for a model: what a reader sees, and the data behind it, where prices
+// and opening hours often are.
+func (job *Job) forModel(p *page.Page, plain string) (text string, cut bool) {
+	var b strings.Builder
+	b.WriteString("Address: " + job.URL.String() + "\n")
+	m := p.Metadata()
+	b.WriteString("Title: " + m.Title + "\n")
+	if m.Description != "" {
+		b.WriteString("Description: " + m.Description + "\n")
+	}
+	content, err := p.Content(job.MainContent).Markdown()
+	if err != nil {
+		content = plain
+	}
+	b.WriteString("\n" + content + "\n")
+	if data := p.StructuredData(); len(data) > 0 {
+		if raw, err := json.Marshal(data); err == nil && len(raw) <= maxStructuredData {
+			b.WriteString("\nStructured data:\n" + string(raw) + "\n")
+		}
+	}
+	return Cut(b.String(), job.ForModel)
+}
+
+// Cut shortens a text to a number of bytes, without breaking a character.
+func Cut(text string, limit int) (short string, cut bool) {
+	if len(text) <= limit {
+		return text, false
+	}
+	return strings.ToValidUTF8(text[:limit], ""), true
+}

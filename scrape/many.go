@@ -2,12 +2,12 @@ package scrape
 
 import (
 	"context"
+	"net/url"
 	"sync"
 	"time"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/crawl"
 	"github.com/piyush-gambhir/scraping-everything/internal/fetch"
-	"github.com/piyush-gambhir/scraping-everything/internal/page"
 )
 
 // crawlWorkers is how many pages of a crawl may be under way. The pacer decides how many of them
@@ -27,16 +27,15 @@ func (s *Scraper) Batch(ctx context.Context, req BatchRequest, emit func(BatchRe
 	for i, url := range req.URLs {
 		// Waiting costs next to nothing, so every page waits for its own host and none for another's.
 		all.Go(func() {
-			s.read(ctx, Request{URL: url, Options: req.Options}, true, func(r *reading) {
-				mu.Lock()
-				defer mu.Unlock()
-				if ctx.Err() != nil {
-					return
-				}
-				if err := emit(BatchResult{Index: i, Result: *r.result}); err != nil {
-					cancel(err)
-				}
-			})
+			r := s.read(ctx, Request{URL: url, Options: req.Options}, how{patient: true})
+			mu.Lock()
+			defer mu.Unlock()
+			if ctx.Err() != nil {
+				return
+			}
+			if err := emit(BatchResult{Index: i, Result: *r.result}); err != nil {
+				cancel(err)
+			}
 		})
 	}
 	all.Wait()
@@ -89,27 +88,24 @@ func (s *Scraper) Crawl(ctx context.Context, req CrawlRequest, emit func(CrawlRe
 			if !fetch.SameOrigin(next.URL, home) {
 				one.Headers = nil // they may hold a login for the first page's site
 			}
-			s.read(ctx, one, true, func(r *reading) {
-				mu.Lock()
-				defer mu.Unlock()
-				if ctx.Err() != nil {
-					return
-				}
-				sum.add(r.result)
-				if r.result.OK {
-					frontier.Seen(r.doc.url)
-					if r.doc.page != nil && frontier.Scope.Contains(r.doc.url) {
-						frontier.Add(next, addresses(r.doc.page.Links()))
-					}
-				}
-				if err := emit(CrawlResult{Depth: next.Depth, Result: *r.result}); err != nil {
-					cancel(err)
-				}
-			})
+			r := s.read(ctx, one, how{patient: true, links: true})
 			mu.Lock()
+			defer mu.Unlock()
+			defer turn.Signal()
 			running--
-			turn.Signal()
-			mu.Unlock()
+			if ctx.Err() != nil {
+				return
+			}
+			sum.add(r.result)
+			if final, err := url.Parse(r.result.FinalURL); err == nil && r.result.OK {
+				frontier.Seen(final)
+				if frontier.Scope.Contains(final) {
+					frontier.Add(next, r.links)
+				}
+			}
+			if err := emit(CrawlResult{Depth: next.Depth, Result: *r.result}); err != nil {
+				cancel(err)
+			}
 		}()
 	}
 	for running > 0 {
@@ -132,12 +128,4 @@ func (c *CrawlSummary) add(r *Result) {
 	}
 	c.Bytes += r.Usage.Bytes
 	c.ProxyBytes += r.Usage.ProxyBytes
-}
-
-func addresses(links []page.Link) []string {
-	out := make([]string, len(links))
-	for i, l := range links {
-		out[i] = l.URL
-	}
-	return out
 }
