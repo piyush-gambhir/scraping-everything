@@ -23,7 +23,7 @@ func Shell(s page.Shape) bool {
 	switch {
 	case s.EmptyRoot && length < 1000 && s.Links < 15:
 		return true
-	case length < 200 && s.Links < 5:
+	case length < 200 && s.Links < 15:
 		return true
 	case length < 600 && s.Links < 5 && (needsScripts.MatchString(s.NoScript) || needsScripts.MatchString(s.Text)):
 		return true

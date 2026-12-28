@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
@@ -14,18 +16,19 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/scrape"
 )
 
-func connect(t *testing.T, withModel bool) (*mcp.ClientSession, string) {
+func connect(t *testing.T, c scrape.Config) (*mcp.ClientSession, string) {
 	t.Helper()
 	web := httptest.NewServer(testnet.Page(`<h1>Bakery</h1><p>We bake bread every morning.</p><a href="/two">two</a><footer>Call 0113</footer>`))
 	t.Cleanup(web.Close)
 	u, _ := url.Parse(web.URL)
-	scraper, err := scrape.New(scrape.Config{AllowPrivateNetworks: true, AllowedPorts: []uint16{netip.MustParseAddrPort(u.Host).Port()}})
+	c.AllowPrivateNetworks, c.AllowedPorts = true, []uint16{netip.MustParseAddrPort(u.Host).Port()}
+	scraper, err := scrape.New(c)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(scraper.Close)
 	here, there := mcp.NewInMemoryTransports()
-	if _, err := New(scraper, "test", withModel).Connect(t.Context(), there, nil); err != nil {
+	if _, err := New(scraper, "test", c.Provider()).Connect(t.Context(), there, nil); err != nil {
 		t.Fatal(err)
 	}
 	session, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(t.Context(), here, nil)
@@ -46,7 +49,7 @@ func call(t *testing.T, s *mcp.ClientSession, tool string, arguments map[string]
 }
 
 func TestTools(t *testing.T) {
-	s, site := connect(t, false)
+	s, site := connect(t, scrape.Config{})
 	for _, tc := range []struct {
 		tool      string
 		arguments map[string]any
@@ -69,20 +72,37 @@ func TestTools(t *testing.T) {
 	}
 }
 
-func TestExtractNeedsAModel(t *testing.T) {
-	for withModel, want := range map[bool][]string{false: {"crawl", "map", "scrape"}, true: {"crawl", "extract", "map", "scrape"}} {
-		s, _ := connect(t, withModel)
+func TestExtractNeedsAProvider(t *testing.T) {
+	for name, tc := range map[string]struct {
+		config scrape.Config
+		want   bool
+	}{
+		"nothing":                {scrape.Config{}, false},
+		"anthropic":              {scrape.Config{AnthropicAPIKey: "k"}, true},
+		"openai":                 {scrape.Config{OpenAIAPIKey: "k", LLMModel: "m"}, true},
+		"openai without a model": {scrape.Config{OpenAIAPIKey: "k"}, false},
+		"compatible":             {scrape.Config{LLMBaseURL: "http://127.0.0.1:1/v1", LLMModel: "m"}, true},
+	} {
+		s, _ := connect(t, tc.config)
 		list, err := s.ListTools(t.Context(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var names []string
-		for _, tool := range list.Tools {
-			names = append(names, tool.Name)
+		if got := slices.ContainsFunc(list.Tools, func(tool *mcp.Tool) bool { return tool.Name == "extract" }); got != tc.want {
+			t.Errorf("%s: extract is there: %v", name, got)
 		}
-		slices.Sort(names)
-		if !slices.Equal(names, want) {
-			t.Errorf("got %v, want %v", names, want)
-		}
+	}
+}
+
+func TestExtractUsesTheProviderThatIsSetUp(t *testing.T) {
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"id":"c","model":"m","choices":[{"message":{"role":"assistant","content":"{\"name\":\"Bakery\"}"},"finish_reason":"stop"}]}`)
+	}))
+	defer model.Close()
+	s, site := connect(t, scrape.Config{LLMBaseURL: model.URL, LLMModel: "m"})
+	got, failed := call(t, s, "extract", map[string]any{"url": site, "schema": map[string]any{"type": "object"}})
+	if failed || !strings.Contains(got, `"data":{"name":"Bakery"}`) || !strings.Contains(got, `"provider":"openai_compatible"`) {
+		t.Errorf("got %s", got)
 	}
 }

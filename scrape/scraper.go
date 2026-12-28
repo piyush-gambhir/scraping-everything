@@ -18,6 +18,7 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/browser"
 	"github.com/piyush-gambhir/scraping-everything/internal/egress"
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/llm"
 	"github.com/piyush-gambhir/scraping-everything/internal/netguard"
 	"github.com/piyush-gambhir/scraping-everything/internal/pace"
 	"github.com/piyush-gambhir/scraping-everything/internal/robots"
@@ -61,6 +62,19 @@ type Config struct {
 	LLMAPIKey  string
 	// LLMModel is the default model of the openai and openai_compatible providers.
 	LLMModel string
+}
+
+// Provider is the first model provider that has all it needs, or "".
+func (c Config) Provider() string {
+	switch {
+	case c.AnthropicAPIKey != "":
+		return llm.Anthropic
+	case c.OpenAIAPIKey != "" && c.LLMModel != "":
+		return llm.OpenAI
+	case c.LLMBaseURL != "" && c.LLMModel != "":
+		return llm.OpenAICompatible
+	}
+	return ""
 }
 
 // Scraper reads pages. It is safe for concurrent use.

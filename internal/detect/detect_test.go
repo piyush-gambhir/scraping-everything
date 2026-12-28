@@ -28,11 +28,15 @@ func TestShell(t *testing.T) {
 		source string
 		want   bool
 	}{
-		"empty root":                 {script + `<div id="root"></div>`, true},
-		"loading text":               {script + `<div id="app">Loading...</div>`, true},
-		"root next to a footer":      {script + `<div id="root"></div><footer>` + long[:500] + `</footer>`, true},
-		"told to enable scripts":     {script + `<noscript>Please enable JavaScript to continue.</noscript><p>` + long[:300], true},
-		"no words, unknown root":     {script + `<div class="x"></div>`, true},
+		"empty root":             {script + `<div id="root"></div>`, true},
+		"loading text":           {script + `<div id="app">Loading...</div>`, true},
+		"root next to a footer":  {script + `<div id="root"></div><footer>` + long[:500] + `</footer>`, true},
+		"told to enable scripts": {script + `<noscript>Please enable JavaScript to continue.</noscript><p>` + long[:300], true},
+		"no words, unknown root": {script + `<div class="x"></div>`, true},
+		"list still to come":     {script + `<h1>Quotes</h1><a href="/login">Login</a> <a href="/2">Next</a> <a href="/a">A</a> <a href="/b">B</a> <a href="/c">C</a>`, true},
+		// example.com as it used to be, and with the script that now adds translations and a link.
+		"old example.com":            {`<title>Example Domain</title><div><h1>Example Domain</h1><p>This domain is for use in illustrative examples in documents.</p><p><a href="https://www.iana.org/domains/example">More information...</a></p></div>`, false},
+		"new example.com":            {`<title>Example Domain</title><p>This domain is for use in documentation examples without needing permission.</p><script src=/s.js></script>`, true},
 		"short page without scripts": {`<h1>Closed</h1><p>We are closed today.</p>`, false},
 		"empty page without scripts": {``, false},
 		"data is not a script":       {`<script type="application/ld+json">{}</script><p>Short.</p>`, false},

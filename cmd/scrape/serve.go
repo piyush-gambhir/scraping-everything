@@ -140,7 +140,7 @@ func serveMCP(ctx context.Context, args []string) error {
 		return err
 	}
 	defer scraper.Close()
-	err = mcp.New(scraper, version, s.AnthropicAPIKey != "").Run(ctx, &sdk.StdioTransport{})
+	err = mcp.New(scraper, version, s.Provider()).Run(ctx, &sdk.StdioTransport{})
 	if ctx.Err() != nil {
 		return nil
 	}
