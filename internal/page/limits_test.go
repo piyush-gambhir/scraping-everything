@@ -177,3 +177,34 @@ func FuzzPageToMarkdown(f *testing.F) {
 		}
 	})
 }
+
+// TestLongAddresses reads pages with a long address of their own, which their links repeat, or do not.
+func TestLongAddresses(t *testing.T) {
+	long := strings.Repeat("a", 6000)
+	product := `<div class="card" data-id="1"><h2 class="t"><a class="l" href="/p/1">Rye</a></h2><p class="p">4.20</p><img class="i" src="/i/1.jpg"></div>`
+	for name, tc := range map[string]struct {
+		at, source string
+		want       fault.Code
+	}{
+		"a long query":            {at: "https://a.example/list?" + long, source: strings.Repeat(product, 20_000)},
+		"a long path":             {at: "https://a.example/" + long + "/", source: strings.Repeat(product, 20_000)},
+		"links in a long path":    {at: "https://a.example/" + long + "/", source: strings.Repeat("<a href=1>a</a>", 18_000), want: fault.TooLarge},
+		"links in a long base":    {at: "https://a.example/", source: `<base href="/` + long + `/">` + strings.Repeat("<a href=1>a</a>", 18_000), want: fault.TooLarge},
+		"places on the page":      {at: "https://a.example/?" + long, source: many(18_000, "<a href=#%d>a</a>"), want: fault.TooLarge},
+		"queries on a long path":  {at: "https://a.example/" + long, source: many(18_000, "<a href=?%d>a</a>"), want: fault.TooLarge},
+		"lazy images":             {at: "https://a.example/" + long + "/", source: many(18_000, "<img data-src=%d>"), want: fault.TooLarge},
+		"image sets":              {at: "https://a.example/" + long + "/", source: many(18_000, `<img srcset="%d 2x">`), want: fault.TooLarge},
+		"forms without an action": {at: "https://a.example/?" + long, source: strings.Repeat("<form></form>", 18_000), want: fault.TooLarge},
+		"values without a source": {at: "https://a.example/" + long + "/", source: "<p itemscope>" + strings.Repeat("<img itemprop=a src=1>", 18_000), want: fault.TooLarge},
+	} {
+		at, _ := url.Parse(tc.at)
+		_, err := Parse(tc.source, at)
+		var got fault.Code
+		if err != nil {
+			got = fault.From(err, fault.Internal).Code
+		}
+		if got != tc.want {
+			t.Errorf("%s: got %q, want %q", name, got, tc.want)
+		}
+	}
+}

@@ -114,9 +114,19 @@ This is the most important part of the program.
   The proxy's own address is operator configuration and may be private.
 - Limits: bytes, decompressed bytes, redirects, total time, concurrent reads, per-host pace. In a browser, a
   page may send and receive 60 MB, with every address, header and body in both directions.
-- Limits on the work one page can cause: 1,000,000 nodes, 512 levels, and its text times its depth. A page
-  over them is `too_large`. A table cell covers at most 100 columns and rows, a form label is cut at 1000
-  characters, and microdata stops at 5 MB.
+- Limits on the work one page can cause: 1,000,000 nodes, 512 levels, and its text times its depth. A table
+  cell covers at most 100 columns and rows, a form label is cut at 1000 characters, and microdata stops at 5 MB.
+  Links may repeat 20 MB of the page's own address.
+- A page over them is cut in half until it fits, and marked `truncated`. If less than 1 MB would be left, or only
+  the start of a script, it is `too_large`: a page that is too much in so little text was made to be.
+- A result weighs at most 5 times `max_bytes` and 1 MB, in memory and as JSON. All formats of an ordinary page
+  together stay below that. A page over it is cut in the same way. A screenshot may have 30 MB besides.
+- Pages and results share 96 MB of memory for each of `SCRAPE_CONCURRENCY`, and 512 MB at least. A read takes its
+  part before it starts: three times the longest result and 8 MB, which is 86 MB with the default `max_bytes`, and
+  120 MB more for a screenshot. After that it keeps three times what the result weighs, until the caller has it.
+  This is shared like the places above. So with a large `max_bytes`, fewer pages are read at once. A Go program
+  that hands results on can count them in with `ScrapeFunc`, `ExtractFunc` and `MapFunc`.
+- A crawl remembers 16 MB of addresses, and a map lists as much.
 - `SCRAPE_CONCURRENCY` counts pages. Downloads of robots.txt have as many places of their own, and maps half as
   many for their sitemaps.
 - Nobody can take all the places. A batch or a crawl is one caller, whatever it reads, and a caller may not
@@ -162,7 +172,7 @@ images do. They pin its version with a SHA-256, and the program works without it
 | `headers` | none | Extra request headers for the page's own origin. In a crawl they go to the first page's origin only, and in a batch to every address in the list. Hop-by-hop, Host, User-Agent and proxy headers are refused |
 | `respect_robots` | `true` | Turn off only for sites you own |
 | `timeout_ms` | `30000` | 1000 to 120000, for the whole read. In a crawl or batch it starts when the page's turn comes |
-| `max_bytes` | `5000000` | Up to 20000000 per page. A longer page is cut and marked `truncated`; longer JSON is `too_large` |
+| `max_bytes` | `5000000` | Up to 20000000 per page. A longer page is cut and marked `truncated`, and so is one with more parts than we take on; longer JSON is `too_large` |
 | `max_age_ms` | `0` | Accept an in-memory copy up to this old |
 
 ## Result

@@ -65,7 +65,7 @@ func (p *Pool) Close() {
 // Do does the job on a page, and stops when the context ends.
 func (p *Pool) Do(ctx context.Context, job *Job, source string) (*Answer, error) {
 	if len(p.command) == 0 {
-		return do(job, source).check()
+		return work(job, source).check()
 	}
 	job.Time = time.Hour
 	if deadline, ok := ctx.Deadline(); ok {
@@ -194,10 +194,13 @@ func (p *Pool) start(ctx context.Context) (*process, error) {
 // do gives the worker one job. After an error the worker is gone.
 func (w *process) do(ctx context.Context, job *Job, source string) (*Answer, error) {
 	stop := context.AfterFunc(ctx, w.kill)
-	answer := &Answer{}
+	answer, limit := &Answer{}, int64(maxAnswer)
+	if job.MaxAnswer > 0 {
+		limit = int64(job.MaxAnswer) + 64<<10 // for the names around the content
+	}
 	err := send(w.in, job, source)
 	if err == nil {
-		_, err = receive(w.out, answer, maxAnswer)
+		_, err = receive(w.out, answer, limit)
 	}
 	if !stop() {
 		w.kill() // wait until it is gone

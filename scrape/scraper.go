@@ -99,8 +99,9 @@ type Scraper struct {
 	blood    *browser.Engine
 	chromium *browser.Engine
 	cache    *cache
-	// slots are the places for pages. No caller gets all of them.
-	slots *places.Places
+	// slots are the places for pages, and memory is what the pages and their results may take. No caller
+	// gets all of either.
+	slots, memory *places.Places
 	// maps are the places for reading sitemaps. A caller needs only one.
 	maps chan struct{}
 
@@ -139,7 +140,8 @@ func New(c Config) (*Scraper, error) {
 		pacer:  &pace.Pacer{Gap: 250 * time.Millisecond, MaxWait: 30 * time.Second, PerHost: 2},
 		cache:  newCache(c.CacheBytes),
 
-		slots: places.New(int64(c.Concurrency)),
+		slots:  places.New(int64(c.Concurrency)),
+		memory: places.New(memory(c.Concurrency)),
 		// A sitemap is much larger than a page.
 		maps: make(chan struct{}, max(1, c.Concurrency/2)),
 	}
@@ -214,6 +216,18 @@ func (s *Scraper) Scrape(ctx context.Context, req Request) (*Result, error) {
 	r := s.read(ctx, req, how{})
 	defer r.deliver()
 	return r.result, nil
+}
+
+// ScrapeFunc is Scrape for a program that passes results on to others, who may be slow to take them. It
+// hands the result to use, and counts it among the pages in memory until use returns.
+func (s *Scraper) ScrapeFunc(ctx context.Context, req Request, use func(*Result)) error {
+	if err := req.Validate(); err != nil {
+		return err
+	}
+	r := s.read(ctx, req, how{})
+	defer r.deliver()
+	use(r.result)
+	return nil
 }
 
 // enter waits for one of the places. Give it back with leave.

@@ -63,7 +63,7 @@ You get the text of everything that matches, under `selectors` and the names you
 | `headers` | none | Extra headers. They are only sent to the site in `url` |
 | `respect_robots` | `true` | Turn off only for sites you own |
 | `timeout_ms` | `30000` | Time for the whole read, from 1000 to 120000 |
-| `max_bytes` | `5000000` | How much of a page to read, up to 20000000. A longer page is cut |
+| `max_bytes` | `5000000` | How much of a page to read, up to 20000000. A longer page is cut. Fewer pages are read at once when this is high |
 | `max_age_ms` | `0` | Accept a copy from memory up to this old. The [cache size](configuration.md) is a setting |
 
 `screenshot`, `wait_for` and `scroll` open a browser even if the page does not need one.

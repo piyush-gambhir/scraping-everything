@@ -107,7 +107,7 @@ func (d *document) empty() bool {
 	return d.html && d.answer.Characters == 0 && d.answer.Images == 0 && d.screenshot == ""
 }
 
-// read reads one page. The request must be valid. Call deliver when the caller has the result.
+// read reads one page. The request must be valid. The result takes memory until it is delivered.
 func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -118,8 +118,8 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 		r.who = r
 	}
 	r.result = &Result{URL: req.URL, FetchedAt: r.started.UTC(), Attempts: []Attempt{}}
-	defer r.finish()
-	if s.cache.get(r) {
+	defer func() { r.finish(r.weight()) }()
+	if s.fromCache(ctx, r) {
 		return r
 	}
 
@@ -545,6 +545,10 @@ func (r *reading) job(d *document) *worker.Job {
 	if r.how.model {
 		job.ForModel = llm.MaxPage
 	}
+	job.MaxAnswer = r.req.maxAnswer()
+	if r.req.wants(RawHTML) {
+		job.MaxAnswer = max(1, job.MaxAnswer-worker.Weigh(d.source))
+	}
 	return job
 }
 
@@ -561,7 +565,10 @@ func (r *reading) download(ctx context.Context, route egress.Route) (*document, 
 		contentType: mediaType(resp.Header.Get("Content-Type"), resp.Body),
 	}
 	if err == nil {
-		doc.source = resp.Text()
+		// In UTF-8, a page is up to twice as long as in other alphabets' own encodings. Nonsense gets longer.
+		var cut bool
+		doc.source, cut = worker.Cut(resp.Text(), 2*int(r.req.MaxBytes))
+		doc.truncated = doc.truncated || cut
 	}
 	return doc, resp.Bytes, err
 }
@@ -638,7 +645,11 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 		return fault.New(fault.EmptyPage, "the page has nothing to read")
 	}
 	if !d.html {
-		r.fillText(d)
+		if r.fillText(d); r.weight() > r.req.maxAnswer() {
+			r.result = &Result{URL: out.URL, FetchedAt: out.FetchedAt, Attempts: out.Attempts, Usage: out.Usage,
+				FinalURL: out.FinalURL, Status: out.Status, ContentType: out.ContentType, Engine: out.Engine}
+			return fault.New(fault.TooLarge, "the file's content is longer than we take on")
+		}
 		return nil
 	}
 	if d.answer.Content == nil {
@@ -650,6 +661,7 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 			return err
 		}
 	}
+	out.Truncated = out.Truncated || d.answer.Cut
 	r.kept = kept{links: d.answer.Follow, model: d.answer.Model, cut: d.answer.ModelCut}
 	c := d.answer.Content
 	out.Markdown, out.Text, out.HTML, out.Links, out.Images = c.Markdown, c.Text, c.HTML, c.Links, c.Images

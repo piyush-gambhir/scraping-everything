@@ -12,6 +12,8 @@ services:
       SCRAPE_PROXY_URL:
       ANTHROPIC_API_KEY:
       OPENAI_API_KEY:
+      # Leaves room for the browsers in mem_limit.
+      GOMEMLIMIT: 1500MiB
     read_only: true
     tmpfs: ['/tmp:size=1g,mode=1777']
     cap_drop: [ALL]

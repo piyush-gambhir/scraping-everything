@@ -32,7 +32,7 @@ Without Compose, the same is:
 ```bash
 docker build -t scrape .
 docker run -d --name scrape --restart unless-stopped --env-file .env \
-  --read-only --tmpfs /tmp:size=1g,mode=1777 --memory 3g --pids-limit 1000 \
+  --read-only --tmpfs /tmp:size=1g,mode=1777 --memory 3g --pids-limit 1000 --env GOMEMLIMIT=1500MiB \
   --cap-drop ALL --security-opt no-new-privileges:true \
   --security-opt seccomp=docker/seccomp.json \
   -p 127.0.0.1:8080:8080 scrape

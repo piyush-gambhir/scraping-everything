@@ -27,8 +27,9 @@ const (
 
 	viewportWidth, viewportHeight = 1280, 900
 	maxScreenshotHeight           = 10_000
-	// maxScreenshot is the longest screenshot in base64: every pixel in three bytes.
-	maxScreenshot = 2 * viewportWidth * maxScreenshotHeight * 3 * 4 / 3
+
+	// MaxScreenshot is the longest screenshot in base64, a PNG of 30 MB.
+	MaxScreenshot = 40 << 20
 )
 
 // Request is one page to open.
@@ -154,7 +155,7 @@ func (t *tab) open() error {
 	// JSON can write one byte as six.
 	limit := maxMessage + 6*t.request.MaxBytes
 	if t.request.Screenshot {
-		limit += maxScreenshot
+		limit = max(limit, maxMessage+MaxScreenshot)
 	}
 	t.pipe.limit.Store(limit)
 	var out struct {

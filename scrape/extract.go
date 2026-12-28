@@ -17,19 +17,31 @@ var Providers = llm.Providers
 
 // Extract reads a page and lets a model fill in a JSON Schema from it. It costs money at the
 // provider. As with Scrape, the error is only for requests that make no sense.
-func (s *Scraper) Extract(ctx context.Context, req ExtractRequest) (*ExtractResult, error) {
+func (s *Scraper) Extract(ctx context.Context, req ExtractRequest) (out *ExtractResult, err error) {
+	err = s.ExtractFunc(ctx, req, func(r *ExtractResult) { out = r })
+	return out, err
+}
+
+// ExtractFunc is to Extract what ScrapeFunc is to Scrape.
+func (s *Scraper) ExtractFunc(ctx context.Context, req ExtractRequest, use func(*ExtractResult)) error {
 	schema, err := req.check()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	out := &ExtractResult{Problems: []string{}}
 	r := s.read(ctx, req.Request, how{model: true})
 	defer r.deliver()
+	use(s.extract(ctx, req, schema, r))
+	return nil
+}
+
+// extract asks the model about a page that was read.
+func (s *Scraper) extract(ctx context.Context, req ExtractRequest, schema *llm.Schema, r *reading) *ExtractResult {
+	out := &ExtractResult{Problems: []string{}}
 	out.Page = *r.result
 	out.Page.Truncated = out.Page.Truncated || r.cut
 	if !out.Page.OK {
 		out.Error = out.Page.Error
-		return out, nil
+		return out
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, modelTimeout)
@@ -47,12 +59,12 @@ func (s *Scraper) Extract(ctx context.Context, req ExtractRequest) (*ExtractResu
 	}
 	if err != nil {
 		out.Error = fault.From(err, fault.ModelFailed)
-		return out, nil
+		return out
 	}
 	out.OK, out.Data = true, answer.Data
 	out.Valid = len(answer.Problems) == 0
 	out.Problems = append(out.Problems, answer.Problems...)
-	return out, nil
+	return out
 }
 
 // Validate checks an extraction without reading anything.

@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/xml"
+	"errors"
 	"io"
 	"net/url"
 	"strings"
@@ -19,6 +20,10 @@ const (
 	maxDepth = 3
 	// MaxBytes is the largest sitemap that the standard allows, after unpacking.
 	MaxBytes = 50 << 20
+	// maxElement is the longest entry. The XML reader keeps all of one in memory.
+	maxElement = 5 << 20
+	// maxAddress is the longest address of a sitemap.
+	maxAddress = 8 << 10
 )
 
 // Entry is one page of a sitemap.
@@ -56,7 +61,7 @@ func Walk(ctx context.Context, start []string, fetch Fetch, found func(Entry) bo
 				more = found(e)
 				return more
 			}
-			if next.depth < maxDepth && len(queue) < maxFiles {
+			if next.depth < maxDepth && len(queue) < maxFiles && len(e.URL) <= maxAddress {
 				queue = append(queue, file{e.URL, next.depth + 1})
 			}
 			return true
@@ -68,22 +73,37 @@ func Walk(ctx context.Context, start []string, fetch Fetch, found func(Entry) bo
 }
 
 func parse(ctx context.Context, body []byte, yield func(e Entry, isSitemap bool) bool) {
+	var unpacked io.Reader = bytes.NewReader(body)
 	if bytes.HasPrefix(body, []byte{0x1f, 0x8b}) {
-		z, err := gzip.NewReader(bytes.NewReader(body))
+		z, err := gzip.NewReader(unpacked)
 		if err != nil {
 			return
 		}
 		// A cut or broken file still gives the entries before the break.
-		body, _ = io.ReadAll(io.LimitReader(z, MaxBytes))
+		unpacked = io.LimitReader(z, MaxBytes)
 	}
-	if trimmed := bytes.TrimSpace(bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))); !bytes.HasPrefix(trimmed, []byte("<")) {
-		parseText(trimmed, yield)
+	r := bufio.NewReader(unpacked)
+	if start, _ := r.Peek(3); string(start) == "\xef\xbb\xbf" {
+		r.Discard(3)
+	}
+	first, err := r.ReadByte()
+	for err == nil && strings.IndexByte(" \t\r\n", first) >= 0 {
+		first, err = r.ReadByte()
+	}
+	if err != nil {
 		return
 	}
-	d := xml.NewDecoder(untilDone{ctx, bytes.NewReader(body)})
+	r.UnreadByte()
+	limited := &elements{ctx: ctx, r: r, left: maxElement}
+	if first != '<' {
+		parseText(limited, yield)
+		return
+	}
+	d := xml.NewDecoder(limited)
 	d.Strict = false
 	d.CharsetReader = charset.NewReaderLabel
 	for {
+		limited.left = maxElement
 		token, err := d.Token()
 		if err != nil {
 			return
@@ -106,9 +126,10 @@ func parse(ctx context.Context, body []byte, yield func(e Entry, isSitemap bool)
 	}
 }
 
-func parseText(body []byte, yield func(Entry, bool) bool) {
-	lines := bufio.NewScanner(bytes.NewReader(body))
+func parseText(r *elements, yield func(Entry, bool) bool) {
+	lines := bufio.NewScanner(r)
 	for lines.Scan() {
+		r.left = maxElement
 		line := strings.TrimSpace(lines.Text())
 		if strings.HasPrefix(line, "http://") || strings.HasPrefix(line, "https://") {
 			if !yield(Entry{URL: line}, false) {
@@ -118,15 +139,22 @@ func parseText(body []byte, yield func(Entry, bool) bool) {
 	}
 }
 
-// untilDone ends when the context does, because a long file takes seconds to read.
-type untilDone struct {
-	ctx context.Context
-	r   io.Reader
+// elements ends when one element is too long, or when the context does: a long file takes seconds to
+// read.
+type elements struct {
+	ctx  context.Context
+	r    io.Reader
+	left int
 }
 
-func (u untilDone) Read(p []byte) (int, error) {
-	if err := u.ctx.Err(); err != nil {
+func (e *elements) Read(p []byte) (int, error) {
+	if err := e.ctx.Err(); err != nil {
 		return 0, err
 	}
-	return u.r.Read(p)
+	if e.left <= 0 {
+		return 0, errors.New("an element is too long")
+	}
+	n, err := e.r.Read(p)
+	e.left -= n
+	return n, err
 }

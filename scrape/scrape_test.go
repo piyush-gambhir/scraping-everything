@@ -549,7 +549,7 @@ func TestCacheIsBounded(t *testing.T) {
 		has := func(url string) bool {
 			r := &reading{req: NewRequest(url)}
 			r.req.MaxAgeMS = 1000
-			return c.get(r)
+			return c.get(r) != nil
 		}
 		for i := range 10 {
 			put(fmt.Sprint(i))

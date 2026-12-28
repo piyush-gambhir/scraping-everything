@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/PuerkitoBio/goquery"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
@@ -26,8 +27,9 @@ const (
 	maxPadding = 5_000_000
 	// maxShifts bounds how many cells are moved to make place for spans.
 	maxShifts = 1_000_000_000
-	// maxAddresses bounds the length of the page's address times the elements that may add to it.
-	maxAddresses = 200 << 20
+	// maxAddresses bounds what the page's own address adds to those on the page, when they are written in
+	// full.
+	maxAddresses = 20 << 20
 	// maxLabel is where the label of a form field is cut.
 	maxLabel = 1000
 	// maxMicrodata bounds the text in one page's microdata, where a page can repeat itself.
@@ -108,7 +110,8 @@ func restore(root *html.Node) {
 
 // limit refuses a page that would take too much work, and makes the spans of its tables small.
 func limit(root *html.Node, base *url.URL) error {
-	var nodes, work, withAttributes int
+	var nodes, work int
+	addresses := prefixes(base)
 	var tables []*html.Node
 	var walk func(n *html.Node, depth int) bool
 	walk = func(n *html.Node, depth int) bool {
@@ -117,9 +120,7 @@ func limit(root *html.Node, base *url.URL) error {
 		if n.Type == html.TextNode {
 			work += depth * len(n.Data)
 		}
-		if len(n.Attr) > 0 {
-			withAttributes++
-		}
+		addresses.add(n)
 		switch n.DataAtom {
 		case atom.Table:
 			tables = append(tables, n)
@@ -140,7 +141,7 @@ func limit(root *html.Node, base *url.URL) error {
 		}
 		return true
 	}
-	if !walk(root, 0) || withAttributes*len(base.String()) > maxAddresses {
+	if !walk(root, 0) || addresses.total > maxAddresses {
 		return errTooMuch
 	}
 	var padding, shifts int
@@ -152,6 +153,59 @@ func limit(root *html.Node, base *url.URL) error {
 		}
 	}
 	return nil
+}
+
+// repeated counts how much of the page's own address gets into those on the page.
+type repeated struct {
+	origin, folder, page, whole int // the lengths of its parts, each with those before it
+	places                      map[string]bool
+	total                       int
+}
+
+func prefixes(base *url.URL) *repeated {
+	r := &repeated{origin: len(base.Scheme) + len("://") + len(base.Host), whole: len(base.String()), places: map[string]bool{}}
+	path := base.EscapedPath()
+	r.page = r.origin + len(path)
+	r.folder = r.origin + strings.LastIndexByte(path, '/') + 1
+	return r
+}
+
+func (r *repeated) add(n *html.Node) {
+	switch n.DataAtom {
+	case atom.A, atom.Area, atom.Link:
+		r.addAddress(attribute(n, "href"))
+	case atom.Img:
+		r.addAddress(imageSource(goquery.NewDocumentFromNode(n).Selection))
+	case atom.Audio, atom.Video, atom.Source, atom.Iframe, atom.Embed:
+		r.addAddress(attribute(n, "src"))
+	case atom.Form:
+		if action := attribute(n, "action"); strings.TrimSpace(action) != "" {
+			r.addAddress(action)
+		} else {
+			r.total += r.whole
+		}
+	}
+}
+
+var withScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
+
+func (r *repeated) addAddress(ref string) {
+	ref = strings.TrimSpace(ref)
+	switch {
+	case ref == "", strings.HasPrefix(ref, "//"), withScheme.MatchString(ref):
+	case ref[0] == '#':
+		// The same place is listed once.
+		if !r.places[ref] {
+			r.places[ref] = true
+			r.total += r.whole
+		}
+	case ref[0] == '/':
+		r.total += r.origin
+	case ref[0] == '?':
+		r.total += r.page
+	default:
+		r.total += r.folder
+	}
 }
 
 // layOut caps the spans of a table. It returns how many empty cells the table needs to become a

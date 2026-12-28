@@ -28,11 +28,14 @@ const (
 	answerTime = 30 * time.Second
 )
 
-// Reader is the part of scrape.Scraper that the API needs.
+// Reader is the part of scrape.Scraper that the API and the MCP server need.
 type Reader interface {
 	Scrape(ctx context.Context, req scrape.Request) (*scrape.Result, error)
+	ScrapeFunc(ctx context.Context, req scrape.Request, use func(*scrape.Result)) error
 	Extract(ctx context.Context, req scrape.ExtractRequest) (*scrape.ExtractResult, error)
+	ExtractFunc(ctx context.Context, req scrape.ExtractRequest, use func(*scrape.ExtractResult)) error
 	Map(ctx context.Context, req scrape.MapRequest) (*scrape.MapResult, error)
+	MapFunc(ctx context.Context, req scrape.MapRequest, use func(*scrape.MapResult)) error
 	Crawl(ctx context.Context, req scrape.CrawlRequest, emit func(scrape.CrawlResult) error) (*scrape.CrawlSummary, error)
 	Batch(ctx context.Context, req scrape.BatchRequest, emit func(scrape.BatchResult) error) error
 	ProxyBytes() int64
@@ -225,13 +228,12 @@ func (s *Server) scrape(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	result, err := s.reader.Scrape(r.Context(), req)
-	if err != nil {
+	if err := s.reader.ScrapeFunc(r.Context(), req, func(result *scrape.Result) {
+		s.metrics.observe(result)
+		reply(w, http.StatusOK, result)
+	}); err != nil {
 		badRequest(w, err)
-		return
 	}
-	s.metrics.observe(result)
-	reply(w, http.StatusOK, result)
 }
 
 func (s *Server) extract(w http.ResponseWriter, r *http.Request) {
@@ -239,15 +241,14 @@ func (s *Server) extract(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	result, err := s.reader.Extract(r.Context(), req)
-	if err != nil {
+	if err := s.reader.ExtractFunc(r.Context(), req, func(result *scrape.ExtractResult) {
+		s.metrics.observe(&result.Page)
+		s.metrics.inputTokens.Add(result.Usage.InputTokens)
+		s.metrics.outputTokens.Add(result.Usage.OutputTokens)
+		reply(w, http.StatusOK, result)
+	}); err != nil {
 		badRequest(w, err)
-		return
 	}
-	s.metrics.observe(&result.Page)
-	s.metrics.inputTokens.Add(result.Usage.InputTokens)
-	s.metrics.outputTokens.Add(result.Usage.OutputTokens)
-	reply(w, http.StatusOK, result)
 }
 
 func (s *Server) mapSite(w http.ResponseWriter, r *http.Request) {
@@ -255,12 +256,11 @@ func (s *Server) mapSite(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	result, err := s.reader.Map(r.Context(), req)
-	if err != nil {
+	if err := s.reader.MapFunc(r.Context(), req, func(result *scrape.MapResult) {
+		reply(w, http.StatusOK, result)
+	}); err != nil {
 		badRequest(w, err)
-		return
 	}
-	reply(w, http.StatusOK, result)
 }
 
 func (s *Server) crawl(w http.ResponseWriter, r *http.Request) {

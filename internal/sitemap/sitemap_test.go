@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -63,5 +65,28 @@ func TestWalkIsBounded(t *testing.T) {
 	}, func(Entry) bool { return true })
 	if calls > maxFiles {
 		t.Errorf("read %d files", calls)
+	}
+}
+
+// TestEndlessElements reads sitemaps that a reader would keep in memory whole, again and again.
+func TestEndlessElements(t *testing.T) {
+	long := strings.Repeat("a", 20<<20)
+	for name, body := range map[string]string{
+		"address": "<urlset><url><loc>http://a.example/" + long + "</loc></url>",
+		"comment": "<urlset><!--" + long + "--><url><loc>http://a.example/</loc></url>",
+		"packed":  zipped("<urlset>" + strings.Repeat("<url><x>a</x></url>", 500_000) + "<url><loc>http://a.example/</loc></url>"),
+	} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		found := 0
+		Walk(t.Context(), []string{"http://a.example/s.xml"}, func(context.Context, *url.URL) []byte { return []byte(body) },
+			func(Entry) bool { found++; return true })
+		runtime.ReadMemStats(&after)
+		if want := map[string]int{"packed": 1}[name]; found != want {
+			t.Errorf("%s: %d addresses", name, found)
+		}
+		if peak := int64(after.HeapSys-before.HeapSys) >> 20; peak > 40 {
+			t.Errorf("%s: the heap grew by %d MB", name, peak)
+		}
 	}
 }
