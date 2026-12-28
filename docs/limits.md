@@ -22,6 +22,7 @@ What the engine will not do, and what may go wrong.
 | Addresses in one batch | 1000 |
 | Pages in one crawl | 50, up to 10000 |
 | Addresses in one map | 1000, up to 50000 |
+| Length of an address to follow or list | 4000 characters |
 
 ## Things to know
 

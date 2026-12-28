@@ -121,10 +121,16 @@ type Frontier struct {
 
 	queue []Page
 	seen  map[string]bool
+	bytes int // the length of everything in seen
 }
 
-// maxQueue bounds the memory of a crawl on a site with endless links.
-const maxQueue = 200_000
+const (
+	// maxQueue and MaxBytes bound the memory of a crawl on a site with endless links.
+	maxQueue = 200_000
+	MaxBytes = 32 << 20
+	// MaxAddress is the longest address to follow or list.
+	MaxAddress = 4000
+)
 
 // Start puts the first page in the queue, whatever the patterns say.
 func (f *Frontier) Start(u *url.URL) {
@@ -143,12 +149,13 @@ func (f *Frontier) Add(from Page, links []string) {
 	}
 	for _, raw := range links {
 		u, err := url.Parse(raw)
-		if err != nil || !f.Scope.Follow(u) {
+		if len(raw) > MaxAddress || err != nil || !f.Scope.Follow(u) {
 			continue
 		}
 		u = Normalize(u)
-		if key := u.String(); !f.seen[key] && len(f.seen) < maxQueue {
+		if key := u.String(); !f.seen[key] && len(f.seen) < maxQueue && f.bytes+len(key) <= MaxBytes {
 			f.seen[key] = true
+			f.bytes += len(key)
 			f.queue = append(f.queue, Page{URL: u, Depth: from.Depth + 1})
 		}
 	}

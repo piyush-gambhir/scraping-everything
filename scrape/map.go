@@ -41,16 +41,17 @@ func (s *Scraper) Map(ctx context.Context, req MapRequest) (*MapResult, error) {
 	scope := crawl.NewScope(start, req.IncludeSubdomains, nil, nil)
 	words := strings.Fields(strings.ToLower(req.Search))
 	seen := map[string]bool{}
+	bytes := 0
 	add := func(raw string) bool {
 		u, err := url.Parse(raw)
-		if err != nil || !scope.Contains(u) {
+		if len(raw) > crawl.MaxAddress || err != nil || !scope.Contains(u) {
 			return true
 		}
 		address := crawl.Normalize(u).String()
 		if seen[address] || !containsAll(strings.ToLower(address), words) {
 			return true
 		}
-		if len(out.URLs) >= req.Limit {
+		if bytes += len(address); len(out.URLs) >= req.Limit || bytes > crawl.MaxBytes {
 			out.Truncated = true
 			return false
 		}

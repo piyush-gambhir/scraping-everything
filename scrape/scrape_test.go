@@ -770,6 +770,20 @@ func TestMap(t *testing.T) {
 	if r, _ := s.Map(t.Context(), req); len(r.URLs) != 2 || !r.Truncated {
 		t.Errorf("got %+v", r)
 	}
+	n.Serve(t, "long.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			http.NotFound(w, r)
+			return
+		}
+		for i := range 12_000 {
+			fmt.Fprintf(w, "http://long.example/%d%s\n", i, strings.Repeat("a", 3900))
+		}
+	}))
+	req = NewMapRequest("http://long.example/")
+	req.Limit = MaxMap
+	if r, _ := s.Map(t.Context(), req); len(r.URLs) > 9000 || !r.Truncated {
+		t.Errorf("got %d long addresses, truncated %v", len(r.URLs), r.Truncated)
+	}
 	if r, _ := s.Map(t.Context(), NewMapRequest("http://nowhere.example/")); r.OK || r.Error.Code != fault.DNSFailed {
 		t.Errorf("got %+v", r)
 	}

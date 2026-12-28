@@ -1,8 +1,10 @@
 package crawl
 
 import (
+	"fmt"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -62,5 +64,33 @@ func TestFrontier(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"/a", "/b"}) {
 		t.Errorf("got %v", got)
+	}
+}
+
+// TestFrontierIsBounded adds links from pages that make them as long and as many as they can.
+func TestFrontierIsBounded(t *testing.T) {
+	start := parse("https://site.example/")
+	f := Frontier{Scope: NewScope(start, false, nil, nil), MaxDepth: 1}
+	f.Start(start)
+	first, _ := f.Next()
+	f.Add(first, []string{"https://site.example/" + strings.Repeat("a", 5000)})
+	if _, ok := f.Next(); ok {
+		t.Error("a very long address was queued")
+	}
+	var links []string
+	for i := range 100_000 {
+		links = append(links, fmt.Sprintf("https://site.example/%d%s", i, strings.Repeat("a", 3900)))
+	}
+	f.Add(first, links)
+	total := 0
+	for {
+		p, ok := f.Next()
+		if !ok {
+			break
+		}
+		total += len(p.URL.String())
+	}
+	if total < 10<<20 || total > MaxBytes {
+		t.Errorf("%d MB are queued", total>>20)
 	}
 }
