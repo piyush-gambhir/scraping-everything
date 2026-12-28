@@ -1,0 +1,1481 @@
+{
+  "date": "2026-12-28",
+  "peak_memory_mb": {
+    "blood": 725,
+    "chromium": 1207
+  },
+  "sites": [
+    {
+      "kind": "business",
+      "url": "https://www.dishoom.com/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 9698,
+          "links": 98,
+          "duration_ms": 2665,
+          "bytes": 128641
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 9974,
+          "links": 98,
+          "duration_ms": 15932,
+          "bytes": 1712798
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 19146,
+          "links": 99,
+          "duration_ms": 10494,
+          "bytes": 14323098
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 9698,
+          "links": 98,
+          "duration_ms": 2967,
+          "bytes": 131226
+        }
+      }
+    },
+    {
+      "kind": "business",
+      "url": "https://www.tartinebakery.com/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 3215,
+          "links": 60,
+          "duration_ms": 182,
+          "bytes": 24775
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 7021,
+          "links": 63,
+          "duration_ms": 4148,
+          "bytes": 2039354
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 7021,
+          "links": 63,
+          "duration_ms": 4359,
+          "bytes": 1706109
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 3215,
+          "links": 60,
+          "duration_ms": 138,
+          "bytes": 24770
+        }
+      }
+    },
+    {
+      "kind": "business",
+      "url": "https://katzsdelicatessen.com/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 6330,
+          "links": 139,
+          "duration_ms": 1733,
+          "bytes": 30148
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 6683,
+          "links": 141,
+          "duration_ms": 7745,
+          "bytes": 1950363
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 6683,
+          "links": 141,
+          "duration_ms": 12391,
+          "bytes": 1826538
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 6330,
+          "links": 139,
+          "duration_ms": 1754,
+          "bytes": 31340
+        }
+      }
+    },
+    {
+      "kind": "business",
+      "url": "https://www.zingermansdeli.com/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 2574,
+          "links": 63,
+          "duration_ms": 3591,
+          "bytes": 28769
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 4089,
+          "links": 87,
+          "duration_ms": 4449,
+          "bytes": 1186347
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 4091,
+          "links": 87,
+          "duration_ms": 6223,
+          "bytes": 993412
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 2574,
+          "links": 63,
+          "duration_ms": 2319,
+          "bytes": 28770
+        }
+      }
+    },
+    {
+      "kind": "business",
+      "url": "https://basecamp.com/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 7703,
+          "links": 85,
+          "duration_ms": 943,
+          "bytes": 31583
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 8954,
+          "links": 91,
+          "duration_ms": 6455,
+          "bytes": 569189
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 8960,
+          "links": 91,
+          "duration_ms": 4210,
+          "bytes": 570508
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 7703,
+          "links": 85,
+          "duration_ms": 538,
+          "bytes": 31583
+        }
+      }
+    },
+    {
+      "kind": "business",
+      "url": "https://stripe.com/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 13754,
+          "links": 136,
+          "duration_ms": 1150,
+          "bytes": 132055
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 15343,
+          "links": 137,
+          "duration_ms": 4152,
+          "bytes": 2080689
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 15343,
+          "links": 137,
+          "duration_ms": 3594,
+          "bytes": 2125944
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 13754,
+          "links": 136,
+          "duration_ms": 1150,
+          "bytes": 132056
+        }
+      }
+    },
+    {
+      "kind": "docs",
+      "url": "https://go.dev/doc/effective_go",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 98173,
+          "links": 73,
+          "duration_ms": 787,
+          "bytes": 51525
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 99074,
+          "links": 124,
+          "duration_ms": 1860,
+          "bytes": 585086
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 99074,
+          "links": 124,
+          "duration_ms": 2778,
+          "bytes": 590925
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 98173,
+          "links": 73,
+          "duration_ms": 806,
+          "bytes": 51513
+        }
+      }
+    },
+    {
+      "kind": "docs",
+      "url": "https://docs.python.org/3/tutorial/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 7143,
+          "links": 157,
+          "duration_ms": 281,
+          "bytes": 7708
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 7143,
+          "links": 157,
+          "duration_ms": 685,
+          "bytes": 43728
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 7143,
+          "links": 157,
+          "duration_ms": 701,
+          "bytes": 48675
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 7143,
+          "links": 157,
+          "duration_ms": 54,
+          "bytes": 7708
+        }
+      }
+    },
+    {
+      "kind": "docs",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTML",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 12170,
+          "links": 387,
+          "duration_ms": 49,
+          "bytes": 20787
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 12170,
+          "links": 377,
+          "duration_ms": 1300,
+          "bytes": 164150
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 12170,
+          "links": 377,
+          "duration_ms": 915,
+          "bytes": 158771
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 12170,
+          "links": 387,
+          "duration_ms": 68,
+          "bytes": 20787
+        }
+      }
+    },
+    {
+      "kind": "docs",
+      "url": "https://react.dev/learn",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 13975,
+          "links": 98,
+          "duration_ms": 177,
+          "bytes": 30313
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 14025,
+          "links": 97,
+          "duration_ms": 2715,
+          "bytes": 2343349
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 14025,
+          "links": 97,
+          "duration_ms": 3184,
+          "bytes": 2349089
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 13975,
+          "links": 98,
+          "duration_ms": 159,
+          "bytes": 30313
+        }
+      }
+    },
+    {
+      "kind": "docs",
+      "url": "https://kubernetes.io/docs/concepts/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 26962,
+          "links": 925,
+          "duration_ms": 193,
+          "bytes": 45503
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 27401,
+          "links": 925,
+          "duration_ms": 1233,
+          "bytes": 892246
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 27401,
+          "links": 925,
+          "duration_ms": 1567,
+          "bytes": 903912
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 26962,
+          "links": 925,
+          "duration_ms": 192,
+          "bytes": 45503
+        }
+      }
+    },
+    {
+      "kind": "shop",
+      "url": "https://books.toscrape.com/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 1896,
+          "links": 73,
+          "duration_ms": 1335,
+          "bytes": 5276
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 1896,
+          "links": 73,
+          "duration_ms": 3225,
+          "bytes": 120001
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 1896,
+          "links": 73,
+          "duration_ms": 3083,
+          "bytes": 121221
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 1896,
+          "links": 73,
+          "duration_ms": 1353,
+          "bytes": 5276
+        }
+      }
+    },
+    {
+      "kind": "shop",
+      "url": "https://www.allbirds.com/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 93404,
+          "links": 79,
+          "duration_ms": 466,
+          "bytes": 110794
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 93537,
+          "links": 83,
+          "duration_ms": 9230,
+          "bytes": 4432091
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 93695,
+          "links": 83,
+          "duration_ms": 11207,
+          "bytes": 6180098
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 93404,
+          "links": 79,
+          "duration_ms": 621,
+          "bytes": 110794
+        }
+      }
+    },
+    {
+      "kind": "shop",
+      "url": "https://www.gymshark.com/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 16681,
+          "links": 250,
+          "duration_ms": 133,
+          "bytes": 166649
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 17258,
+          "links": 252,
+          "duration_ms": 7023,
+          "bytes": 4555868
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 17258,
+          "links": 252,
+          "duration_ms": 17033,
+          "bytes": 3801393
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 16683,
+          "links": 251,
+          "duration_ms": 115,
+          "bytes": 166719
+        }
+      }
+    },
+    {
+      "kind": "shop",
+      "url": "https://www.ikea.com/gb/en/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 11785,
+          "links": 160,
+          "duration_ms": 2733,
+          "bytes": 228454
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 15941,
+          "links": 203,
+          "duration_ms": 7823,
+          "bytes": 2156608
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 15544,
+          "links": 202,
+          "duration_ms": 10110,
+          "bytes": 2153454
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 11827,
+          "links": 160,
+          "duration_ms": 1568,
+          "bytes": 227865
+        }
+      }
+    },
+    {
+      "kind": "shop",
+      "url": "https://www.patagonia.com/home/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 981,
+          "links": 2,
+          "duration_ms": 191,
+          "bytes": 3300
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 981,
+          "links": 2,
+          "duration_ms": 871,
+          "bytes": 37264
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 981,
+          "links": 2,
+          "duration_ms": 925,
+          "bytes": 39006
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 981,
+          "links": 2,
+          "duration_ms": 155,
+          "bytes": 3300
+        }
+      }
+    },
+    {
+      "kind": "news",
+      "url": "https://apnews.com/",
+      "reads": {
+        "auto": {
+          "outcome": "captcha",
+          "status": 403,
+          "engine": "http",
+          "attempts": "http:captcha",
+          "characters": 0,
+          "links": 0,
+          "duration_ms": 65,
+          "bytes": 2903
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 77336,
+          "links": 328,
+          "duration_ms": 13783,
+          "bytes": 6896924
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 77860,
+          "links": 329,
+          "duration_ms": 8709,
+          "bytes": 7114645
+        },
+        "http": {
+          "outcome": "captcha",
+          "status": 403,
+          "engine": "http",
+          "attempts": "http:captcha",
+          "characters": 0,
+          "links": 0,
+          "duration_ms": 67,
+          "bytes": 2886
+        }
+      }
+    },
+    {
+      "kind": "news",
+      "url": "https://www.bbc.com/news",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 9587,
+          "links": 124,
+          "duration_ms": 88,
+          "bytes": 64480
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 9613,
+          "links": 126,
+          "duration_ms": 4028,
+          "bytes": 2933378
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 9605,
+          "links": 126,
+          "duration_ms": 6000,
+          "bytes": 2911517
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 9587,
+          "links": 124,
+          "duration_ms": 70,
+          "bytes": 64480
+        }
+      }
+    },
+    {
+      "kind": "news",
+      "url": "https://www.npr.org/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 47935,
+          "links": 189,
+          "duration_ms": 220,
+          "bytes": 100193
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 52350,
+          "links": 190,
+          "duration_ms": 7563,
+          "bytes": 7474998
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 53376,
+          "links": 195,
+          "duration_ms": 12572,
+          "bytes": 7358269
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 47935,
+          "links": 189,
+          "duration_ms": 186,
+          "bytes": 100198
+        }
+      }
+    },
+    {
+      "kind": "news",
+      "url": "https://www.theguardian.com/international",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 19140,
+          "links": 268,
+          "duration_ms": 245,
+          "bytes": 159161
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 19106,
+          "links": 268,
+          "duration_ms": 995,
+          "bytes": 829707
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 19106,
+          "links": 268,
+          "duration_ms": 1289,
+          "bytes": 850521
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 19106,
+          "links": 268,
+          "duration_ms": 78,
+          "bytes": 158634
+        }
+      }
+    },
+    {
+      "kind": "news",
+      "url": "https://www.lemonde.fr/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 13443,
+          "links": 195,
+          "duration_ms": 100,
+          "bytes": 63269
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 14230,
+          "links": 190,
+          "duration_ms": 2124,
+          "bytes": 638484
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 14253,
+          "links": 190,
+          "duration_ms": 2801,
+          "bytes": 659341
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 13443,
+          "links": 195,
+          "duration_ms": 578,
+          "bytes": 63269
+        }
+      }
+    },
+    {
+      "kind": "app",
+      "url": "https://quotes.toscrape.com/js/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "http:needs_browser blood:ok",
+          "characters": 1490,
+          "links": 5,
+          "duration_ms": 3318,
+          "bytes": 71836
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 1490,
+          "links": 5,
+          "duration_ms": 3054,
+          "bytes": 70140
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 1490,
+          "links": 5,
+          "duration_ms": 2825,
+          "bytes": 72837
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:needs_browser",
+          "characters": 78,
+          "links": 5,
+          "duration_ms": 1068,
+          "bytes": 1750
+        }
+      }
+    },
+    {
+      "kind": "app",
+      "url": "https://excalidraw.com/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "http:needs_browser blood:ok chromium:ok",
+          "characters": 481,
+          "links": 3,
+          "duration_ms": 2294,
+          "bytes": 1627466
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 481,
+          "links": 3,
+          "duration_ms": 1083,
+          "bytes": 816405
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 481,
+          "links": 3,
+          "duration_ms": 1144,
+          "bytes": 813962
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:needs_browser",
+          "characters": 10,
+          "links": 0,
+          "duration_ms": 165,
+          "bytes": 2431
+        }
+      }
+    },
+    {
+      "kind": "app",
+      "url": "https://squoosh.app/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:needs_browser blood:ok chromium:ok",
+          "characters": 429,
+          "links": 2,
+          "duration_ms": 2390,
+          "bytes": 324515
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 429,
+          "links": 2,
+          "duration_ms": 1198,
+          "bytes": 153500
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 429,
+          "links": 2,
+          "duration_ms": 1223,
+          "bytes": 124367
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:needs_browser",
+          "characters": 429,
+          "links": 2,
+          "duration_ms": 659,
+          "bytes": 19342
+        }
+      }
+    },
+    {
+      "kind": "app",
+      "url": "https://todomvc.com/examples/react/dist/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "http:needs_browser blood:ok",
+          "characters": 739,
+          "links": 14,
+          "duration_ms": 897,
+          "bytes": 336618
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 739,
+          "links": 14,
+          "duration_ms": 947,
+          "bytes": 336478
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 739,
+          "links": 14,
+          "duration_ms": 732,
+          "bytes": 340573
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:needs_browser",
+          "characters": 73,
+          "links": 1,
+          "duration_ms": 298,
+          "bytes": 393
+        }
+      }
+    },
+    {
+      "kind": "app",
+      "url": "https://bsky.app/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "http:needs_browser blood:ok",
+          "characters": 4202,
+          "links": 53,
+          "duration_ms": 6355,
+          "bytes": 3213304
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 4121,
+          "links": 54,
+          "duration_ms": 8901,
+          "bytes": 3198252
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 4539,
+          "links": 63,
+          "duration_ms": 7078,
+          "bytes": 3232700
+        },
+        "http": {
+          "outcome": "empty_page",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:needs_browser",
+          "characters": 0,
+          "links": 0,
+          "duration_ms": 1094,
+          "bytes": 9638
+        }
+      }
+    },
+    {
+      "kind": "government",
+      "url": "https://www.gov.uk/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 5504,
+          "links": 57,
+          "duration_ms": 50,
+          "bytes": 11242
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 5810,
+          "links": 57,
+          "duration_ms": 703,
+          "bytes": 121469
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 5810,
+          "links": 57,
+          "duration_ms": 725,
+          "bytes": 123896
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 5504,
+          "links": 57,
+          "duration_ms": 48,
+          "bytes": 11242
+        }
+      }
+    },
+    {
+      "kind": "government",
+      "url": "https://www.usa.gov/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 4634,
+          "links": 40,
+          "duration_ms": 555,
+          "bytes": 10083
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 4634,
+          "links": 40,
+          "duration_ms": 2642,
+          "bytes": 912523
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 4634,
+          "links": 40,
+          "duration_ms": 2688,
+          "bytes": 921059
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 4634,
+          "links": 40,
+          "duration_ms": 542,
+          "bytes": 10083
+        }
+      }
+    },
+    {
+      "kind": "government",
+      "url": "https://www.nasa.gov/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 10319,
+          "links": 203,
+          "duration_ms": 204,
+          "bytes": 48529
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 10334,
+          "links": 203,
+          "duration_ms": 1502,
+          "bytes": 879629
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 10334,
+          "links": 203,
+          "duration_ms": 1510,
+          "bytes": 1062720
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 10319,
+          "links": 203,
+          "duration_ms": 228,
+          "bytes": 48529
+        }
+      }
+    },
+    {
+      "kind": "government",
+      "url": "https://www.canada.ca/en.html",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 4814,
+          "links": 59,
+          "duration_ms": 6099,
+          "bytes": 10392
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 4986,
+          "links": 60,
+          "duration_ms": 13185,
+          "bytes": 663866
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 13622,
+          "links": 299,
+          "duration_ms": 10762,
+          "bytes": 689212
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 4814,
+          "links": 59,
+          "duration_ms": 5073,
+          "bytes": 10397
+        }
+      }
+    },
+    {
+      "kind": "government",
+      "url": "https://www.india.gov.in/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 1266,
+          "links": 13,
+          "duration_ms": 269,
+          "bytes": 42274
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 1266,
+          "links": 13,
+          "duration_ms": 996,
+          "bytes": 57093
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 1266,
+          "links": 13,
+          "duration_ms": 1047,
+          "bytes": 58708
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 1266,
+          "links": 13,
+          "duration_ms": 200,
+          "bytes": 42274
+        }
+      }
+    },
+    {
+      "kind": "government",
+      "url": "https://www.service-public.fr/",
+      "reads": {
+        "auto": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 4579,
+          "links": 88,
+          "duration_ms": 1886,
+          "bytes": 21370
+        },
+        "blood": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "blood",
+          "attempts": "blood:ok",
+          "characters": 5342,
+          "links": 89,
+          "duration_ms": 6857,
+          "bytes": 787404
+        },
+        "chromium": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "chromium",
+          "attempts": "chromium:ok",
+          "characters": 5342,
+          "links": 89,
+          "duration_ms": 6100,
+          "bytes": 720170
+        },
+        "http": {
+          "outcome": "ok",
+          "status": 200,
+          "engine": "http",
+          "attempts": "http:ok",
+          "characters": 4579,
+          "links": 88,
+          "duration_ms": 1873,
+          "bytes": 21371
+        }
+      }
+    }
+  ]
+}
