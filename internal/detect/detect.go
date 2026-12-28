@@ -1,0 +1,111 @@
+// Package detect tells a real page from an empty shell that needs a browser, and from a refusal.
+package detect
+
+import (
+	"net/http"
+	"net/url"
+	"regexp"
+	"unicode/utf8"
+
+	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/page"
+)
+
+var needsScripts = regexp.MustCompile(`(?i)(enable|requires?|activate|turn on|without|need)\b.{0,40}\b(javascript|js)\b|javascript.{0,40}\b(disabled|required|enabled)`)
+
+// Shell reports whether the page has scripts but next to nothing to read, so that a browser is
+// likely to show more. A short page without scripts is just a short page.
+func Shell(s page.Shape) bool {
+	if s.Scripts == 0 {
+		return false
+	}
+	length := utf8.RuneCountInString(s.Text)
+	switch {
+	case s.EmptyRoot && length < 1000 && s.Links < 15:
+		return true
+	case length < 200 && s.Links < 5:
+		return true
+	case length < 600 && s.Links < 5 && (needsScripts.MatchString(s.NoScript) || needsScripts.MatchString(s.Text)):
+		return true
+	}
+	return false
+}
+
+// A challenge page is short. The same words in a long article mean nothing.
+const maxRefusalText = 1500
+
+var (
+	challengeSources = regexp.MustCompile(`captcha-delivery\.com|/cdn-cgi/challenge-platform/.*(orchestrate|h/[bg]/)|challenges\.cloudflare\.com|geo\.captcha|px-cloud\.net|px-captcha|awswaf\.com|token\.awswaf|_incapsula_resource|hcaptcha\.com|/recaptcha/|arkoselabs\.com|funcaptcha|perfdrive\.com|/sorry/index|friendlycaptcha`)
+	challengeTitle   = regexp.MustCompile(`(?i)^(just a moment|attention required|security check|are you (a )?(human|robot)|robot check|verify(ing)? (you are|that you|your|you're)|human verification|captcha|bot verification|checking your browser|one more step|please wait\.\.\.|ddos-guard|vercel security checkpoint|pardon our interruption)`)
+	challengeText    = regexp.MustCompile(`(?i)(verify|confirm|prove|make sure|check(ing)?)( that)? (you are|you're|you’re|if you are|your browser)\b.{0,40}\b(human|robot|bot|secure|before accessing)|complete the (captcha|security check)|enter the characters you see|unusual traffic from your|press (&|and) hold|i(’|'| a)m not a robot`)
+	refusalTitle     = regexp.MustCompile(`(?i)^(access (to this page has been )?denied|access restricted|403\b|forbidden|request (rejected|blocked)|blocked$|you have been blocked|error 10(05|06|09|10|15|20))|been blocked`)
+	refusalText      = regexp.MustCompile(`(?i)(access (to this (page|site|website) )?(is|has been|was) (denied|blocked|restricted)|you don(’|')t have permission to access|you have been blocked|your (ip|request|access) (address )?(has been|was|is) (blocked|denied)|request unsuccessful\. incapsula|the requested url was rejected|automated (access|requests|traffic)[^.]{0,60}(not allowed|prohibited|blocked|denied))`)
+	loginPath        = regexp.MustCompile(`(?i)(^|[/._-])(log-?in|sign-?in|signon|sso|auth|authorize|authenticate|account/login)([/._?-]|$)`)
+)
+
+// Refusal returns why a site did not give us the page, or nil if it did. s is nil when the body is
+// not HTML.
+func Refusal(requested, final *url.URL, status int, header http.Header, s *page.Shape) *fault.Error {
+	if header.Get("Cf-Mitigated") == "challenge" || header.Get("X-Amzn-Waf-Action") != "" || header.Get("X-Vercel-Mitigated") == "challenge" {
+		return captcha()
+	}
+	if s != nil && isChallenge(*s, status) {
+		return captcha()
+	}
+	switch {
+	case status == http.StatusUnauthorized:
+		return fault.New(fault.LoginRequired, "the page needs an account")
+	case status == http.StatusTooManyRequests:
+		return fault.New(fault.RateLimited, "the site asks us to slow down")
+	case status == http.StatusForbidden || status == http.StatusUnavailableForLegalReasons || status == 999:
+		return fault.New(fault.Blocked, "the site refused us with status %d", status)
+	}
+	if s != nil && isRefusal(*s) {
+		return fault.New(fault.Blocked, "the site refused us")
+	}
+	if status >= 400 {
+		e := fault.New(fault.HTTPError, "the site answered %d", status)
+		e.Retryable = status >= 500 || status == http.StatusRequestTimeout
+		return e
+	}
+	if s != nil && s.Password && final.Path != requested.Path && loginPath.MatchString(final.Path) {
+		return fault.New(fault.LoginRequired, "the site sent us to a login page")
+	}
+	return nil
+}
+
+func captcha() *fault.Error {
+	return fault.New(fault.Captcha, "the site wants proof that a person is asking")
+}
+
+func isShort(s page.Shape) bool { return len(s.Text) < maxRefusalText && s.Links < 15 }
+
+func isChallenge(s page.Shape, status int) bool {
+	if !isShort(s) {
+		return false
+	}
+	signs := 0
+	if challengeTitle.MatchString(s.Title) {
+		signs++
+	}
+	if challengeText.MatchString(s.Text) || challengeText.MatchString(s.NoScript) {
+		signs++
+	}
+	for _, source := range s.Sources {
+		if challengeSources.MatchString(source) {
+			signs++
+			break
+		}
+	}
+	// Plenty of ordinary short pages have one sign, such as a contact form with a CAPTCHA.
+	refused := status == 403 || status == 429 || status == 503 || status == 405 || status == 202
+	return signs >= 2 || (signs == 1 && refused)
+}
+
+func isRefusal(s page.Shape) bool {
+	if !isShort(s) || len(s.Text) > 800 {
+		return false
+	}
+	return refusalTitle.MatchString(s.Title) && (len(s.Text) < 300 || refusalText.MatchString(s.Text)) ||
+		len(s.Text) < 500 && refusalText.MatchString(s.Text) && s.Links < 5
+}
