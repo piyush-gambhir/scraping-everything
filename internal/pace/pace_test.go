@@ -2,6 +2,7 @@ package pace
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -47,6 +48,29 @@ func TestPerHostAndCancel(t *testing.T) {
 		done()
 		if _, err := p.Wait(t.Context(), "a.example", 0); err != nil {
 			t.Error(err)
+		}
+	})
+}
+
+func TestCancelledWaitsLeaveNoGap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := Pacer{Gap: 10 * time.Second, MaxGap: 10 * time.Second, PerHost: 2}
+		done, _ := p.Wait(t.Context(), "a.example", 0)
+		done()
+		start := time.Now()
+		var all sync.WaitGroup
+		for range 30 {
+			all.Go(func() {
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+				defer cancel()
+				if _, err := p.Wait(ctx, "a.example", 0); err == nil {
+					t.Error("a read started too early")
+				}
+			})
+		}
+		all.Wait()
+		if _, err := p.Wait(t.Context(), "a.example", 0); err != nil || time.Since(start) != 10*time.Second {
+			t.Errorf("the next read started after %v, %v", time.Since(start), err)
 		}
 	})
 }

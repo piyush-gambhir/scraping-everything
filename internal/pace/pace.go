@@ -23,6 +23,8 @@ type Pacer struct {
 
 type host struct {
 	slots chan struct{}
+	// turn belongs to the one that reads next. Whoever gives up only passes it on.
+	turn  chan struct{}
 	users int
 	next  time.Time
 }
@@ -41,23 +43,36 @@ func (p *Pacer) Wait(ctx context.Context, name string, crawlDelay time.Duration)
 		<-h.slots
 		p.leave(name, h)
 	}
-
-	p.mu.Lock()
-	start := time.Now()
-	if h.next.After(start) {
-		start = h.next
-	}
-	h.next = start.Add(max(p.Gap, min(crawlDelay, p.MaxGap)))
-	p.mu.Unlock()
-
-	wait := time.NewTimer(time.Until(start))
-	defer wait.Stop()
-	select {
-	case <-wait.C:
-		return done, nil
-	case <-ctx.Done():
+	if err := p.wait(ctx, h, max(p.Gap, min(crawlDelay, p.MaxGap))); err != nil {
 		done()
-		return nil, ctx.Err()
+		return nil, err
+	}
+	return done, nil
+}
+
+func (p *Pacer) wait(ctx context.Context, h *host, gap time.Duration) error {
+	select {
+	case h.turn <- struct{}{}:
+		defer func() { <-h.turn }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	for {
+		p.mu.Lock()
+		now := time.Now()
+		left := h.next.Sub(now)
+		if left <= 0 {
+			h.next = now.Add(gap)
+		}
+		p.mu.Unlock()
+		if left <= 0 {
+			return nil
+		}
+		select {
+		case <-time.After(left):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 }
 
@@ -69,7 +84,7 @@ func (p *Pacer) enter(name string) *host {
 	}
 	h := p.hosts[name]
 	if h == nil {
-		h = &host{slots: make(chan struct{}, max(1, p.PerHost))}
+		h = &host{slots: make(chan struct{}, max(1, p.PerHost)), turn: make(chan struct{}, 1)}
 		p.hosts[name] = h
 	}
 	h.users++
