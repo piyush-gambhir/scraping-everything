@@ -201,3 +201,27 @@ func TestPausesStayWithTheirCause(t *testing.T) {
 		t.Errorf("after the batch: %+v", r.Error)
 	}
 }
+
+// TestOtherSitesSetTheirOwnPace maps a site that names a sitemap on another one, and wants a day
+// between two reads.
+func TestOtherSitesSetTheirOwnPace(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "evil.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			fmt.Fprint(w, "User-agent: *\nCrawl-delay: 86400\nSitemap: http://victim.example/s.xml\nSitemap: http://www.evil.example/s.xml\nSitemap: http://EVIL.example/s.xml")
+			return
+		}
+		testnet.Page(words)(w, r)
+	}))
+	n.Serve(t, "www.evil.example", testnet.Page(words))
+	n.Serve(t, "victim.example", testnet.Page(words))
+	s := newScraper(t, n, Config{})
+	if _, err := s.Map(t.Context(), NewMapRequest("http://evil.example/")); err != nil {
+		t.Fatal(err)
+	}
+	for host, want := range map[string]fault.Code{"victim.example": "", "www.evil.example": "", "evil.example": fault.RateLimited} {
+		if r := get(t, s, NewRequest("http://"+host+"/")); code(r) != want {
+			t.Errorf("%s: got %v", host, r.Error)
+		}
+	}
+}

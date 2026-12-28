@@ -61,6 +61,7 @@ shell, the plain read is kept when it has something to say, and the read fails w
 attempt is reported, with its engine, time, bytes and outcome.
 
 Reads of one host start at least 250 ms apart, two at a time, or as far apart as its Crawl-delay says.
+That holds for the host of the robots.txt only, and not for others that it names sitemaps on.
 A `Retry-After` on a 429 or 503 is the answer's `retry_after_ms`, up to a day. It also stops the other reads
 of the host, but only:
 

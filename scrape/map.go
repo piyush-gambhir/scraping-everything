@@ -76,7 +76,12 @@ func (s *Scraper) Map(ctx context.Context, req MapRequest) (*MapResult, error) {
 		return fail(err)
 	}
 	sitemap.Walk(ctx, sitemaps, func(ctx context.Context, u *url.URL) []byte {
-		turn, err := s.pacer.Wait(ctx, u.Hostname(), pace.Lane{Caller: out}, rules.CrawlDelay)
+		// A site can name sitemaps on any other, and only speaks for itself.
+		delay := time.Duration(0)
+		if strings.EqualFold(u.Hostname(), start.Hostname()) {
+			delay = rules.CrawlDelay
+		}
+		turn, err := s.pacer.Wait(ctx, u.Hostname(), pace.Lane{Caller: out}, delay)
 		if err != nil {
 			return nil
 		}
