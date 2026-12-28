@@ -53,3 +53,23 @@ func TestTheLogNamesTheCause(t *testing.T) {
 		t.Errorf("%v, and the log says %q", r.Error, out.String())
 	}
 }
+
+func TestNewWarnsWithoutAWorker(t *testing.T) {
+	var out strings.Builder
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
+	for _, tc := range []struct {
+		worker []string
+		warns  bool
+	}{{nil, true}, {testWorker, false}} {
+		out.Reset()
+		s, err := New(Config{Worker: tc.worker})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Close()
+		if strings.Contains(out.String(), "Worker") != tc.warns {
+			t.Errorf("with %q: %q", tc.worker, out.String())
+		}
+	}
+}

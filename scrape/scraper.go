@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"runtime"
@@ -144,6 +145,9 @@ func New(c Config) (*Scraper, error) {
 		memory: places.New(memory(c.Concurrency)),
 		// A sitemap is much larger than a page.
 		maps: make(chan struct{}, max(1, c.Concurrency/2)),
+	}
+	if len(c.Worker) == 0 {
+		slog.Warn("scrape.Config.Worker is not set, so a hostile page can keep this process busy after its time is up")
 	}
 	s.direct = egress.Route{Guard: s.guard}.Transport()
 	if c.ChromiumPath != "" {

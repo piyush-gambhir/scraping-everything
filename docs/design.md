@@ -94,7 +94,7 @@ started with the argument `worker`. That is what makes `timeout_ms` and cancella
 - The Go package is also used inside other programs, where running the host program again would be wrong. There
   `Config.Worker` names the command, for example `{"/usr/local/bin/scrape", "worker"}`. Without it
   the work is done in the host's process: the limits on the work still count, but a page that is slow in a
-  way we did not think of can go on after its time is up.
+  way we did not think of can go on after its time is up, and its memory is not limited. `New` logs a warning then.
 
 ## Network safety
 
