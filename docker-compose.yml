@@ -4,6 +4,8 @@ services:
     build: .
     image: scrape
     restart: unless-stopped
+    # The program gives running reads 20 seconds to finish.
+    stop_grace_period: 25s
     ports: ['127.0.0.1:8080:8080']
     environment:
       SCRAPE_TOKEN: ${SCRAPE_TOKEN:?set SCRAPE_TOKEN in .env}

@@ -11,7 +11,8 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
 | Part | Language | Why |
 | --- | --- | --- |
 | Engine, CLI, API, MCP, Lambda | Go | One small static binary, cheap concurrency, and full control of every outgoing connection |
-| Client library, docs | TypeScript | The products that call it are TypeScript |
+| Client library | TypeScript | The products that call it are TypeScript |
+| Docs | Markdown | They are read where the code is |
 
 ## Layout
 
@@ -25,27 +26,34 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
     internal/page/         HTML to content
     internal/detect/       "needs a browser" and "blocked" decisions
     internal/crawl/ internal/llm/ internal/server/ internal/mcp/
+    internal/fault/        error codes, shared by every layer
+    internal/schema/       Go types as JSON Schema, for openapi.json and MCP
+    internal/testnet/      a pretend internet for the tests
     clients/typescript/    @scraping-everything/client, no runtime dependencies
+    docs/                  the guide, and this file
     bench/                 comparison of the engines on real sites
+    docker/                seccomp profile and smoke test for the images
 
 Add an internal package only when it has a job. Prefer the standard library, then the listed
-dependencies: chromedp (or its cdproto), goquery, html-to-markdown v2, go-readability v2 or
-go-trafilatura, robotstxt, the official MCP Go SDK, aws-lambda-go, the official Anthropic and OpenAI
-Go SDKs, brotli and zstd decoders, a JSON Schema validator.
+dependencies: goquery, html-to-markdown v2, go-readability v2, robotstxt, the official MCP Go SDK and its
+JSON Schema package, aws-lambda-go, the official Anthropic and OpenAI Go SDKs, brotli and zstd decoders,
+golang.org/x/net. The browsers need so few DevTools commands that the driver is our own.
 
 ## How a page is read (`render: auto`)
 
 1. Check the URL, then robots.txt. A refusal ends the read with `robots_disallowed`.
 2. Plain HTTP download.
-3. If the page is a scripted shell (scripts present, very little text, few or no links), open it in a
-   browser: Blood Browser if installed, else Chromium.
+3. If the page is a scripted shell (scripts present, very little text, few or no links) or only sends the
+   reader on with a meta refresh, open it in a browser: Blood Browser if it is turned on, else Chromium.
+   A short page without scripts is never a shell.
 4. If Blood Browser fails, crashes, times out or its page is still a shell, open it in Chromium.
 5. With `proxy: auto` and a proxy configured, retry through it only when the direct read was refused
    by address (403, 429, connection reset) or when `country` is set. `robots_disallowed`, 404, 401 and
    CAPTCHA pages never trigger a proxy.
 
-The best complete read wins. If a browser adds nothing, the plain read is kept. Every attempt is
-reported, with its engine, time, bytes and reason.
+The best complete read wins. If a browser adds nothing, the plain read is kept. If no browser could open a
+shell, the plain read is kept when it has something to say, and the read fails when it has not. Every
+attempt is reported, with its engine, time, bytes and outcome.
 
 We identify ourselves with an honest default user agent. There is no fingerprint spoofing, CAPTCHA
 solving or stealth. A site that says no gets `blocked`.
@@ -61,8 +69,10 @@ This is the most important part of the program.
   rebinding cannot pass. Every redirect is checked again. Credentials headers are dropped across origins.
 - Browsers never get a direct route. The engine starts `internal/egress` on loopback and points both
   browsers at it, with loopback bypass, QUIC and WebRTC UDP disabled. Page scripts, images and redirects
-  all pass the same check. The listener needs a per-start secret where the browser supports it.
-- With an upstream proxy, the target is resolved and checked here before the request is handed over.
+  all pass the same check. The listener needs a password that is
+  new for each read, so it also knows which read a connection belongs to.
+- With an upstream proxy, the target is resolved and checked here before the request is handed over. The
+  proxy gets the name, so what it then finds is up to its own network.
   The proxy's own address is operator configuration and may be private.
 - Limits: bytes, decompressed bytes, redirects, total time, concurrent reads, per-host pace.
 - Browser contexts are per read: no shared cookies, storage or cache. Chromium's sandbox stays on
@@ -74,12 +84,13 @@ This is the most important part of the program.
 
 ## Browsers
 
-Both run headless and are driven over the DevTools protocol through one interface. Unwanted downloads
+Both run headless and are driven over the DevTools protocol through one driver. It talks over a pipe, so no
+port is open. A process opens one page at a time. Unwanted downloads
 (images, media, fonts) are blocked unless a screenshot is asked for. Processes are pooled, recycled
 after a number of pages, killed with their children on timeout, and never outlive the program.
 
-Blood Browser is pre-alpha: it is optional, its version is pinned with a SHA-256, and the program
-works without it.
+Blood Browser is pre-alpha and has no sandbox. It is only used when `SCRAPE_BLOOD_PATH` is set, which the
+images do. They pin its version with a SHA-256, and the program works without it.
 
 ## Request
 
@@ -97,10 +108,10 @@ works without it.
 | `country` | none | Two-letter code, sent to the proxy template; needs a proxy |
 | `wait_for` | none | CSS selector to wait for in a browser |
 | `scroll` | `false` | Scroll to the end to load more, within limits |
-| `headers` | none | Extra request headers. Hop-by-hop, Host and proxy headers are refused |
+| `headers` | none | Extra request headers for the page's own origin. Hop-by-hop, Host, User-Agent and proxy headers are refused |
 | `respect_robots` | `true` | Turn off only for sites you own |
-| `timeout_ms` | `30000` | 1000 to 120000, for the whole read |
-| `max_bytes` | `5000000` | Up to 20000000 per page |
+| `timeout_ms` | `30000` | 1000 to 120000, for the whole read. In a crawl or batch it starts when the page's turn comes |
+| `max_bytes` | `5000000` | Up to 20000000 per page. A longer page is cut and marked `truncated`; longer JSON is `too_large` |
 | `max_age_ms` | `0` | Accept an in-memory copy up to this old |
 
 ## Result
@@ -117,11 +128,16 @@ works without it.
 
 A page that cannot be read is still HTTP 200 with `ok: false` and
 `error: {code, message, retryable}`. A bad request is 400, no or wrong token 401, too busy 429 with
-Retry-After. Codes: `invalid_url`, `address_not_allowed`, `robots_disallowed`, `robots_unavailable`,
+Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `invalid_request`,
+`unauthorized`, `forbidden` (a server without a token was called by a name that is not loopback),
+`not_found`, `too_busy`, `too_large`.
+
+An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error codes are `invalid_url`, `address_not_allowed`, `robots_disallowed`, `robots_unavailable`,
 `dns_failed`, `connect_failed`, `tls_failed`, `timeout`, `too_large`, `too_many_redirects`,
 `http_error`, `blocked`, `captcha`, `login_required`, `rate_limited`, `empty_page`,
 `unsupported_content`, `browser_unavailable`, `browser_failed`, `proxy_unavailable`, `proxy_failed`,
-`cancelled`, `internal`.
+`cancelled`, `internal`. Only `extract` also has `model_unavailable` (no key or model is set up) and
+`model_failed` (the provider refused, failed or stopped early).
 
 `metadata`: `title`, `description`, `canonical`, `language`, `robots`, `noindex`, `author`,
 `published_at`, `modified_at`, `site_name`, `image`, `favicon`, `open_graph`, `twitter`, `alternates`,
@@ -131,16 +147,27 @@ Retry-After. Codes: `invalid_url`, `address_not_allowed`, `robots_disallowed`, `
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST /v1/extract` | A scrape request plus `schema` (JSON Schema), optional `instructions`, `provider`, `model`. Returns `data`, `valid`, `problems`, `page` and token `usage` |
-| `POST /v1/map` | `url`, `limit`, `search`, `include_subdomains`. Lists a site's addresses from robots.txt, sitemaps and the home page |
-| `POST /v1/crawl` | A scrape request plus `limit`, `max_depth`, `include`, `exclude`, `include_subdomains`. Streams one JSON result per line, then a summary line |
+| `POST /v1/extract` | A scrape request plus `schema` (JSON Schema), optional `instructions`, `provider`, `model`. Returns `ok`, `data`, `valid`, `problems`, `page`, `usage` (`provider`, `model`, `input_tokens`, `output_tokens`) and `error`. `data` is null unless it matches the schema |
+| `POST /v1/map` | `url`, `limit`, `search`, `include_subdomains`. Lists a site's addresses from robots.txt, sitemaps and the home page. Returns `ok`, `url`, `urls`, `truncated` and `error` |
+| `POST /v1/crawl` | A scrape request plus `limit`, `max_depth`, `include`, `exclude`, `include_subdomains`. Streams one JSON result per line, each with its `depth` (links away from the first page), then a summary line |
 | `POST /v1/batch` | `urls` (up to 1000) plus scrape options. Streams results per line as they finish, each with its `index` |
 | `GET /healthz` `GET /readyz` `GET /metrics` `GET /openapi.json` | Operations |
 
+`include` and `exclude` are patterns for the path and query, in which `*` stands for anything. The summary
+line of a crawl is
+
+    {"summary": {"pages": 7, "ok": 6, "failed": 1, "found": 9, "limit_reached": false,
+                 "duration_ms": 5120, "bytes": 201332, "proxy_bytes": 0}}
+
+Lambda is called directly with `{"path": "/v1/scrape", "body": {...}}` and returns the JSON of that endpoint. A
+stream comes back as an array. A refused request comes back as
+`{"status": 400, "error": {code, message, retryable}}`, and so does an answer over 5.5 MB, with status 413.
+
 Streams stop work when the caller disconnects. There is no job store: the caller keeps the results.
 
-Extraction providers: `anthropic` (default model `claude-haiku-5-5`), `openai` and `openai_compatible`
-(base URL set by the operator, never by a request). Page text is untrusted: it is passed as data, the
+Extraction providers: `anthropic` (the default, with model `claude-haiku-5-5`), `openai` and
+`openai_compatible` (base URL set by the operator, never by a request). The last two use `SCRAPE_LLM_MODEL`
+unless the request names a model. MCP offers `extract` when any provider is set up. Page text is untrusted: it is passed as data, the
 model gets no tools, and the output is only accepted if it matches the schema.
 
 ## Configuration
@@ -148,8 +175,9 @@ model gets no tools, and the output is only accepted if it matches the schema.
 Environment variables, each with a CLI flag except secrets: `SCRAPE_LISTEN`, `SCRAPE_TOKEN`,
 `SCRAPE_CONCURRENCY`, `SCRAPE_BROWSERS`, `SCRAPE_BLOOD_PATH`, `SCRAPE_CHROMIUM_PATH`,
 `SCRAPE_CHROMIUM_NO_SANDBOX`, `SCRAPE_PROXY_URL` (may hold `{country}` and `{session}`),
+`SCRAPE_PROXY_COUNTRY` (for `{country}` when a request names none; required if the address holds it),
 `SCRAPE_PROXY_MAX_BYTES` (stop using the proxy after this many bytes per process),
-`SCRAPE_USER_AGENT`, `SCRAPE_ALLOWED_PORTS`, `SCRAPE_ALLOW_PRIVATE_NETWORKS`, `SCRAPE_CACHE_BYTES`,
+`SCRAPE_USER_AGENT`, `SCRAPE_ALLOWED_PORTS` (besides 80 and 443), `SCRAPE_ALLOW_PRIVATE_NETWORKS`, `SCRAPE_CACHE_BYTES`,
 `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `SCRAPE_LLM_BASE_URL`, `SCRAPE_LLM_API_KEY`, `SCRAPE_LLM_MODEL`.
 
 ## Out of scope

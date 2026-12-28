@@ -4,7 +4,7 @@
   "description": "TypeScript client for the Scraping Everything engine.",
   "license": "MIT",
   "type": "module",
-  "homepage": "https://projects.piyushgambhir.com/scraping-everything/docs/typescript",
+  "homepage": "https://github.com/piyush-gambhir/scraping-everything/blob/main/docs/typescript.md",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/piyush-gambhir/scraping-everything.git",

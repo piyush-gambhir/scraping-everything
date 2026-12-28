@@ -13,13 +13,13 @@ You need [Go](https://go.dev/dl/).
 ```bash
 git clone https://github.com/piyush-gambhir/scraping-everything.git
 cd scraping-everything
-go build -o scrape ./cmd/scrape
+go build -o bin/scrape ./cmd/scrape
 ```
 
 Many pages need nothing else. Pages that are built by scripts need Chromium or Chrome on the same machine. This command looks for one and tries it:
 
 ```bash
-./scrape doctor
+bin/scrape doctor
 ```
 
 ### With Docker
@@ -35,7 +35,7 @@ docker build -t scrape .
 ## 2. Read a page
 
 ```bash
-./scrape fetch https://www.iana.org/help/example-domains
+bin/scrape fetch https://www.iana.org/help/example-domains
 ```
 
 With Docker:
@@ -53,7 +53,7 @@ You get the page as Markdown. The [command line](cli.md) page shows what else it
 ## 3. Start the HTTP API
 
 ```bash
-./scrape serve
+bin/scrape serve
 ```
 
 It listens on `127.0.0.1:8080`, so only your own machine can reach it. With Docker, follow [deploy](deploy.md) instead. To let other machines in, read the same page first.

@@ -3,73 +3,64 @@
 [![CI](https://github.com/piyush-gambhir/scraping-everything/actions/workflows/ci.yml/badge.svg)](https://github.com/piyush-gambhir/scraping-everything/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1f6feb.svg)](LICENSE)
 
-Monorepo for Scraping Everything, an LLM-powered web scraping platform.
+Reads web pages and returns clean content: Markdown, text, links, tables, metadata and more. It downloads a
+page first and opens a browser only when the page needs one.
 
-```
-apps/
-  api/   FastAPI: LLM-powered scraping, batch jobs, webhooks, billing
-  web/   Next.js 16: website, docs (/docs) and dashboard
-```
+It is one Go program that you run yourself. It works as a command line tool, an HTTP API, an MCP server for AI
+assistants and an AWS Lambda function. It has no accounts, no database and no hosted version.
 
-[Turborepo](https://turborepo.com) runs the workspace tasks: `pnpm build`, `pnpm lint` and `pnpm typecheck`. `pnpm test:api` runs the API tests.
+## Try it
 
-The web app is a [pnpm workspace](https://pnpm.io/workspaces) member; the API is a Python [uv](https://docs.astral.sh/uv/) project with its own `pyproject.toml`.
-
-## Setup
+You need [Go](https://go.dev/dl/), and Chromium or Chrome for pages that are built by scripts.
 
 ```bash
-# Frontend deps (from repo root)
-pnpm install
+git clone https://github.com/piyush-gambhir/scraping-everything.git
+cd scraping-everything
+go build -o bin/scrape ./cmd/scrape
 
-# Backend deps
-cd apps/api && uv sync
+bin/scrape doctor
+bin/scrape fetch https://go.dev/doc/effective_go
 ```
 
-Copy env templates before running either app:
+Start the API and call it:
 
 ```bash
-cp apps/api/.env.example apps/api/.env
-cp apps/web/.env.example apps/web/.env   # if present
+bin/scrape serve
+
+curl http://127.0.0.1:8080/v1/scrape \
+  -H 'Content-Type: application/json' \
+  -d '{"url": "https://go.dev/doc/effective_go", "formats": ["markdown", "links"]}'
 ```
 
-## Develop
+Or use Docker, with both browsers inside:
 
 ```bash
-pnpm dev:api    # FastAPI on :8000 (needs Redis; see apps/api README)
-pnpm dev:web    # Next.js on :3000
+docker build -t scrape .
+docker run --rm --security-opt seccomp=docker/seccomp.json scrape fetch https://go.dev/doc/effective_go
 ```
 
-The website and docs run without the API. The dashboard's request builder needs it; other dashboard
-pages show labelled sample data. API docs: http://localhost:8000/docs
+## What it does
 
-## Docker (API stack)
+| | |
+| --- | --- |
+| [Read a page](docs/scrape.md) | Eleven formats, CSS selectors, screenshots |
+| [Fill in a JSON Schema](docs/extract.md) | With Anthropic, OpenAI or a compatible service, using your key |
+| [Read many pages](docs/map-crawl-batch.md) | List a site, follow its links, or send a list |
+| [Stay out of your network](docs/network-safety.md) | Private and cloud metadata addresses are refused, in browsers too |
 
-From `apps/api`:
+It respects `robots.txt` and says who it is. It does not solve CAPTCHAs, get around bot detection or sign in.
+Some sites will refuse it, and it tells you which: every result lists what was tried and what happened.
 
-```bash
-make up         # postgres, redis, prometheus, grafana + API
-make start-dev  # local uvicorn with reload (no Docker for the app itself)
-```
+## Read more
 
-## Deploy
-
-Manual deploy scripts (also wired as disabled-by-default GitHub Actions):
-
-```bash
-pnpm deploy:api production   # Docker Hub — apps/api
-pnpm deploy:web production   # Vercel — apps/web
-```
-
-See `apps/api/.env.deploy.example` and `apps/web/.env.deploy.example`.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in [SECURITY.md](SECURITY.md).
+- [Documentation](docs/README.md)
+- [TypeScript client](docs/typescript.md)
+- [API description](openapi.json) (OpenAPI 3.1)
+- [How the engines compare](bench/README.md) on public sites
+- [Security](SECURITY.md): read this before you put it on a server
+- [Contributing](CONTRIBUTING.md)
 
 ## License
 
-[MIT](LICENSE)
-
-## History
-
-Git history from the original `the-scraping-project` (API) and `the-scraping-project-fe` (web) repos is preserved under `apps/api` and `apps/web`.
+[MIT](LICENSE). The images also hold [Chromium](https://www.chromium.org/) and
+[Blood Browser](https://github.com/context-dot-dev/blood-browser), which have licenses of their own.

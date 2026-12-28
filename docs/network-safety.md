@@ -34,7 +34,7 @@ There is a limit on size, also after decompression, on redirects, on time, on re
 For local development only:
 
 ```bash
-./scrape fetch http://localhost:3000 --allow-private-networks --allowed-ports 3000
+bin/scrape fetch http://localhost:3000 --allow-private-networks --allowed-ports 3000
 ```
 
 `serve` refuses this setting when other machines can reach it. The Lambda function always refuses it.

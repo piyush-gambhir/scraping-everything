@@ -32,9 +32,11 @@ claude mcp add scrape -- /usr/local/bin/scrape mcp
 | `scrape` | Reads one page |
 | `map` | Lists the pages of a site |
 | `crawl` | Reads several pages of a site, up to 50 |
-| `extract` | Fills in a JSON Schema from a page. Only there if `ANTHROPIC_API_KEY` is set, because it costs money |
+| `extract` | Fills in a JSON Schema from a page. Only there if a [model provider](extract.md) is set up, because it costs money |
 
 Long texts are cut so that they fit in a conversation: 50,000 characters for one page and 5,000 for each page of a crawl. The assistant can ask for more.
+
+`extract` uses the first provider that is set up, in this order: `anthropic`, `openai`, `openai_compatible`. The last two also need `SCRAPE_LLM_MODEL`.
 
 ## Keep in mind
 
