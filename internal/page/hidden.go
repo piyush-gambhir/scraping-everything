@@ -298,6 +298,9 @@ var smuggled = regexp.MustCompile(`\x{1F3F4}[\x{E0030}-\x{E0039}\x{E0061}-\x{E00
 // CleanText drops characters that nobody sees and a program reads: tags and runs of characters without a
 // width. One such character by itself has a job in Hindi, Persian and emoji, and tags have one in flags.
 func CleanText(s string) string {
+	if !mayBeSmuggled(s) {
+		return s
+	}
 	return smuggled.ReplaceAllStringFunc(s, func(run string) string {
 		first, size := utf8.DecodeRuneInString(run)
 		switch {
@@ -308,4 +311,32 @@ func CleanText(s string) string {
 		}
 		return ""
 	})
+}
+
+// mayBeSmuggled is a quick look for the characters that smuggled finds. Nearly no text has any.
+func mayBeSmuggled(s string) bool {
+	for i := 0; i+2 < len(s); i++ {
+		// The first two bytes of those characters in UTF-8.
+		switch s[i] {
+		case 0xE1: // 180E
+			if s[i+1] == 0xA0 {
+				return true
+			}
+		case 0xE2: // 200B to 200D, and 2060 to 2064
+			if s[i+1] == 0x80 && s[i+2] <= 0x8D || s[i+1] == 0x81 {
+				return true
+			}
+		case 0xEF: // FE00 to FE0F, and FEFF
+			if s[i+1] == 0xB8 || s[i+1] == 0xBB {
+				return true
+			}
+		case 0xF0: // 1F3F4, a flag
+			if s[i+1] == 0x9F && s[i+2] == 0x8F {
+				return true
+			}
+		case 0xF3: // E0000 and above
+			return true
+		}
+	}
+	return false
 }

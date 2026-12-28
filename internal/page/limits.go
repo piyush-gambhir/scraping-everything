@@ -74,17 +74,21 @@ func openFormatting(source string) int {
 	plain := map[string]int{}
 	open := 0
 	for rest := source; open < most; {
-		m := inline.FindStringSubmatchIndex(rest)
-		if m == nil {
+		start := strings.IndexByte(rest, '<')
+		if start < 0 {
 			break
 		}
-		name, end, closing := strings.ToLower(rest[m[4]:m[5]]), rest[m[6]:m[7]], m[2] != m[3]
-		rest = rest[m[7]:]
-		if closing {
-			continue
+		rest = rest[start+1:]
+		length := 0
+		for length < len(rest) && length <= len("strike") && (rest[length]|0x20 >= 'a' && rest[length]|0x20 <= 'z') {
+			length++
 		}
-		if end == ">" {
+		if length == 0 || length == len(rest) || !formatting[strings.ToLower(rest[:length])] || !strings.ContainsRune("\t\n\f\r />", rune(rest[length])) {
+			continue // also an end tag
+		}
+		if rest[length] == '>' {
 			// The parser keeps no more than three that are the same.
+			name := strings.ToLower(rest[:length])
 			if plain[name]++; plain[name] > 3 {
 				continue
 			}
@@ -92,6 +96,11 @@ func openFormatting(source string) int {
 		open++
 	}
 	return open
+}
+
+var formatting = map[string]bool{
+	"b": true, "big": true, "code": true, "em": true, "font": true, "i": true, "nobr": true, "s": true,
+	"small": true, "strike": true, "strong": true, "tt": true, "u": true,
 }
 
 func restore(root *html.Node) {

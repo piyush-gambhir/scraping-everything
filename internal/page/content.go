@@ -115,11 +115,23 @@ func removeBoilerplate(body *goquery.Selection) {
 			s.Remove()
 		}
 	})
+	// Most names are on a page many times.
+	known := map[string][2]bool{}
+	look := func(name string) (tool, any bool) {
+		is, ok := known[name]
+		if !ok {
+			is[0] = consentTool.MatchString(name)
+			is[1] = is[0] || notice.MatchString(name)
+			known[name] = is
+		}
+		return is[0], is[1]
+	}
 	body.Find("[id], [class]").Each(func(_ int, s *goquery.Selection) {
-		id, class := s.AttrOr("id", ""), s.AttrOr("class", "")
-		tool := consentTool.MatchString(id) || consentTool.MatchString(class)
-		if !tool && !notice.MatchString(id) && !notice.MatchString(class) {
+		tool, any := look(s.AttrOr("id", ""))
+		if toolClass, anyClass := look(s.AttrOr("class", "")); !any && !anyClass {
 			return
+		} else {
+			tool = tool || toolClass
 		}
 		if s.Is("body, main, article") || s.Find("h1, main, article").Length() > 0 || !tool && size(s) > 3000 {
 			return
