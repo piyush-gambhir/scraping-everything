@@ -1,15 +1,2 @@
 packages:
-  - 'web'
   - 'clients/*'
-
-overrides:
-  postcss@>=8.0.0 <8.5.23: 8.5.23
-  zod@>=4.0.0 <4.6.7: 4.6.7
-
-allowBuilds:
-  esbuild: true
-  unrs-resolver: true
-  workerd: true
-
-minimumReleaseAgeExclude:
-  - zod@4.6.7

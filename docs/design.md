@@ -11,7 +11,7 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
 | Part | Language | Why |
 | --- | --- | --- |
 | Engine, CLI, API, MCP, Lambda | Go | One small static binary, cheap concurrency, and full control of every outgoing connection |
-| Client library, website, docs | TypeScript | The products that call it are TypeScript |
+| Client library, docs | TypeScript | The products that call it are TypeScript |
 
 ## Layout
 
@@ -26,7 +26,6 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
     internal/detect/       "needs a browser" and "blocked" decisions
     internal/crawl/ internal/llm/ internal/server/ internal/mcp/
     clients/typescript/    @scraping-everything/client, no runtime dependencies
-    web/                   website and docs
     bench/                 comparison of the engines on real sites
 
 Add an internal package only when it has a job. Prefer the standard library, then the listed
