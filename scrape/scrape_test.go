@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"runtime"
 	"slices"
@@ -162,6 +163,82 @@ func TestScrapeFormats(t *testing.T) {
 		if r := get(t, s, NewRequest("http://shop.example"+path)); r.OK || code(r) != want || r.Markdown != nil {
 			t.Errorf("%s: got %+v", path, r)
 		}
+	}
+}
+
+// warned lists the codes of the warnings.
+func warned(r *Result) string {
+	var codes []string
+	for _, w := range r.Warnings {
+		codes = append(codes, w.Code)
+	}
+	return strings.Join(codes, " ")
+}
+
+func TestWarnings(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", http.HandlerFunc(testnet.Page("%s", `<h1>Shops</h1>`+strings.Repeat(`<h2><a href="/leeds">Leeds</a></h2><p>Mill Street</p>`, 50))))
+	s := newScraper(t, n, Config{})
+	r := get(t, s, NewRequest("http://a.example/"))
+	if got := warned(r); got != "main_content_fallback" {
+		t.Errorf("got %q", got)
+	}
+	r = get(t, s, NewRequest("http://nowhere.example/"))
+	if r.OK || r.Warnings == nil {
+		t.Errorf("a failed read has no list of warnings: %+v", r)
+	}
+}
+
+// askModel sends an extraction to a pretend model and returns what the model got.
+func askModel(t *testing.T, n *testnet.Net, c Config, url string) string {
+	t.Helper()
+	var asked string
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		asked = string(raw)
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"id":"c","model":"m","choices":[{"message":{"role":"assistant","content":"{}"},"finish_reason":"stop"}]}`)
+	}))
+	defer model.Close()
+	c.LLMBaseURL, c.LLMModel = model.URL, "m"
+	req := NewExtractRequest(url, map[string]any{"type": "object"})
+	req.Provider = "openai_compatible"
+	if r, err := newScraper(t, n, c).Extract(t.Context(), req); err != nil || !r.OK {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	return asked
+}
+
+const footer = `<footer>Call 0113 496 0123<p style="display:none">no-1</p><p class="off">no-2</p></footer>`
+
+func TestExtractReadsTheWholeVisiblePage(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page(`<nav><a href="/x">Menu</a></nav><main>`+words+`</main>`+footer))
+	n.Serve(t, "t.example", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		io.WriteString(w, "Open daily\U000E0068\U000E0069.")
+	}))
+	if got := askModel(t, n, Config{}, "http://a.example/"); !strings.Contains(got, "0113 496 0123") || strings.Contains(got, "no-1") {
+		t.Errorf("the model got %s", got)
+	}
+	if got := askModel(t, n, Config{}, "http://t.example/"); !strings.Contains(got, "Open daily.") {
+		t.Errorf("the model got %s", got)
+	}
+}
+
+func TestExtractLeavesOutWhatAStylesheetHides(t *testing.T) {
+	c := withBrowsers(t)
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page(`<style>.off{display:none}</style><div id="root"></div>
+		<script>document.getElementById("root").innerHTML = %q</script>`, words+footer))
+	if got := askModel(t, n, c, "http://a.example/"); !strings.Contains(got, "0113 496 0123") || strings.Contains(got, "no-") {
+		t.Errorf("the model got %s", got)
+	}
+	req := NewRequest("http://a.example/")
+	req.Formats = []Format{RawHTML}
+	r := get(t, newScraper(t, n, c), req)
+	if !r.OK || !strings.Contains(*r.RawHTML, `<p class="off">no-2`) {
+		t.Errorf("the raw page has changed: %+v", r)
 	}
 }
 
@@ -460,6 +537,94 @@ func TestBrowserLadder(t *testing.T) {
 
 // TestPageThatKeepsMoving opens a page that leaves for a new site every few milliseconds, and gets
 // every robots.txt answered at the same moment.
+// priced is a page with plenty to read whose price comes from a script.
+const priced = words + words + `<p>Price: <span class="price"></span></p>
+	<script>setTimeout(() => { document.querySelector(".price").textContent = "€12.50" }, 300)</script>`
+
+func TestExpect(t *testing.T) {
+	c := withBrowsers(t)
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page("%s", priced))
+	s := newScraper(t, n, c)
+	for name, tc := range map[string]struct {
+		expect   Expect
+		outcomes string
+		missing  []string
+	}{
+		"nothing":              {Expect{}, "http:ok", nil},
+		"there already":        {Expect{Contains: []string{"we bake  BREAD"}, Selectors: []string{"h1"}}, "http:ok", nil},
+		"text of a script":     {Expect{Contains: []string{"€12.50"}}, "http:incomplete chromium:ok", nil},
+		"an element filled in": {Expect{Selectors: []string{".price"}}, "http:incomplete chromium:ok", nil},
+		"never there": {
+			Expect{Contains: []string{"€12.50", "Free delivery"}, Selectors: []string{".vat"}},
+			"http:incomplete chromium:incomplete", []string{"Free delivery", ".vat"},
+		},
+	} {
+		req := NewRequest("http://a.example/")
+		req.Expect = tc.expect
+		r := get(t, s, req)
+		if outcomes(r) != tc.outcomes || r.OK != (tc.missing == nil) {
+			t.Errorf("%s: got %s, %v", name, outcomes(r), r.Error)
+			continue
+		}
+		if !strings.Contains(*r.Markdown, "Bakery") {
+			t.Errorf("%s: the content is gone: %+v", name, r)
+		}
+		if tc.missing != nil && (code(r) != fault.Incomplete || !slices.Equal(r.Error.Missing, tc.missing) || !strings.Contains(*r.Markdown, "€12.50")) {
+			t.Errorf("%s: got %+v, %s", name, r.Error, *r.Markdown)
+		}
+	}
+}
+
+// The browser knows that the menu is hidden, and the plain read does not. That must not make the plain read
+// look like the better one.
+func TestBrowserIsNotJudgedByWhatItLeavesOut(t *testing.T) {
+	c := withBrowsers(t)
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page("%s", `<style>.menu{display:none}</style><div class="menu">`+strings.Repeat("Lamps and shades. ", 100)+`</div>`+words+
+		strings.Repeat(`<div class="skeleton"></div>`, 5)+`<div id="list"></div>
+		<script>document.getElementById("list").textContent = "Three lamps that others looked at. ".repeat(20)</script>`))
+	r := get(t, newScraper(t, n, c), NewRequest("http://a.example/"))
+	if r.Engine != Chromium || !strings.Contains(*r.Markdown, "Three lamps") {
+		t.Errorf("%s read %q", r.Engine, *r.Markdown)
+	}
+}
+
+func TestExpectWithoutABrowser(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page("%s", priced+`<a href="/next">Next</a>`))
+	n.Serve(t, "t.example", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		io.WriteString(w, "Open daily")
+	}))
+	s := newScraper(t, n, Config{CacheBytes: 1 << 20})
+	req := NewRequest("http://a.example/")
+	req.Expect.Contains, req.MaxAgeMS = []string{"€12.50"}, 60_000
+	for range 2 { // and it is not kept
+		if r := get(t, s, req); code(r) != fault.Incomplete || r.Cached || outcomes(r) != "http:incomplete" || r.Markdown == nil {
+			t.Errorf("got %+v, %s", r, outcomes(r))
+		}
+	}
+	req.URL, req.Expect = "http://t.example/", Expect{Contains: []string{"open daily"}, Selectors: []string{"h1"}}
+	if r := get(t, s, req); code(r) != fault.Incomplete || !slices.Equal(r.Error.Missing, []string{"h1"}) || *r.Markdown != "Open daily" {
+		t.Errorf("got %+v", r)
+	}
+
+	// The start page of a crawl need not have what is looked for.
+	crawl := NewCrawlRequest("http://a.example/")
+	crawl.Expect.Contains = []string{"€12.50"}
+	sum, err := s.Crawl(t.Context(), crawl, func(CrawlResult) error { return nil })
+	if err != nil || sum.Pages != 2 {
+		t.Errorf("got %+v, %v", sum, err)
+	}
+	for _, bad := range []Expect{{Contains: []string{" "}}, {Selectors: []string{"div["}}, {Contains: make([]string, 101)}} {
+		req.Expect = bad
+		if _, err := s.Scrape(t.Context(), req); err == nil {
+			t.Errorf("%+v was accepted", bad)
+		}
+	}
+}
+
 func TestPageThatKeepsMoving(t *testing.T) {
 	c := withBrowsers(t)
 	n := testnet.New(t)
@@ -841,6 +1006,35 @@ func TestCrawl(t *testing.T) {
 	stop := errors.New("enough")
 	if _, err = s.Crawl(t.Context(), req, func(CrawlResult) error { return stop }); err != stop {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestCrawlTakesNoLinksFromPagesThatAreNotThere(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			testnet.Page(words+`<a href="/gone">Gone</a> <a href="/account">Account</a> <a href="/old">Old</a>`)(w, r)
+		case "/gone":
+			testnet.Page(`<title>Page not found</title><a href="/from-gone">Shop</a>`)(w, r)
+		case "/account":
+			testnet.Page(`<title>Sign in</title><form><input type="password"></form><a href="/from-login">Help</a>`)(w, r)
+		case "/old":
+			http.Redirect(w, r, "/", http.StatusFound)
+		default:
+			testnet.Page(words)(w, r)
+		}
+	}))
+	got := map[string]fault.Code{}
+	_, err := newScraper(t, n, Config{}).Crawl(t.Context(), NewCrawlRequest("http://a.example/"), func(r CrawlResult) error {
+		got[r.URL] = code(&r.Result)
+		return nil
+	})
+	want := map[string]fault.Code{
+		"http://a.example/": "", "http://a.example/gone": fault.NotFoundPage, "http://a.example/account": fault.LoginRequired, "http://a.example/old": fault.NotFoundPage,
+	}
+	if err != nil || !maps.Equal(got, want) {
+		t.Errorf("got %v, %v", got, err)
 	}
 }
 

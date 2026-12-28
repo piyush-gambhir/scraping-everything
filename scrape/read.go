@@ -22,6 +22,7 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/fetch"
 	"github.com/piyush-gambhir/scraping-everything/internal/llm"
 	"github.com/piyush-gambhir/scraping-everything/internal/pace"
+	"github.com/piyush-gambhir/scraping-everything/internal/page"
 	"github.com/piyush-gambhir/scraping-everything/internal/places"
 	"github.com/piyush-gambhir/scraping-everything/internal/robots"
 	"github.com/piyush-gambhir/scraping-everything/internal/worker"
@@ -87,21 +88,40 @@ type document struct {
 	header      http.Header
 	source      string
 	html        bool // and not plain text or JSON
+	marked      bool // by a browser: what is hidden
 	truncated   bool
 	screenshot  string
+	// missing is what the caller expects and the document lacks.
+	missing []string
 	// answer is what the page holds, if it is HTML.
 	answer *worker.Answer
 }
 
-// score says how much there is to read. It compares two versions of one page.
-func (d *document) score() int {
+// score says how much there is to read, and how much there is at all. It compares two versions of one page.
+func (d *document) score() (seen, all int) {
 	if !d.html {
-		return len(d.source)
+		return len(d.source), len(d.source)
 	}
-	return d.answer.Characters + 20*d.answer.Links
+	seen = d.answer.Characters + 20*d.answer.Links
+	return seen, seen + d.answer.Hidden
 }
 
 func (d *document) shell() bool { return d.html && d.answer.Shell }
+
+// wanting reports whether a browser is likely to bring something that is not here.
+func (d *document) wanting() bool { return d.shell() || len(d.missing) > 0 }
+
+// betterThan compares two versions of one page. The first thing that counts is what the caller expects.
+func (d *document) betterThan(other *document) bool {
+	if len(d.missing) != len(other.missing) {
+		return len(d.missing) < len(other.missing)
+	}
+	// A browser has to add something. Otherwise the page as the site sent it is kept. It may show less
+	// only because it knows more of what is hidden.
+	seen, all := d.score()
+	before, allBefore := other.score()
+	return seen*10 > before*11 || all*10 > allBefore*11 || before == 0
+}
 
 func (d *document) empty() bool {
 	return d.html && d.answer.Characters == 0 && d.answer.Images == 0 && d.screenshot == ""
@@ -117,7 +137,7 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 	if r.who = how.caller; r.who == nil {
 		r.who = r
 	}
-	r.result = &Result{URL: req.URL, FetchedAt: r.started.UTC(), Attempts: []Attempt{}}
+	r.result = &Result{URL: req.URL, FetchedAt: r.started.UTC(), Warnings: []Warning{}, Attempts: []Attempt{}}
 	defer func() { r.finish(r.weight()) }()
 	if s.fromCache(ctx, r) {
 		return r
@@ -203,7 +223,13 @@ func (r *reading) run(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	return r.fill(ctx, doc)
+	if err := r.fill(ctx, doc); err != nil || len(doc.missing) == 0 {
+		return err
+	}
+	// The caller gets the content as well, to see what is there instead.
+	incomplete := fault.New(fault.Incomplete, "the page lacks something that was expected")
+	incomplete.Missing = doc.missing
+	return incomplete
 }
 
 // tooSoon is the error for a site that wants no read yet.
@@ -381,7 +407,7 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 		if err != nil {
 			return nil, err
 		}
-		if !doc.shell() || r.req.Engine == HTTP || r.req.Render == Never {
+		if !doc.wanting() || r.req.Engine == HTTP || r.req.Render == Never || len(rungs) == 0 && !doc.shell() {
 			return doc, nil
 		}
 		if len(rungs) == 0 {
@@ -404,18 +430,17 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 			}
 			continue
 		}
-		// A browser has to add something. Otherwise the page as the site sent it is kept.
-		if best == nil || doc.score()*10 > best.score()*11 || best.score() == 0 {
+		if best == nil || doc.betterThan(best) {
 			best = doc
 		}
-		if !doc.shell() {
+		if !doc.wanting() {
 			break
 		}
 	}
 	switch {
 	case best == nil:
 		return nil, last
-	case best == plain && last != nil:
+	case best == plain && last != nil && plain.shell():
 		return keepShell(plain, last)
 	}
 	return best, nil
@@ -502,6 +527,8 @@ func (r *reading) try(ctx context.Context, engine Engine, route egress.Route, mo
 		}
 	case engine == HTTP && doc.shell():
 		attempt.Outcome = NeedsBrowser
+	case len(doc.missing) > 0:
+		attempt.Outcome = string(fault.Incomplete)
 	}
 	attempt.DurationMS = time.Since(start).Milliseconds()
 	r.result.Attempts = append(r.result.Attempts, attempt)
@@ -520,6 +547,7 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 		if d.answer.Refusal != nil {
 			return d.answer.Refusal
 		}
+		d.missing = d.answer.Missing
 		return nil
 	}
 	if refusal := detect.Refusal(r.url, d.url, d.status, d.header, nil); refusal != nil {
@@ -531,13 +559,15 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 	if d.truncated && strings.Contains(d.contentType, "json") {
 		return fault.New(fault.TooLarge, "the file is larger than max_bytes")
 	}
+	d.missing = append(page.TextLacks(d.source, r.req.Expect.Contains), r.req.Expect.Selectors...)
 	return nil
 }
 
 func (r *reading) job(d *document) *worker.Job {
 	job := &worker.Job{
-		Requested: r.url, URL: d.url, Status: d.status, Header: d.header,
+		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Marked: d.marked,
 		MainContent: r.req.MainContent, Selectors: r.req.Selectors, Follow: r.how.links,
+		Contains: r.req.Expect.Contains, Has: r.req.Expect.Selectors,
 	}
 	for _, f := range r.req.Formats {
 		job.Formats = append(job.Formats, string(f))
@@ -591,7 +621,7 @@ func (r *reading) open(ctx context.Context, engine Engine, route egress.Route) (
 	}
 	// Whatever the browser opened, it shows it as HTML.
 	return &document{
-		url: resp.URL, status: resp.Status, header: resp.Header, contentType: "text/html", source: resp.HTML,
+		url: resp.URL, status: resp.Status, header: resp.Header, contentType: "text/html", source: resp.HTML, marked: resp.Marked,
 		truncated: resp.Truncated, screenshot: resp.Screenshot,
 	}, size, nil
 }
@@ -646,14 +676,14 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	}
 	if !d.html {
 		if r.fillText(d); r.weight() > r.req.maxAnswer() {
-			r.result = &Result{URL: out.URL, FetchedAt: out.FetchedAt, Attempts: out.Attempts, Usage: out.Usage,
+			r.result = &Result{URL: out.URL, FetchedAt: out.FetchedAt, Warnings: out.Warnings, Attempts: out.Attempts, Usage: out.Usage,
 				FinalURL: out.FinalURL, Status: out.Status, ContentType: out.ContentType, Engine: out.Engine}
 			return fault.New(fault.TooLarge, "the file's content is longer than we take on")
 		}
 		return nil
 	}
 	if d.answer.Content == nil {
-		// It looked like a shell, and turned out to be the best there is.
+		// It looked like a shell or lacks something, and turned out to be the best there is.
 		job := r.job(d)
 		job.EvenShell = true
 		var err error
@@ -666,12 +696,16 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	c := d.answer.Content
 	out.Markdown, out.Text, out.HTML, out.Links, out.Images = c.Markdown, c.Text, c.HTML, c.Links, c.Images
 	out.StructuredData, out.Forms, out.Tables, out.Selectors = c.StructuredData, c.Forms, c.Tables, c.Selectors
+	out.Warnings = append(out.Warnings, d.answer.Warnings...)
 	if out.Metadata = c.Metadata; out.Metadata != nil &&
 		strings.Contains(strings.ToLower(strings.Join(d.header.Values("X-Robots-Tag"), ",")), "noindex") {
 		out.Metadata.NoIndex = true
 	}
 	if r.req.wants(RawHTML) {
 		out.RawHTML = &d.source
+		if d.marked {
+			out.RawHTML = new(page.WithoutMarks(d.source))
+		}
 	}
 	if r.req.wants(Screenshot) {
 		out.Screenshot = &d.screenshot
@@ -682,15 +716,16 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 // fillText is fill for plain text, JSON and XML, which have no parts.
 func (r *reading) fillText(d *document) {
 	out := r.result
+	text := page.CleanText(d.source)
 	if r.how.model {
-		r.model, r.cut = worker.Cut(d.source, llm.MaxPage)
+		r.model, r.cut = worker.Cut(text, llm.MaxPage)
 	}
 	for _, format := range r.req.Formats {
 		switch format {
 		case Markdown:
-			out.Markdown = &d.source
+			out.Markdown = &text
 		case Text:
-			out.Text = &d.source
+			out.Text = &text
 		case HTML:
 			out.HTML = new(string)
 		case RawHTML:

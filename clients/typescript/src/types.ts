@@ -19,6 +19,8 @@ export type ErrorCode =
   | "login_required"
   | "rate_limited"
   | "empty_page"
+  | "not_found_page"
+  | "incomplete"
   | "unsupported_content"
   | "browser_unavailable"
   | "browser_failed"
@@ -52,10 +54,15 @@ export type DefaultFormats = readonly ["markdown", "metadata"];
 export interface ReadOptions<F extends readonly Format[] = readonly Format[]> {
   /** Default `["markdown", "metadata"]`. */
   formats?: F;
-  /** Leave out menus, footers and cookie notices. Default `true`. */
+  /** Leave out menus, footers and cookie notices. Default `true`, and `false` for extract. */
   main_content?: boolean;
   /** Names and CSS selectors. Returns the matching texts. */
   selectors?: Record<string, string>;
+  /**
+   * What must be on the page: texts that a visitor sees, and CSS selectors that match something. If a plain read
+   * lacks one, a browser is opened. If it is still missing, the error is `incomplete`.
+   */
+  expect?: { contains?: readonly string[]; selectors?: readonly string[] };
   render?: "auto" | "never" | "always";
   /** Naming one turns the fallback off. */
   engine?: "auto" | Engine;
@@ -106,6 +113,20 @@ export interface PageError {
   retryable: boolean;
   /** How long to wait before the next try, when the site has said so. */
   retry_after_ms?: number;
+  /** What an `incomplete` page lacks, in the words of the request. */
+  missing?: string[];
+}
+
+/**
+ * The content may not be what you expect.
+ *
+ * - `main_content_fallback`: no part of the page is clearly the main one, so the content is all of it without menus.
+ * - `hidden_text_removed`: the page holds text that visitors do not see, which was left out. `count` says how many parts.
+ */
+export interface Warning {
+  code: "main_content_fallback" | "hidden_text_removed";
+  message: string;
+  count?: number;
 }
 
 interface ResultBase {
@@ -115,6 +136,8 @@ interface ResultBase {
   truncated: boolean;
   /** This is a copy from memory. */
   cached: boolean;
+  /** What may be wrong with the content. */
+  warnings: Warning[];
   attempts: Attempt[];
   usage: Usage;
 }
@@ -138,12 +161,14 @@ export type PageRead<F extends readonly Format[] = readonly Format[]> =
     error: null;
   } & Content<F>;
 
-export interface PageFailed extends ResultBase {
+/** Only a page that is `incomplete` comes with content. */
+export interface PageFailed extends ResultBase, Partial<FormatContent> {
   ok: false;
   final_url?: string;
   status?: number;
   content_type?: string;
   engine?: Engine;
+  selectors?: Record<string, string[]>;
   error: PageError;
 }
 

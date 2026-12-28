@@ -60,6 +60,7 @@ const page = (url: string, more: object = {}) => ({
   cached: false,
   markdown: "# Hi",
   metadata: { noindex: false },
+  warnings: [],
   attempts: [],
   usage: { duration_ms: 1, bytes: 1, proxy_bytes: 0 },
   error: null,

@@ -25,13 +25,15 @@ type readFlags struct {
 	maxAge   time.Duration
 }
 
-func addReadFlags(f *flag.FlagSet) *readFlags {
+func addReadFlags(f *flag.FlagSet, fullPage bool) *readFlags {
 	r := &readFlags{options: scrape.DefaultOptions()}
 	o := &r.options
 	o.Selectors, o.Headers = map[string]string{}, map[string]string{}
 	f.StringVar(&r.formats, "formats", "", "what to return, separated by commas: "+formatNames())
-	f.BoolVar(&r.fullPage, "full-page", false, "keep menus, footers and cookie notices")
+	f.BoolVar(&r.fullPage, "full-page", fullPage, "keep menus, footers and cookie notices")
 	f.Func("selector", "`name=css`: return the texts that match a CSS selector. May be repeated", pair(o.Selectors, "="))
+	f.Func("expect", "a `text` that must be on the page. Opens a browser if it is not there at once. May be repeated", list(&o.Expect.Contains))
+	f.Func("expect-selector", "a `css` selector that must match something. May be repeated", list(&o.Expect.Selectors))
 	f.StringVar((*string)(&o.Render), "render", string(o.Render), "open a browser: auto, never or always")
 	f.StringVar((*string)(&o.Engine), "engine", string(o.Engine), "auto, http, blood or chromium")
 	f.StringVar((*string)(&o.Proxy), "proxy", string(o.Proxy), "use the proxy: auto, never or always")
@@ -99,7 +101,7 @@ func fetch(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	read := addReadFlags(f)
+	read := addReadFlags(f, false)
 	asJSON := f.Bool("json", false, "print the whole result")
 	output := f.String("output", "", "write to this file, for example a screenshot")
 	url, err := parseURL(f, args)
@@ -178,7 +180,7 @@ func extract(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	read := addReadFlags(f)
+	read := addReadFlags(f, true)
 	schemaFile := f.String("schema", "", "`file` with the JSON Schema of the data")
 	instructions := f.String("instructions", "", "extra guidance for the model")
 	provider := f.String("provider", "", "anthropic, openai or openai_compatible")
@@ -268,7 +270,7 @@ func crawl(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	read := addReadFlags(f)
+	read := addReadFlags(f, false)
 	req := scrape.NewCrawlRequest("")
 	f.IntVar(&req.Limit, "limit", req.Limit, "the most pages to read")
 	f.IntVar(&req.MaxDepth, "max-depth", req.MaxDepth, "how many links away from the first page to go")
@@ -304,7 +306,7 @@ func batch(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	read := addReadFlags(f)
+	read := addReadFlags(f, false)
 	urls, err := parse(f, args)
 	if err != nil {
 		return err

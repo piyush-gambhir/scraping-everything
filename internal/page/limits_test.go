@@ -105,6 +105,13 @@ func TestHostilePages(t *testing.T) {
 		"one value, many names": {source: `<div itemscope><p itemprop="` + many(50_000, "n%d ") + `">` + long("word ", 100_000) + `</div>`},
 		"items in items":        {source: `<div itemscope>` + long(`<div itemscope itemprop="a b c d e f g h">`, 9) + "<p itemprop=x>text"},
 		"scopes and names":      {source: `<div itemscope>` + long("<div itemprop=b>", 150) + long(`<div itemprop=a itemscope>`, 150) + long("<p itemprop=c>", 60_000)},
+
+		"hidden in hidden":    {source: long(`<div hidden class="slide skeleton">`, 400) + "<h1>x</h1>" + long(`<p hidden class="slide skeleton">x`, 40_000)},
+		"one spoken by many":  {source: "<p>" + long(`<b style="text-indent:-9999px">x</b><!---->`, 200_000)},
+		"parts sent late":     {source: long("<!--$?-->", 20_000) + many(20_000, `<!--$?--><template id="B:%d"></template>`) + many(20_000, `<div hidden id="S:%d">x</div>`)},
+		"parts in each other": {source: many(20_000, `<div hidden id="S:%[1]d"><template id="B:%[1]d"></template></div>`) + "<script>" + many(20_000, `$RC("B:%[1]d","S:%[1]d")`)},
+		"tables in tables":    {source: long("<table><tr><td>", 100) + long("<table><tr><td><ul><li>x</table>", 2_000)},
+		"buttons in headings": {source: long("<h2><button><p>x", 60_000)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer watch(t, 2<<30, 90*time.Second)()

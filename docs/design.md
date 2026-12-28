@@ -32,7 +32,7 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
     internal/testnet/      a pretend internet for the tests
     clients/typescript/    @scraping-everything/client, no runtime dependencies
     docs/                  the guide, and this file
-    bench/                 comparison of the engines on real sites
+    bench/                 comparison of the engines on real sites, and a score of the main content
     docker/                seccomp profile and smoke test for the images
 
 Add an internal package only when it has a job. Prefer the standard library, then the listed
@@ -45,10 +45,11 @@ robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26
 
 1. Check the URL, then robots.txt. A refusal ends the read with `robots_disallowed`.
 2. Plain HTTP download.
-3. If the page is a scripted shell (scripts present, very little text, few or no links) or only sends the
-   reader on with a meta refresh, open it in a browser: Blood Browser if it is turned on, else Chromium.
-   A short page without scripts is never a shell.
-4. If Blood Browser fails, crashes, times out or its page is still a shell, open it in Chromium.
+3. If the page is a scripted shell or only sends the reader on with a meta refresh, open it in a browser:
+   Blood Browser if it is turned on, else Chromium. A shell has scripts, and very little text with few or no
+   links, or less than 1300 characters for 20 scripts or more, or nothing to read but links, or little text while it hides more than twice as much, or at least five
+   empty grey boxes ("skeletons") that keep the place of what a script will bring. A short page without scripts is never a shell. A page that lacks something in `expect` goes to a browser too.
+4. If Blood Browser fails, crashes, times out or its page is still a shell or lacks something in `expect`, open it in Chromium.
 5. With `proxy: auto` and a proxy configured, retry through it only when the direct read was refused
    by address (403, 429, connection reset) or when `country` is set. `robots_disallowed`, 404, 401 and
    CAPTCHA pages never trigger a proxy.
@@ -56,7 +57,7 @@ robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26
 A file whose type is missing or makes no sense is what its first bytes say. One that calls itself a text, and
 begins like a PDF, an archive or another binary file, is `unsupported_content`.
 
-The best complete read wins. If a browser adds nothing, the plain read is kept. If no browser could open a
+The best complete read wins: the one that lacks least of `expect`, then the one with most text, seen or not. If a browser adds nothing, the plain read is kept. If no browser could open a
 shell, the plain read is kept when it has something to say, and the read fails when it has not. Every
 attempt is reported, with its engine, time, bytes and outcome.
 
@@ -71,6 +72,15 @@ of the host, but only:
 
 A read waits up to 30 seconds for its turn. If the site wants a longer pause, or the read has less time, the answer is
 `rate_limited` with `retry_after_ms`, and the site is not asked.
+
+Some sites answer 200 when they do not give us the page. The read fails all the same:
+
+- `not_found_page`: the title or the first `h1` says so, with 404 only as a word by itself, and the page has little
+  text besides links and menus. Or the site sent us from a page's address to its home page.
+- `login_required`: a password field in the page itself, with signing in named by the title, the first `h1` or the
+  address of the form, and little other text.
+
+A crawl takes no links from such pages. It does from an `incomplete` one.
 
 We identify ourselves with an honest default user agent. There is no fingerprint spoofing, CAPTCHA
 solving or stealth. A site that says no gets `blocked`.
@@ -95,6 +105,31 @@ started with the argument `worker`. That is what makes `timeout_ms` and cancella
   `Config.Worker` names the command, for example `{"/usr/local/bin/scrape", "worker"}`. Without it
   the work is done in the host's process: the limits on the work still count, but a page that is slow in a
   way we did not think of can go on after its time is up, and its memory is not limited. `New` logs a warning then.
+
+## Main content
+
+A `main` element or a single `article` is the main part, unless it holds less than a fifth of the text outside
+links, or half of the page. Otherwise go-readability looks for one. Its choice counts only if it keeps half of
+the text outside links, a third of all text and every large table. If not, the content is the whole page without
+menus, footers and notices, with the warning `main_content_fallback`.
+
+Text that visitors do not see never comes out in `markdown`, `text`, `html` or what a model gets, with
+`main_content` on and off. That is text under `hidden`, `aria-hidden`, `display: none`, `visibility: hidden`, zero
+opacity, type of 1 px or less, or a position far off the screen. A browser knows this from the stylesheets and marks
+it before we take the page. A plain read knows only what the HTML itself says. These stay:
+
+- What a visitor can open: closed tabs, folded answers, tooltips and the other slides of a carousel. They are known by their
+  roles, by a button that names them, or by a class such as `accordion`.
+- What waits to fade or slide in: zero opacity together with a transform or transition.
+- In a plain read, a part with the main heading or the `main` element, because it waits for a script.
+- A short text for screen readers next to an `aria-hidden` one, because shops write prices like that.
+
+Runs of characters without a width and tag characters are taken out everywhere but in `raw_html`. This makes it harder
+to slip a model instructions that nobody sees. It does not stop someone who writes them in plain sight.
+
+`bench/content` scores the result by type of page on WCXB. go-trafilatura was compared with it once, on
+28 December 2026. By itself it is better on business pages than go-readability by itself, 0.67 to 0.61 on the
+part kept aside. Behind our rules, which reach 0.73, they are equal. So there is no reason to switch.
 
 ## Network safety
 
@@ -161,8 +196,9 @@ images do. They pin its version with a SHA-256, and the program works without it
 | --- | --- | --- |
 | `url` | required | Page address |
 | `formats` | `["markdown","metadata"]` | `markdown`, `text`, `html` (cleaned), `raw_html`, `links`, `images`, `metadata`, `structured_data`, `forms`, `tables`, `screenshot` |
-| `main_content` | `true` | Leave out menus, footers and cookie notices from `markdown`, `text` and `html` |
+| `main_content` | `true`, for extract `false` | Leave out menus, footers and cookie notices from `markdown`, `text` and `html` |
 | `selectors` | none | Map of name to CSS selector; returns the matching texts |
+| `expect` | none | `contains`: texts that a visitor must see. `selectors`: CSS selectors that must match something that is not empty. Up to 100 together. If one is still missing after the last engine, the error is `incomplete`, `error.missing` lists them, and the content is there all the same |
 | `render` | `auto` | `auto`, `never`, `always` |
 | `engine` | `auto` | `auto`, `http`, `blood`, `chromium`. Naming one turns the fallback off |
 | `proxy` | `auto` | `auto`, `never`, `always` |
@@ -182,20 +218,29 @@ images do. They pin its version with a SHA-256, and the program works without it
       "url": "...", "final_url": "...", "status": 200, "content_type": "text/html",
       "engine": "http", "fetched_at": "RFC 3339", "truncated": false, "cached": false,
       "markdown": "...", "metadata": {...}, ...only the formats asked for...
+      "warnings": [],
       "attempts": [{"engine":"http","proxied":false,"status":200,"outcome":"ok","duration_ms":120,"bytes":48211}],
       "usage": {"duration_ms":131,"bytes":48211,"proxy_bytes":0},
       "error": null
     }
 
 A page that cannot be read is still HTTP 200 with `ok: false` and
-`error: {code, message, retryable, retry_after_ms}`, the last only if the site named a time. A bad request is 400, no or wrong token 401, too busy 429 with
+`error: {code, message, retryable, retry_after_ms, missing}`, the last two only if the site named a time and
+if the page is `incomplete`. A bad request is 400, no or wrong token 401, too busy 429 with
 Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `invalid_request`,
 `unauthorized`, `forbidden` (a server without a token was called by a name that is not loopback),
 `not_found`, `too_busy`, `too_large`.
 
+`warnings` lists what may be wrong with the content, each with a `code`, a `message` and, where it can be counted, a `count`:
+
+| Code | Meaning |
+| --- | --- |
+| `main_content_fallback` | No part of the page is clearly the main one, so the content is all of it without menus, footers and notices |
+| `hidden_text_removed` | The page holds text that visitors do not see. `count` is how many parts were left out |
+
 An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error codes are `invalid_url`, `address_not_allowed`, `robots_disallowed`, `robots_unavailable`,
 `dns_failed`, `connect_failed`, `tls_failed`, `timeout`, `too_large`, `too_many_redirects`,
-`http_error`, `blocked`, `captcha`, `login_required`, `rate_limited`, `empty_page`,
+`http_error`, `blocked`, `captcha`, `login_required`, `rate_limited`, `empty_page`, `not_found_page`, `incomplete`,
 `unsupported_content`, `browser_unavailable`, `browser_failed`, `proxy_unavailable`, `proxy_failed`,
 `cancelled`, `internal`. Only `extract` also has `model_unavailable` (no key or model is set up) and
 `model_failed` (the provider refused, failed or stopped early).
@@ -208,7 +253,7 @@ An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error code
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST /v1/extract` | A scrape request plus `schema` (JSON Schema), optional `instructions`, `provider`, `model`. Returns `ok`, `data`, `valid`, `problems`, `page`, `usage` (`provider`, `model`, `input_tokens`, `output_tokens`) and `error`. `data` is null unless it matches the schema |
+| `POST /v1/extract` | A scrape request plus `schema` (JSON Schema), optional `instructions`, `provider`, `model`. The default of `main_content` is `false` here, because phone numbers, addresses and opening hours are often in the footer. Returns `ok`, `data`, `valid`, `problems`, `page`, `usage` (`provider`, `model`, `input_tokens`, `output_tokens`) and `error`. `data` is null unless it matches the schema |
 | `POST /v1/map` | `url`, `limit`, `search`, `include_subdomains`. Lists a site's addresses from robots.txt, sitemaps and the home page. Returns `ok`, `url`, `urls`, `truncated` and `error` |
 | `POST /v1/crawl` | A scrape request plus `limit`, `max_depth`, `include`, `exclude`, `include_subdomains`. Streams one JSON result per line, each with its `depth` (links away from the first page), then a summary line |
 | `POST /v1/batch` | `urls` (up to 1000) plus scrape options. Streams results per line as they finish, each with its `index` |

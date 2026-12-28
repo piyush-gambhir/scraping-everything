@@ -27,6 +27,8 @@ const (
 	LoginRequired      Code = "login_required"
 	RateLimited        Code = "rate_limited"
 	EmptyPage          Code = "empty_page"
+	NotFoundPage       Code = "not_found_page"
+	Incomplete         Code = "incomplete"
 	UnsupportedContent Code = "unsupported_content"
 	BrowserUnavailable Code = "browser_unavailable"
 	BrowserFailed      Code = "browser_failed"
@@ -44,7 +46,7 @@ const (
 var Codes = []Code{
 	InvalidURL, AddressNotAllowed, RobotsDisallowed, RobotsUnavailable, DNSFailed, ConnectFailed,
 	TLSFailed, Timeout, TooLarge, TooManyRedirects, HTTPError, Blocked, Captcha, LoginRequired,
-	RateLimited, EmptyPage, UnsupportedContent, BrowserUnavailable, BrowserFailed, ProxyUnavailable,
+	RateLimited, EmptyPage, NotFoundPage, Incomplete, UnsupportedContent, BrowserUnavailable, BrowserFailed, ProxyUnavailable,
 	ProxyFailed, Cancelled, Internal, ModelUnavailable, ModelFailed,
 }
 
@@ -55,7 +57,9 @@ type Error struct {
 	Retryable bool   `json:"retryable" jsonschema:"True when the same request may work later"`
 	// RetryAfterMS is how long the site asked us to wait.
 	RetryAfterMS int64 `json:"retry_after_ms,omitempty" jsonschema:"How long to wait before the next try, when the site has said so"`
-	cause        error
+	// Missing is what an Incomplete page lacks, in the words of the request.
+	Missing []string `json:"missing,omitempty" jsonschema:"What an incomplete page lacks, in the words of the request"`
+	cause   error
 }
 
 func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }

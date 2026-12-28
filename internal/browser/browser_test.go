@@ -25,6 +25,7 @@ import (
 
 	"github.com/piyush-gambhir/scraping-everything/internal/egress"
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/page"
 	"github.com/piyush-gambhir/scraping-everything/internal/testnet"
 )
 
@@ -145,6 +146,45 @@ func TestReadsAScriptedPage(t *testing.T) {
 
 // TestPageCannotReachPrivateAddresses opens a page that tries every way out it has. A canary on
 // loopback sees whatever does not go through the proxy.
+func TestMarksWhatIsHidden(t *testing.T) {
+	const source = `<style>.a{display:none}.b{visibility:hidden}.c{opacity:0}.d{font-size:1px}.e{position:absolute;left:-9999px}
+		.f{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.g{visibility:visible}.h{opacity:0;transition:opacity 1s}
+		.z{font-size:0}.z b{font-size:16px}</style>
+		<h1>Bakery</h1><p class=a>no-1</p><p class=b>no-2 <span class=g>yes-1</span> no-3</p><p class=c><b>no-4</b></p><p class=d>no-5</p><p class=e>no-6</p>
+		<p class=f>no-7</p><div class="a" role=tabpanel>yes-2 <i class=a>no-8</i></div><p class=h>yes-3</p><div class=z>no-9<b>yes-4</b></div>
+		<div style="opacity:0">no-10</div><p style="display:none" id=late>yes-5</p><span class=f>€12.50</span><span aria-hidden=true>no-11</span>
+		<form class=a><input name=childNodes><input name=setAttribute>no-12</form><details><summary>More</summary>yes-6</details>
+		<div class="b accordion"><p>yes-7 <b>yes-8</b></p><p class=b>yes-9 <i class=a>no-13</i></p></div><p class=b><b><i>no-14</i></b></p><span class=c role=tooltip>yes-0</span>
+		<script>document.getElementById("late").style.display = "block"</script>`
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page(source))
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		resp, _, err := newPool(t, 1).Read(timeout(t, 30*time.Second), request(n, e, "http://a.example/"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !resp.Marked {
+			t.Fatal("nothing was marked")
+		}
+		p, err := page.ParseRendered(resp.HTML, resp.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := p.Content(false).Text()
+		for _, want := range []string{"Bakery", "yes-1", "yes-2", "yes-3", "yes-4", "yes-5", "yes-6", "yes-7", "yes-8", "yes-9", "yes-0", "€12.50"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("missing %q", want)
+			}
+		}
+		if strings.Contains(text, "no-") {
+			t.Errorf("hidden text came out: %q", text)
+		}
+		if strings.Contains(page.WithoutMarks(resp.HTML), page.HiddenMark) {
+			t.Error("a mark is left in the raw page")
+		}
+	})
+}
+
 func TestPageCannotReachPrivateAddresses(t *testing.T) {
 	eachEngine(t, func(t *testing.T, e *Engine) {
 		canary, err := net.Listen("tcp", "127.0.0.1:0")

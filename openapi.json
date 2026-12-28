@@ -375,6 +375,35 @@
               }
             }
           },
+          "warnings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "What to act on"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The same in words"
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How often, if that can be counted"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What may be wrong with the content"
+          },
           "attempts": {
             "type": [
               "null",
@@ -468,6 +497,8 @@
                   "login_required",
                   "rate_limited",
                   "empty_page",
+                  "not_found_page",
+                  "incomplete",
                   "unsupported_content",
                   "browser_unavailable",
                   "browser_failed",
@@ -490,6 +521,16 @@
               "retry_after_ms": {
                 "type": "integer",
                 "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
               }
             },
             "required": [
@@ -507,6 +548,7 @@
           "fetched_at",
           "truncated",
           "cached",
+          "warnings",
           "attempts",
           "usage",
           "error"
@@ -887,6 +929,35 @@
               }
             }
           },
+          "warnings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "What to act on"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The same in words"
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How often, if that can be counted"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What may be wrong with the content"
+          },
           "attempts": {
             "type": [
               "null",
@@ -980,6 +1051,8 @@
                   "login_required",
                   "rate_limited",
                   "empty_page",
+                  "not_found_page",
+                  "incomplete",
                   "unsupported_content",
                   "browser_unavailable",
                   "browser_failed",
@@ -1002,6 +1075,16 @@
               "retry_after_ms": {
                 "type": "integer",
                 "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
               }
             },
             "required": [
@@ -1019,6 +1102,7 @@
           "fetched_at",
           "truncated",
           "cached",
+          "warnings",
           "attempts",
           "usage",
           "error"
@@ -1419,6 +1503,35 @@
                   }
                 }
               },
+              "warnings": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "What to act on"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same in words"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "description": "How often, if that can be counted"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "What may be wrong with the content"
+              },
               "attempts": {
                 "type": [
                   "null",
@@ -1512,6 +1625,8 @@
                       "login_required",
                       "rate_limited",
                       "empty_page",
+                      "not_found_page",
+                      "incomplete",
                       "unsupported_content",
                       "browser_unavailable",
                       "browser_failed",
@@ -1534,6 +1649,16 @@
                   "retry_after_ms": {
                     "type": "integer",
                     "description": "How long to wait before the next try, when the site has said so"
+                  },
+                  "missing": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "What an incomplete page lacks, in the words of the request"
                   }
                 },
                 "required": [
@@ -1550,6 +1675,7 @@
               "fetched_at",
               "truncated",
               "cached",
+              "warnings",
               "attempts",
               "usage",
               "error"
@@ -1604,6 +1730,8 @@
                   "login_required",
                   "rate_limited",
                   "empty_page",
+                  "not_found_page",
+                  "incomplete",
                   "unsupported_content",
                   "browser_unavailable",
                   "browser_failed",
@@ -1626,6 +1754,16 @@
               "retry_after_ms": {
                 "type": "integer",
                 "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
               }
             },
             "required": [
@@ -1696,6 +1834,8 @@
                   "login_required",
                   "rate_limited",
                   "empty_page",
+                  "not_found_page",
+                  "incomplete",
                   "unsupported_content",
                   "browser_unavailable",
                   "browser_failed",
@@ -1718,6 +1858,16 @@
               "retry_after_ms": {
                 "type": "integer",
                 "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
               }
             },
             "required": [
@@ -2128,6 +2278,35 @@
               }
             }
           },
+          "warnings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "What to act on"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The same in words"
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How often, if that can be counted"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What may be wrong with the content"
+          },
           "attempts": {
             "type": [
               "null",
@@ -2221,6 +2400,8 @@
                   "login_required",
                   "rate_limited",
                   "empty_page",
+                  "not_found_page",
+                  "incomplete",
                   "unsupported_content",
                   "browser_unavailable",
                   "browser_failed",
@@ -2243,6 +2424,16 @@
               "retry_after_ms": {
                 "type": "integer",
                 "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
               }
             },
             "required": [
@@ -2259,6 +2450,7 @@
           "fetched_at",
           "truncated",
           "cached",
+          "warnings",
           "attempts",
           "usage",
           "error"
@@ -2480,6 +2672,33 @@
                       "type": "string"
                     }
                   },
+                  "expect": {
+                    "type": "object",
+                    "properties": {
+                      "contains": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Texts that a visitor must see. Upper and lower case are the same"
+                      },
+                      "selectors": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "CSS selectors that must match something that is not empty"
+                      }
+                    },
+                    "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
+                    "additionalProperties": false
+                  },
                   "render": {
                     "type": "string",
                     "description": "When to open a browser",
@@ -2693,6 +2912,33 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "expect": {
+                    "type": "object",
+                    "properties": {
+                      "contains": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Texts that a visitor must see. Upper and lower case are the same"
+                      },
+                      "selectors": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "CSS selectors that must match something that is not empty"
+                      }
+                    },
+                    "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
+                    "additionalProperties": false
                   },
                   "render": {
                     "type": "string",
@@ -2939,8 +3185,7 @@
                   },
                   "main_content": {
                     "type": "boolean",
-                    "description": "Leave out menus, footers and cookie notices from markdown, text and html",
-                    "default": true
+                    "description": "Leave out menus, footers and cookie notices from markdown, text and html"
                   },
                   "selectors": {
                     "type": "object",
@@ -2948,6 +3193,33 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "expect": {
+                    "type": "object",
+                    "properties": {
+                      "contains": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Texts that a visitor must see. Upper and lower case are the same"
+                      },
+                      "selectors": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "CSS selectors that must match something that is not empty"
+                      }
+                    },
+                    "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
+                    "additionalProperties": false
                   },
                   "render": {
                     "type": "string",
@@ -3307,6 +3579,33 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "expect": {
+                    "type": "object",
+                    "properties": {
+                      "contains": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Texts that a visitor must see. Upper and lower case are the same"
+                      },
+                      "selectors": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "CSS selectors that must match something that is not empty"
+                      }
+                    },
+                    "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
+                    "additionalProperties": false
                   },
                   "render": {
                     "type": "string",

@@ -31,7 +31,7 @@ If the server has a token, add `-H "Authorization: Bearer $SCRAPE_TOKEN"`.
 | `tables` | The data tables, as headers and rows |
 | `screenshot` | A picture of the page: a PNG file in base64. This always needs a browser |
 
-`markdown`, `text` and `html` leave out menus, footers and cookie notices. Send `"main_content": false` to keep them.
+`markdown`, `text` and `html` leave out menus, footers and cookie notices. Send `"main_content": false` to keep them. Text that visitors do not see is left out either way, but closed tabs and folded answers stay. `raw_html` has everything.
 
 ## Pick out exact parts
 
@@ -46,6 +46,21 @@ If you know the page, name the parts with CSS selectors:
 
 You get the text of everything that matches, under `selectors` and the names you chose. If that is all you need, send `"formats": []` as well.
 
+## Say what must be there
+
+You know best what the page should hold. A page with prices needs a price:
+
+```json
+{
+  "url": "https://example.com/pricing",
+  "expect": { "contains": ["€"], "selectors": [".price"] }
+}
+```
+
+`contains` lists texts that a visitor must see. Upper and lower case are the same. `selectors` lists CSS selectors that must match something that is not empty.
+
+If the plain download lacks one of them, a browser opens the page. If it is still missing, `ok` is `false` and `error` has the code `incomplete` and the list `missing`. The content is there all the same, so you can see what the page shows instead.
+
 ## All the options
 
 | Field | Default | Meaning |
@@ -54,6 +69,7 @@ You get the text of everything that matches, under `selectors` and the names you
 | `formats` | `["markdown", "metadata"]` | What to return |
 | `main_content` | `true` | Leave out menus, footers and cookie notices |
 | `selectors` | none | Names and CSS selectors for exact parts |
+| `expect` | none | Texts and CSS selectors that must be on the page |
 | `render` | `auto` | `auto`, `never` or `always` open a browser |
 | `engine` | `auto` | `auto`, `http`, `blood` or `chromium` |
 | `proxy` | `auto` | `auto`, `never` or `always` use the proxy |

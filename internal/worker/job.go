@@ -39,15 +39,19 @@ type Job struct {
 	URL       *url.URL // the address of the page
 	Status    int
 	Header    http.Header
+	// Marked is true for a page from a browser that has marked what is hidden.
+	Marked bool
 
 	Formats     []string
 	MainContent bool
 	Selectors   map[string]string
+	// The texts and selectors that must be on the page.
+	Contains, Has []string
 	// Follow asks for the addresses that the page links to.
 	Follow bool
 	// ForModel asks for the page as a model should see it, up to this many bytes.
 	ForModel int
-	// EvenShell asks for the content of a page that is an empty shell too.
+	// EvenShell asks for the content of a page that is an empty shell too, or lacks something.
 	EvenShell bool
 	// MaxAnswer is what the answer may weigh. See Weigh. 0 is no limit.
 	MaxAnswer int
@@ -56,21 +60,27 @@ type Job struct {
 	Time time.Duration
 }
 
-// Answer is what a page holds. The content is missing when the page is a refusal, or a shell and
-// the job does not want those.
+// Answer is what a page holds. The content is missing when the page is a refusal, or a shell or lacks
+// something and the job does not want those.
 type Answer struct {
 	Refusal *fault.Error
 	// Shell is true when the page is likely to show more in a browser.
 	Shell     bool
 	EmptyRoot bool
+	// Missing is what the job says must be on the page, and is not.
+	Missing []string
 	// Characters is the length of the text that a reader sees.
 	Characters int
-	Links      int
-	Images     int
+	// Hidden is the length of the text that a reader does not see, as far as we can tell.
+	Hidden int
+	Links  int
+	Images int
 
 	Content *Content
-	Follow  []string
-	Model   string
+	// Warnings are about the cleaned page.
+	Warnings []page.Warning
+	Follow   []string
+	Model    string
 	// ModelCut is true when the page was longer than a model may get.
 	ModelCut bool
 
@@ -101,7 +111,11 @@ func do(job *Job, source string) (answer *Answer) {
 			answer = &Answer{Panic: fmt.Sprintf("panic: %v", p)}
 		}
 	}()
-	p, err := page.Parse(source, job.URL)
+	parse := page.Parse
+	if job.Marked {
+		parse = page.ParseRendered
+	}
+	p, err := parse(source, job.URL)
 	if err != nil {
 		return &Answer{Refusal: fault.From(err, fault.Internal)}
 	}
@@ -109,12 +123,20 @@ func do(job *Job, source string) (answer *Answer) {
 	answer = &Answer{
 		Refusal: detect.Refusal(job.Requested, job.URL, job.Status, job.Header, &shape),
 		Shell:   detect.Shell(shape) || shape.Text == "" && p.Refresh() != "", EmptyRoot: shape.EmptyRoot,
-		Characters: utf8.RuneCountInString(shape.Text), Links: shape.Links, Images: shape.Images,
+		Characters: utf8.RuneCountInString(shape.Text), Hidden: shape.Hidden, Links: shape.Links, Images: shape.Images,
+		Missing: p.Lacks(job.Contains, job.Has),
 	}
-	if answer.Refusal != nil || answer.Shell && !job.EvenShell {
+	if answer.Refusal != nil || (answer.Shell || len(answer.Missing) > 0) && !job.EvenShell {
 		return answer
 	}
-	if answer.Content, err = job.content(p); err != nil {
+	var body *page.Content
+	cleaned := func() *page.Content {
+		if body == nil {
+			body = p.Content(job.MainContent)
+		}
+		return body
+	}
+	if answer.Content, err = job.content(p, cleaned); err != nil {
 		return &Answer{Panic: err.Error()}
 	}
 	if job.Follow {
@@ -124,20 +146,16 @@ func do(job *Job, source string) (answer *Answer) {
 		}
 	}
 	if job.ForModel > 0 {
-		answer.Model, answer.ModelCut = job.forModel(p, shape.Text)
+		answer.Model, answer.ModelCut = job.forModel(p, cleaned(), shape.Text)
+	}
+	if body != nil {
+		answer.Warnings = body.Warnings
 	}
 	return answer
 }
 
-func (job *Job) content(p *page.Page) (*Content, error) {
+func (job *Job) content(p *page.Page, cleaned func() *page.Content) (*Content, error) {
 	out := &Content{}
-	var body *page.Content
-	cleaned := func() *page.Content {
-		if body == nil {
-			body = p.Content(job.MainContent)
-		}
-		return body
-	}
 	for _, format := range job.Formats {
 		switch format {
 		case Markdown:
@@ -175,7 +193,7 @@ func (job *Job) content(p *page.Page) (*Content, error) {
 
 // forModel writes the page for a model: what a reader sees, and the data behind it, where prices
 // and opening hours often are.
-func (job *Job) forModel(p *page.Page, plain string) (text string, cut bool) {
+func (job *Job) forModel(p *page.Page, body *page.Content, plain string) (text string, cut bool) {
 	var b strings.Builder
 	b.WriteString("Address: " + job.URL.String() + "\n")
 	m := p.Metadata()
@@ -183,7 +201,7 @@ func (job *Job) forModel(p *page.Page, plain string) (text string, cut bool) {
 	if m.Description != "" {
 		b.WriteString("Description: " + m.Description + "\n")
 	}
-	content, err := p.Content(job.MainContent).Markdown()
+	content, err := body.Markdown()
 	if err != nil {
 		content = plain
 	}

@@ -3,6 +3,7 @@ package page
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -92,12 +93,18 @@ type Table struct {
 
 // Parse reads HTML. It accepts anything a browser would, except a page that would take too much work.
 // That is a too_large error.
-func Parse(source string, at *url.URL) (*Page, error) {
+func Parse(source string, at *url.URL) (*Page, error) { return parsePage(source, at, false) }
+
+// ParseRendered is Parse for a page from a browser that has marked what is hidden.
+func ParseRendered(source string, at *url.URL) (*Page, error) { return parsePage(source, at, true) }
+
+func parsePage(source string, at *url.URL, rendered bool) (*Page, error) {
 	root, err := parseHTML(source)
 	if err != nil {
 		return nil, err
 	}
 	p := &Page{doc: goquery.NewDocumentFromNode(root), base: at}
+	p.placeStreamed()
 	// Menus often have no white space between links, only styles that keep them apart.
 	p.doc.Find("a + a, a + button, button + a, button + button, label + label").Each(func(_ int, s *goquery.Selection) {
 		if n := s.Get(0); n.PrevSibling != nil && n.PrevSibling.Type == html.ElementNode {
@@ -112,6 +119,18 @@ func Parse(source string, at *url.URL) (*Page, error) {
 	if err := limit(root, p.base); err != nil {
 		return nil, err
 	}
+	for n := range root.Descendants() {
+		if n.Type == html.TextNode {
+			n.Data = CleanText(n.Data)
+		}
+		for i, a := range n.Attr {
+			switch a.Key {
+			case "alt", "title", "content", "aria-label":
+				n.Attr[i].Val = CleanText(a.Val)
+			}
+		}
+	}
+	p.markHidden(rendered)
 	return p, nil
 }
 
@@ -446,6 +465,34 @@ func (p *Page) Select(selector string) []string {
 		texts = append(texts, textOf(s))
 	})
 	return texts
+}
+
+// Lacks returns the texts and selectors that the page does not have, as a reader sees it. Upper and lower
+// case are the same. A selector needs an element with something in it, because scripts fill in empty ones.
+func (p *Page) Lacks(texts, selectors []string) []string {
+	var missing []string
+	if len(texts) > 0 {
+		missing = TextLacks(visibleText(p.doc.Find("body")), texts)
+	}
+	for _, selector := range selectors {
+		found := p.doc.Find(selector).FilterFunction(func(_ int, s *goquery.Selection) bool {
+			if s.Closest("["+HiddenMark+"]").Length() > 0 {
+				return false
+			}
+			const things = "img, picture, video, iframe, input, select, textarea, meta[content]"
+			return s.Is(things) || hasText(0, s) || s.Find(things).Length() > 0
+		})
+		if found.Length() == 0 {
+			missing = append(missing, selector)
+		}
+	}
+	return missing
+}
+
+// TextLacks returns those of the texts that are not in text.
+func TextLacks(text string, texts []string) []string {
+	text = strings.ToLower(tidy(text))
+	return slices.DeleteFunc(slices.Clone(texts), func(s string) bool { return strings.Contains(text, strings.ToLower(tidy(s))) })
 }
 
 // Refresh returns where the page sends the reader with a meta refresh, or "".

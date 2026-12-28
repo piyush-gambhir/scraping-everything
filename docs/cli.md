@@ -82,8 +82,10 @@ These work with `fetch`, `extract`, `crawl` and `batch`. They do the same as the
 | Option | Meaning |
 | --- | --- |
 | `--formats LIST` | What to return, separated by commas |
-| `--full-page` | Keep menus, footers and cookie notices |
+| `--full-page` | Keep menus, footers and cookie notices. `extract` always does, unless you say `--full-page=false` |
 | `--selector name=css` | Return the texts that match. May be repeated |
+| `--expect TEXT` | This must be [on the page](scrape.md#say-what-must-be-there). May be repeated |
+| `--expect-selector CSS` | This must match something. May be repeated |
 | `--render MODE` | Open a browser: `auto`, `never` or `always` |
 | `--engine NAME` | `auto`, `http`, `blood` or `chromium` |
 | `--proxy MODE` | Use the proxy: `auto`, `never` or `always` |

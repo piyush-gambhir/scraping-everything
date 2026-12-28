@@ -18,6 +18,7 @@ Check `ok` first. It says whether the page was read.
   "truncated": false,
   "cached": false,
   "markdown": "# Example Domains\n\nA number of domains such as ...",
+  "warnings": [],
   "attempts": [
     { "engine": "http", "proxied": false, "status": 200, "outcome": "ok", "duration_ms": 14, "bytes": 1592 }
   ],
@@ -33,10 +34,20 @@ Check `ok` first. It says whether the page was read.
 | `engine` | What read it: `http`, `blood` or `chromium` |
 | `truncated` | The page was longer than `max_bytes`, or had more in it than the engine takes on, and was cut |
 | `cached` | This is a copy from memory |
+| `warnings` | What may be wrong with the content |
 | `attempts` | Every try, in order |
 | `usage` | Time and bytes in total, and bytes through the proxy. In a browser, what the page sends counts too, with addresses and headers |
 
 The formats you asked for are fields too, such as `markdown` and `links`.
+
+### Warnings
+
+The page was read, but look at the content before you rely on it.
+
+| Code | What happened |
+| --- | --- |
+| `main_content_fallback` | No part of the page is clearly the main one. The content is the whole page without menus, footers and notices |
+| `hidden_text_removed` | The page holds text that visitors do not see. It was left out, and `count` says how many parts there were. Most pages have some, such as closed menus |
 
 ## A page that could not be read
 
@@ -71,9 +82,11 @@ If `retryable` is true, the same request may work later. If the site said how lo
 | `http_error` | The site answered with an error, such as 404, or with a redirect that leads nowhere |
 | `blocked` | The site refused the reader |
 | `captcha` | The site asks for a CAPTCHA |
-| `login_required` | The page needs an account |
+| `login_required` | The page needs an account, or is a login form |
 | `rate_limited` | The site asks to slow down. This also comes back without asking the site, when it wants a longer pause than the read can wait |
 | `empty_page` | The page has no content |
+| `incomplete` | The page lacks something that you [expect](scrape.md#say-what-must-be-there). `missing` says what. This is the only failure that comes with content |
+| `not_found_page` | The site answered 200, but the page says that it was not found, or the site sent the reader to its home page |
 | `unsupported_content` | The address is not a type of page it can read |
 | `browser_unavailable` | The page needs a browser and none is installed |
 | `browser_failed` | The browser stopped before the page was read |
