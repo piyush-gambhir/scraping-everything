@@ -24,10 +24,12 @@ func (s *Scraper) Batch(ctx context.Context, req BatchRequest, emit func(BatchRe
 	defer cancel(nil)
 	var mu sync.Mutex
 	var all sync.WaitGroup
+	undelivered := make(chan struct{}, 2*s.config.Concurrency)
 	for i, url := range req.URLs {
 		// Waiting costs next to nothing, so every page waits for its own host and none for another's.
 		all.Go(func() {
-			r := s.read(ctx, Request{URL: url, Options: req.Options}, how{patient: true})
+			r := s.read(ctx, Request{URL: url, Options: req.Options}, how{patient: true, undelivered: undelivered})
+			defer r.deliver()
 			mu.Lock()
 			defer mu.Unlock()
 			if ctx.Err() != nil {

@@ -73,7 +73,7 @@ Crawl and batch answer with one JSON [result](results.md) per line, as soon as e
 
 - One failed page does not stop the rest. Its line has `"ok": false`.
 - If you close the connection, the work stops.
-- Keep reading. If your program does not take a line for 30 seconds, the stream ends.
+- Keep reading. If your program is slow to take the lines, reading waits for it, but other callers do not. If your program does not take a line for 30 seconds, the stream ends.
 - Nothing is stored. Save each line as it arrives.
 
 The [TypeScript client](typescript.md#read-many-pages) reads the stream for you.

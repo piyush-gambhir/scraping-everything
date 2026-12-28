@@ -658,6 +658,60 @@ func site(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// TestSlowReaderHoldsUpNobody stops in the middle of a batch and a crawl, as a caller with a slow
+// connection does.
+func TestSlowReaderHoldsUpNobody(t *testing.T) {
+	n := testnet.New(t)
+	var pages atomic.Int32
+	h := func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/robots.txt" {
+			pages.Add(1)
+		}
+		testnet.Page(words+`<a href="/1">1</a><a href="/2">2</a><a href="/3">3</a><a href="/4">4</a>`)(w, r)
+	}
+	req := BatchRequest{Options: DefaultOptions()}
+	for i := range 40 {
+		host := fmt.Sprintf("s%d.example", i)
+		n.Serve(t, host, http.HandlerFunc(h))
+		req.URLs = append(req.URLs, "http://"+host+"/")
+	}
+	n.Serve(t, "other.example", testnet.Page(words))
+	s := newScraper(t, n, Config{Concurrency: 2})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stalled := make(chan bool, 2)
+	stall := func() error {
+		stalled <- true
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	var both sync.WaitGroup
+	both.Go(func() { s.Batch(ctx, req, func(BatchResult) error { return stall() }) })
+	both.Go(func() {
+		s.Crawl(ctx, NewCrawlRequest("http://s0.example/"), func(CrawlResult) error { return stall() })
+	})
+	<-stalled
+	time.Sleep(500 * time.Millisecond)
+	ask := NewRequest("http://other.example/")
+	ask.TimeoutMS = 2000
+	if r := get(t, s, ask); !r.OK {
+		t.Errorf("another caller got %v", r.Error)
+	}
+	for _, url := range req.URLs {
+		ask.URL = url
+		if r := get(t, s, ask); !r.OK {
+			t.Errorf("another caller of %s got %v", url, r.Error)
+		}
+	}
+	pages.Add(-int32(len(req.URLs)))
+	// Results that nobody takes stay in memory, so there must not be many.
+	if pages.Load() > 4+crawlWorkers {
+		t.Errorf("%d pages were read for callers who took none", pages.Load())
+	}
+	cancel()
+	both.Wait()
+}
+
 func TestCrawl(t *testing.T) {
 	n := testnet.New(t)
 	n.Serve(t, "a.example", http.HandlerFunc(site))

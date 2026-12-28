@@ -31,6 +31,7 @@ type reading struct {
 	s       *Scraper
 	req     Request
 	how     how
+	deliver func()
 	url     *url.URL
 	started time.Time
 	result  *Result
@@ -50,6 +51,9 @@ type how struct {
 	// patient reads wait for their turn as long as it takes, and their time starts after that.
 	// Crawls and batches are patient.
 	patient bool
+	// undelivered are the places for pages that are being read or whose results the caller has not
+	// taken yet. The caller gives a place back with deliver.
+	undelivered chan struct{}
 	// links asks for the addresses that the page links to, for a crawl.
 	links bool
 	// model asks for the page as a model should see it.
@@ -98,7 +102,7 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 	defer cancel()
 	defer context.AfterFunc(s.ctx, cancel)()
 
-	r := &reading{s: s, req: req, how: how, started: time.Now(), rules: map[string]*robots.Rules{}}
+	r := &reading{s: s, req: req, how: how, deliver: func() {}, started: time.Now(), rules: map[string]*robots.Rules{}}
 	r.result = &Result{URL: req.URL, FetchedAt: r.started.UTC(), Attempts: []Attempt{}}
 	if s.cache.get(r) {
 		return r
@@ -160,7 +164,7 @@ func (r *reading) run(ctx context.Context) (release func(), err error) {
 		delay = rules.CrawlDelay
 	}
 	r.mu.Unlock()
-	leave, waitErr := r.s.pacer.Wait(wait, u.Hostname(), delay)
+	leave, waitErr := r.turn(wait, delay)
 	if waitErr != nil {
 		if errors.Is(waitErr, context.DeadlineExceeded) {
 			return release, fault.New(fault.RateLimited, "other reads of this site are still waiting for their turn")
@@ -192,6 +196,29 @@ func (r *reading) run(ctx context.Context) (release func(), err error) {
 		return release, err
 	}
 	return release, r.fill(ctx, doc)
+}
+
+// turn waits for the site, and for room among the results that the caller has not taken yet.
+func (r *reading) turn(ctx context.Context, delay time.Duration) (leave func(), err error) {
+	for {
+		leave, err := r.s.pacer.Wait(ctx, r.url.Hostname(), delay)
+		if err != nil || r.how.undelivered == nil {
+			return leave, err
+		}
+		select {
+		case r.how.undelivered <- struct{}{}:
+			r.deliver = func() { <-r.how.undelivered }
+			return leave, nil
+		default:
+		}
+		// A slow caller must not hold up others who want the same site.
+		leave()
+		back, err := enter(ctx, r.how.undelivered)
+		if err != nil {
+			return nil, err
+		}
+		back()
+	}
 }
 
 // routes returns the way to try first, and the one to try if the first is refused by address.
