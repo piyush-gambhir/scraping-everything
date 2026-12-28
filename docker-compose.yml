@@ -1,0 +1,21 @@
+# The HTTP API on this machine only. Put SCRAPE_TOKEN=<a long random text> in a file named .env.
+services:
+  scrape:
+    build: .
+    image: scrape
+    restart: unless-stopped
+    ports: ['127.0.0.1:8080:8080']
+    environment:
+      SCRAPE_TOKEN: ${SCRAPE_TOKEN:?set SCRAPE_TOKEN in .env}
+      SCRAPE_PROXY_URL:
+      ANTHROPIC_API_KEY:
+      OPENAI_API_KEY:
+    read_only: true
+    tmpfs: ['/tmp:size=1g,mode=1777']
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      # Lets Chromium build its own sandbox. SECURITY.md says why.
+      - seccomp=docker/seccomp.json
+    mem_limit: 3g
+    pids_limit: 1000

@@ -1,0 +1,9 @@
+*
+!go.mod
+!go.sum
+!openapi.json
+!cmd
+!scrape
+!internal
+!bench
+!docker
