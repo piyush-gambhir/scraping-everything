@@ -55,7 +55,7 @@ type view struct {
 
 const (
 	loadTime  = 20 * time.Second
-	quietTime = 8 * time.Second
+	quietTime = 10 * time.Second
 	readTime  = 75 * time.Second
 	traffic   = 200 << 20
 )
@@ -253,13 +253,19 @@ func (p *connection) event(method string, params json.RawMessage) {
 	}
 }
 
-// wait returns when nothing has loaded for a while, or after the longest time.
+// wait returns when the page has loaded, and when nothing has moved on the network for a while or the longest
+// time is over. A request may stay open for as long as the page is.
 func (p *connection) wait(longest time.Duration) {
-	for end := time.Now().Add(longest); time.Now().Before(end) && p.ctx.Err() == nil; time.Sleep(100 * time.Millisecond) {
+	load, end := time.Now().Add(loadTime), time.Time{}
+	for ; p.ctx.Err() == nil; time.Sleep(100 * time.Millisecond) {
 		p.mu.Lock()
-		quiet := p.loaded && len(p.loading) == 0 && time.Since(p.moved) > 1500*time.Millisecond
+		still := time.Since(p.moved)
+		quiet := len(p.loading) == 0 && still > 1500*time.Millisecond || still > 4*time.Second
+		if end.IsZero() && (p.loaded || time.Now().After(load)) {
+			end = time.Now().Add(longest)
+		}
 		p.mu.Unlock()
-		if quiet {
+		if !end.IsZero() && (quiet || time.Now().After(end)) {
 			return
 		}
 	}
@@ -291,7 +297,6 @@ func (p *connection) look(address string) (*seen, error) {
 	if nav.ErrorText != "" {
 		return nil, errors.New(nav.ErrorText)
 	}
-	p.wait(loadTime)
 	p.wait(quietTime)
 	early, err := p.see()
 	if err != nil {

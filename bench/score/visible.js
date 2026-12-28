@@ -12,9 +12,8 @@ const isNotice = (e, s) => {
 	const name = e.id + " " + (typeof e.className === "string" ? e.className : "");
 	const layer = s.position === "fixed" || s.position === "sticky" || /dialog/.test(e.getAttribute("role") || "") || e.tagName === "DIALOG";
 	if (e === document.body || e === document.documentElement || !tool.test(name) && !layer) return false;
-	const text = e.textContent;
-	if (e.shadowRoot) return tool.test(name);
-	return text.length < 20000 && !e.querySelector("main, h1") && (tool.test(name) || words.test(text));
+	const text = e.textContent + (e.shadowRoot ? [...e.shadowRoot.querySelectorAll(":not(style, script)")].map(c => c.childElementCount ? "" : c.textContent).join(" ") : "");
+	return text.length < (tool.test(name) ? 20000 : 5000) && !e.querySelector("main, h1") && (tool.test(name) || words.test(text));
 };
 // What is cut to nothing is for screen readers.
 const cuts = (e, s) => {

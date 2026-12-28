@@ -31,10 +31,15 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
+	"github.com/piyush-gambhir/scraping-everything/internal/egress"
+	"github.com/piyush-gambhir/scraping-everything/internal/netguard"
 	"github.com/piyush-gambhir/scraping-everything/scrape"
 )
 
+// engines are what is measured, the plain read first. A name that ends in older stands for the older program.
 var engines = []string{"http", "blood", "chromium", "auto"}
+
+const older = " before"
 
 type site struct {
 	Kind    string `json:"kind"`
@@ -95,8 +100,9 @@ func main() {
 	out := flag.String("out", "bench/results", "folder for the results")
 	name := flag.String("name", "score", "name of the result files")
 	program := flag.String("scrape", "", "the scrape program to measure")
+	before := flag.String("before", "", "an older scrape program, to compare on the same visit")
 	workers := flag.Int("workers", 4, "hosts to read at once")
-	only := flag.String("only", "", "read only addresses that contain this, to try things out")
+	only := flag.String("only", "", "read only addresses that contain one of these, to try things out")
 	keep := flag.String("keep", "", "also write the pages of the part to tune on to this folder. They do not belong in this repository")
 	print := flag.String("print", "", "read nothing, and print the tables for this result file")
 	flag.Parse()
@@ -106,6 +112,12 @@ func main() {
 		if err = cmp.Or(err, json.Unmarshal(raw, &r)); err != nil {
 			log.Fatal(err)
 		}
+		for name := range r.CPU {
+			if strings.HasSuffix(name, older) {
+				engines = append(engines, name)
+			}
+		}
+		slices.Sort(engines[4:])
 		fmt.Print(r.markdown())
 		return
 	}
@@ -115,7 +127,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	r, err := measure(ctx, sites, *program, *workers, *keep)
+	programs := map[string]string{"": *program}
+	if *before != "" {
+		programs[older] = *before
+		engines = append(engines, "chromium"+older, "auto"+older)
+	}
+	r, err := measure(ctx, sites, programs, *workers, *keep)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -135,7 +152,7 @@ func load(name, only string) ([]*site, error) {
 	var sites []*site
 	for line := range strings.Lines(string(raw)) {
 		f := strings.Fields(line)
-		if len(f) != 3 || f[0][0] == '#' || !strings.Contains(f[2], only) {
+		if len(f) != 3 || f[0][0] == '#' || !slices.ContainsFunc(strings.Split(only, ","), func(part string) bool { return strings.Contains(f[2], part) }) {
 			continue
 		}
 		u, err := url.Parse(f[2])
@@ -150,12 +167,16 @@ func load(name, only string) ([]*site, error) {
 // aside puts a third of the sites apart, always the same ones, with all their pages.
 func aside(host string) bool {
 	owner, err := publicsuffix.EffectiveTLDPlusOne(host)
-	h := fnv.New32a()
-	io.WriteString(h, cmp.Or(owner, host))
-	return err == nil && h.Sum32()%3 == 0
+	return err == nil && mix(owner)%3 == 0
 }
 
-func measure(ctx context.Context, sites []*site, program string, workers int, keep string) (*report, error) {
+func mix(s string) uint32 {
+	h := fnv.New32a()
+	io.WriteString(h, s)
+	return h.Sum32()
+}
+
+func measure(ctx context.Context, sites []*site, programs map[string]string, workers int, keep string) (*report, error) {
 	noSandbox := os.Getenv("SCRAPE_CHROMIUM_NO_SANDBOX") == "true"
 	chromium, err := newChromium(cmp.Or(os.Getenv("SCRAPE_CHROMIUM_PATH"), scrape.FindChromium()), noSandbox)
 	if err != nil {
@@ -163,7 +184,11 @@ func measure(ctx context.Context, sites []*site, program string, workers int, ke
 	}
 	servers := map[string]*server{}
 	for i, engine := range engines {
-		if servers[engine], err = serve(ctx, program, 18080+i, workers); err != nil {
+		_, old, _ := strings.Cut(engine, " ")
+		if old != "" {
+			old = older
+		}
+		if servers[engine], err = serve(programs[old], 18080+i, workers); err != nil {
 			return nil, err
 		}
 		defer servers[engine].stop()
@@ -182,14 +207,18 @@ func measure(ctx context.Context, sites []*site, program string, workers int, ke
 		}
 		hosts[i] = append(hosts[i], s)
 	}
+	// Many shops share one server, which counts what it is asked for all of them. In this order they are
+	// far apart.
+	slices.SortFunc(hosts, func(a, b []*site) int { return cmp.Compare(mix(a[0].URL), mix(b[0].URL)) })
 	queue := make(chan int)
 	var all sync.WaitGroup
 	for range workers {
 		all.Go(func() {
 			for i := range queue {
 				for _, s := range hosts[i] {
+					start := time.Now()
 					s.read(ctx, servers, chromium, i, keep)
-					log.Printf("%s %s", s.URL, s.Reads["auto"].Attempts)
+					log.Printf("%s %.0fs %s", s.URL, time.Since(start).Seconds(), s.Reads["auto"].Attempts)
 				}
 			}
 		})
@@ -225,11 +254,11 @@ func (s *site) read(ctx context.Context, servers map[string]*server, chromium *c
 	rest := engines[1:]
 	for i := range rest {
 		engine := rest[(turn+i)%len(rest)]
-		if refused && engine != "auto" {
+		if refused && !strings.HasPrefix(engine, "auto") {
 			s.Reads[engine] = &read{Outcome: "not_asked"}
 			continue
 		}
-		s.Reads[engine] = servers[engine].read(ctx, s.URL, engine)
+		s.Reads[engine] = servers[engine].read(ctx, s.URL, strings.TrimSuffix(engine, older))
 	}
 	if refused {
 		return
@@ -309,17 +338,24 @@ func (s *site) keep(folder string, w *wanted, a *seen) {
 type server struct {
 	address string
 	cmd     *exec.Cmd
+	way     *http.Transport
 }
 
-func serve(ctx context.Context, program string, port, browsers int) (*server, error) {
-	s := &server{address: fmt.Sprintf("127.0.0.1:%d", port)}
+// loopback leads to the servers on this machine and nowhere else.
+func loopback(port int) *http.Transport {
+	return egress.Route{Guard: &netguard.Guard{AllowPrivate: true, Ports: []uint16{uint16(port)}}}.Transport()
+}
+
+func serve(program string, port, browsers int) (*server, error) {
+	s := &server{address: fmt.Sprintf("127.0.0.1:%d", port), way: loopback(port)}
 	s.cmd = exec.Command(program, "serve", "--listen", s.address, "--browsers", strconv.Itoa(browsers))
 	s.cmd.Stderr = os.Stderr
 	if err := s.cmd.Start(); err != nil {
 		return nil, err
 	}
 	for range 100 {
-		if resp, err := http.Get("http://" + s.address + "/readyz"); err == nil {
+		ready, _ := http.NewRequest(http.MethodGet, "http://"+s.address+"/readyz", nil)
+		if resp, err := s.way.RoundTrip(ready); err == nil {
 			resp.Body.Close()
 			return s, nil
 		}
@@ -343,7 +379,7 @@ func (s *server) read(ctx context.Context, address, engine string) *read {
 	raw = bytes.Replace(raw, []byte("{"), []byte(`{"main_content":false,`), 1)
 	post, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+s.address+"/v1/scrape", bytes.NewReader(raw))
 	post.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(post)
+	resp, err := s.way.RoundTrip(post)
 	if err != nil {
 		return &read{Outcome: "server_failed"}
 	}
