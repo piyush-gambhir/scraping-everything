@@ -39,7 +39,7 @@ Add an internal package only when it has a job. Prefer the standard library, the
 dependencies: goquery, html-to-markdown v2, go-readability v2, the official MCP Go SDK and its JSON Schema
 package, aws-lambda-go, the official Anthropic and OpenAI Go SDKs, brotli and zstd decoders,
 golang.org/x/net. The browsers need so few DevTools commands that the driver is our own. So is the
-robots.txt matcher, which follows RFC 9309.
+robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26` is not `&`.
 
 ## How a page is read (`render: auto`)
 

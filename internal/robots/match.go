@@ -114,11 +114,15 @@ func matches(pattern, path string) bool {
 	return ok && (!toEnd || path == "")
 }
 
-// canonical writes a path or a pattern so that the same address is always the same text, whatever
-// was percent-encoded. In a pattern, a bare "*" and a "$" at the end keep their meaning.
+// canonical writes a path or a pattern so that the same address is always the same text, whatever was
+// percent-encoded. In a pattern, a bare "*" and a "$" at the end keep their meaning. An escaped character
+// that has a meaning in addresses stays escaped, because "/a%2Fb" and "/a/b" are two pages. Those in inQuery
+// have none after the "?", and RFC 9309 has an example with them.
 func canonical(s string, pattern bool) string {
 	const hex = "0123456789ABCDEF"
+	const inQuery = ":/?@"
 	var b strings.Builder
+	query := false
 	for i := 0; i < len(s); i++ {
 		c, escaped := s[i], false
 		if c == '%' && i+2 < len(s) {
@@ -129,16 +133,20 @@ func canonical(s string, pattern bool) string {
 		}
 		switch {
 		case pattern && !escaped && (c == '*' || c == '$' && i == len(s)-1),
-			// An escaped question mark is part of a name, and does not start a query.
-			isPlain(c) && !(escaped && c == '?'):
+			isUnreserved(c),
+			isReserved(c) && (!escaped || query && strings.IndexByte(inQuery, c) >= 0):
 			b.WriteByte(c)
 		default:
 			b.Write([]byte{'%', hex[c>>4], hex[c&15]})
 		}
+		query = query || c == '?' && !escaped
 	}
 	return b.String()
 }
 
-func isPlain(c byte) bool {
-	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || strings.IndexByte("-._~:/?@!&'()+,;=[]", c) >= 0
+func isUnreserved(c byte) bool {
+	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || strings.IndexByte("-._~", c) >= 0
 }
+
+// isReserved leaves out "*" and "$", which mean something else in a pattern.
+func isReserved(c byte) bool { return strings.IndexByte(":/?@!&'()+,;=[]", c) >= 0 }
