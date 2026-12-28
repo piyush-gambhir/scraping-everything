@@ -24,6 +24,8 @@ type Engine struct {
 	Path string
 	// Args are added to the ones that every browser gets.
 	Args []string
+	// proxyName stands for 127.0.0.1 in the address of the proxy, if it is set.
+	proxyName string
 }
 
 // Blood describes Blood Browser. It refuses flags that it does not know.
@@ -35,8 +37,11 @@ func Chromium(path string, noSandbox bool) *Engine {
 		"--headless",
 		// With these, nothing leaves except through the proxy: no QUIC, no WebRTC over UDP, no DNS.
 		"--disable-quic",
+		// The headless shell knows the first of these two, and the full browser the second.
 		"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-		"--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+		"--webrtc-ip-handling-policy=disable_non_proxied_udp",
+		// Only the proxy has a name that leads somewhere. Loopback itself leads nowhere either.
+		"--host-resolver-rules=MAP " + proxyName + " 127.0.0.1 , MAP * ~NOTFOUND",
 		"--block-new-web-contents",
 		// Chromium's own traffic, which no page asked for.
 		"--disable-background-networking",
@@ -61,8 +66,11 @@ func Chromium(path string, noSandbox bool) *Engine {
 	if noSandbox {
 		args = append(args, "--no-sandbox")
 	}
-	return &Engine{Name: "chromium", Path: path, Args: args}
+	return &Engine{Name: "chromium", Path: path, Args: args, proxyName: proxyName}
 }
+
+// proxyName is what Chromium calls our proxy. It is not a name that a site can have.
+const proxyName = "egress.scrape.invalid"
 
 // process is a running browser.
 type process struct {
@@ -111,6 +119,9 @@ func (p *process) start(proxyAddr, userAgent string) error {
 	}
 	defer theirOut.Close()
 
+	if p.engine.proxyName != "" {
+		proxyAddr = strings.Replace(proxyAddr, "127.0.0.1", p.engine.proxyName, 1)
+	}
 	args := append([]string{
 		"--remote-debugging-pipe",
 		"--no-startup-window",

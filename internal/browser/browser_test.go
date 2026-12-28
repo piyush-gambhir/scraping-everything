@@ -2,6 +2,7 @@ package browser
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -12,7 +13,9 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -25,20 +28,40 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/testnet"
 )
 
+// chromiums finds the headless shell and the full browser, which take different switches. The one in
+// SCRAPE_CHROMIUM_PATH goes first, and SCRAPE_TEST_FULL_CHROMIUM names a full one.
+func chromiums() map[string]string {
+	found := map[string]string{}
+	if path := cmp.Or(os.Getenv("SCRAPE_CHROMIUM_PATH"), FindChromium()); path != "" {
+		found["chromium"] = path
+	}
+	home, _ := os.UserHomeDir()
+	var full []string
+	for _, pattern := range []string{
+		filepath.Join(home, "Library/Caches/ms-playwright/chromium-*/chrome-mac*/*.app/Contents/MacOS/*"),
+		filepath.Join(home, ".cache/ms-playwright/chromium-*/chrome-linux*/chrome"),
+	} {
+		more, _ := filepath.Glob(pattern)
+		full = append(full, more...)
+	}
+	if path := cmp.Or(os.Getenv("SCRAPE_TEST_FULL_CHROMIUM"), slices.Max(append(full, ""))); path != "" && path != found["chromium"] {
+		found["full chromium"] = path
+	}
+	return found
+}
+
 // eachEngine runs a test with every browser on this machine. SCRAPE_TEST_BROWSERS=all makes a
 // missing one a failure, so that CI cannot skip by accident.
 func eachEngine(t *testing.T, test func(t *testing.T, e *Engine)) {
 	must := os.Getenv("SCRAPE_TEST_BROWSERS") == "all"
 	engines := map[string]*Engine{}
-	if path := os.Getenv("SCRAPE_CHROMIUM_PATH"); path != "" {
-		engines["chromium"] = Chromium(path, os.Getenv("SCRAPE_CHROMIUM_NO_SANDBOX") == "true")
-	} else if path := FindChromium(); path != "" {
-		engines["chromium"] = Chromium(path, os.Getenv("SCRAPE_CHROMIUM_NO_SANDBOX") == "true")
+	for name, path := range chromiums() {
+		engines[name] = Chromium(path, os.Getenv("SCRAPE_CHROMIUM_NO_SANDBOX") == "true")
 	}
 	if path := os.Getenv("SCRAPE_BLOOD_PATH"); path != "" {
 		engines["blood"] = Blood(path)
 	}
-	for _, name := range []string{"chromium", "blood"} {
+	for _, name := range []string{"chromium", "full chromium", "blood"} {
 		t.Run(name, func(t *testing.T) {
 			e := engines[name]
 			switch {

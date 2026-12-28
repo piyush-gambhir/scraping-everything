@@ -37,14 +37,15 @@ WORKDIR /tmp
 # "docker run" does not have, so it is off for the tests' own pages.
 FROM browsers AS test
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends procps && rm -rf /var/lib/apt/lists/*
+# The full browser takes other switches than the headless shell, and people may point the program at it.
+RUN apt-get update && apt-get install -y --no-install-recommends procps chromium && rm -rf /var/lib/apt/lists/*
 COPY --from=build /usr/local/go /usr/local/go
 COPY --from=build /go/pkg/mod /go/pkg/mod
 COPY --from=build --chown=10001:10001 /src /src
 USER 10001:10001
 WORKDIR /src
 ENV PATH=/usr/local/go/bin:$PATH GOMODCACHE=/go/pkg/mod GOCACHE=/tmp/go-build GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
-    CGO_ENABLED=0 SCRAPE_TEST_BROWSERS=all SCRAPE_CHROMIUM_NO_SANDBOX=true
+    CGO_ENABLED=0 SCRAPE_TEST_BROWSERS=all SCRAPE_CHROMIUM_NO_SANDBOX=true SCRAPE_TEST_FULL_CHROMIUM=/usr/lib/chromium/chromium
 CMD ["go", "test", "-count=1", "-p=2", "./..."]
 
 FROM browsers

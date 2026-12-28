@@ -60,6 +60,11 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Test with Chromium and Blood Browser, without a network
         run: docker run --rm --network none scrape-test
+      # Full Chromium only tries WebRTC when the machine has a network. This one leads nowhere.
+      - name: Test that WebRTC stays inside
+        run: |
+          docker network create --internal nowhere
+          docker run --rm --network nowhere scrape-test go test -count=1 -run 'WebRTC|Canary' -v ./internal/browser
       - name: Build the images
         run: |
           docker buildx build --load -t scrape .

@@ -18,13 +18,22 @@ go test -race ./...
 ```
 
 The tests never use the internet. Those that need Chromium look for it in the usual places, and skip if it is
-not there. Those for Blood Browser skip unless `SCRAPE_BLOOD_PATH` is set. Please do not set it on your own
+not there. They run in the full browser too, if Playwright has installed one or `SCRAPE_TEST_FULL_CHROMIUM` names
+one. Those for Blood Browser skip unless `SCRAPE_BLOOD_PATH` is set. Please do not set it on your own
 machine, because Blood Browser is unaudited. This runs every test with both browsers in a container without a
 network:
 
 ```bash
 docker build --target test -t scrape-test .
 docker run --rm --network none scrape-test
+```
+
+If you change how Chromium is started, also run the WebRTC tests with a network that leads nowhere. Without any
+network, full Chromium does not try WebRTC, and the test proves less:
+
+```bash
+docker network create --internal nowhere
+docker run --rm --network nowhere scrape-test go test -run 'WebRTC|Canary' -v ./internal/browser
 ```
 
 To check the images:

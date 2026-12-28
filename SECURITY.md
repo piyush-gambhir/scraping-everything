@@ -20,7 +20,10 @@ reach your own network.
   refused.
 - Browsers have no direct way out. They are started with a proxy on loopback, `internal/egress`, which
   makes the same check and needs a password that is new for each read. A test opens a hostile page in each
-  browser and tries `fetch`, images, frames, redirects, workers, WebSockets, popups and WebRTC.
+  browser and tries `fetch`, images, frames, redirects, workers, WebSockets, popups, WebRTC and WebTransport.
+  It runs in the headless shell and in full Chromium, because they take different switches. If a request did
+  leave without the proxy, Chromium's resolver finds no address for it, this machine's included.
+- A test fails if any other package makes a connection of its own.
 - Each read has its own browser context. Browsers get none of the program's environment variables, talk to
   it over a pipe and not a port, and stop when it stops.
 - The work on a page is done in a child process without our environment, which is killed when the time is up

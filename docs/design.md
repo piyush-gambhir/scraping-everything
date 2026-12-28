@@ -94,9 +94,9 @@ This is the most important part of the program.
 - The check runs on the resolved address at connect time and that same address is dialled, so DNS
   rebinding cannot pass. Every redirect is checked again. Credentials headers are dropped across origins.
 - Browsers never get a direct route. The engine starts `internal/egress` on loopback and points both
-  browsers at it, with loopback bypass, QUIC and WebRTC UDP disabled. Page scripts, images and redirects
-  all pass the same check. The listener needs a password that is
-  new for each read, so it also knows which read a connection belongs to.
+  browsers at it, with loopback bypass, QUIC and WebRTC UDP disabled. Chromium's own resolver only knows the
+  name of that proxy. Page scripts, images and redirects all pass the same check. The listener needs a
+  password that is new for each read, so it also knows which read a connection belongs to.
 - With an upstream proxy, the target is resolved and checked here before the request is handed over. The
   proxy gets the name, so what it then finds is up to its own network.
   The proxy's own address is operator configuration and may be private.
