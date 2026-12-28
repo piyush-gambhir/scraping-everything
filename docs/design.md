@@ -198,7 +198,8 @@ Lambda is called directly with `{"path": "/v1/scrape", "body": {...}}` and retur
 stream comes back as an array. A refused request comes back as
 `{"status": 400, "error": {code, message, retryable}}`, and so does an answer over 5.5 MB, with status 413.
 
-Streams stop work when the caller disconnects. There is no job store: the caller keeps the results.
+A caller has 30 seconds to send a request, and 30 to accept an answer or one line of a stream. After that the
+connection is closed. Streams stop work when the caller disconnects. There is no job store: the caller keeps the results.
 
 Extraction providers: `anthropic` (the default, with model `claude-haiku-5-5`), `openai` and
 `openai_compatible` (base URL set by the operator, never by a request). The last two use `SCRAPE_LLM_MODEL`

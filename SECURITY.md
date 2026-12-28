@@ -79,7 +79,8 @@ processes are not a sandbox. This is how we use it:
   and HTTPS in front.
 - Without a token it only answers to loopback names, so that a website cannot reach it through a visitor's
   browser.
-- A caller has 30 seconds to send a request, with or without a token. After that the connection is closed.
+- A caller has 30 seconds to send a request and 30 to accept the answer, with or without a token. After that
+  the connection is closed.
 - `SCRAPE_ALLOW_PRIVATE_NETWORKS` is for development on your own machine.
 - Keep keys in the environment. They have no command line options, and they are not written to logs, errors,
   results or metrics.
