@@ -1,4 +1,5 @@
 import logging
+from copy import copy
 from logging.handlers import RotatingFileHandler, TimedRotatingFileHandler
 import os
 import sys
@@ -33,6 +34,7 @@ class ColoredFormatter(logging.Formatter):
         levelname = record.levelname
         if self.use_color and levelname in COLORS:
             levelname_color = COLOR_SEQ % (30 + COLORS[levelname]) + levelname + RESET_SEQ
+            record = copy(record)
             record.levelname = levelname_color
         return super().format(record)
 

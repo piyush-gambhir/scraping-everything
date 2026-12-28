@@ -1,7 +1,6 @@
 import time
 from typing import List, Optional
 import asyncio
-import time as _time
 from app.config import settings
 from anthropic import AsyncAnthropic
 from .base import BaseLLMProvider, LLMRequest, LLMResponse, ProviderCapabilities
@@ -125,13 +124,7 @@ class AnthropicProvider(BaseLLMProvider):
         Fallback: concurrent per-request generate.
         """
         if not getattr(settings, "use_anthropic_batch_api", False):
-            semaphore = asyncio.Semaphore(8)
-
-            async def _run(req: LLMRequest) -> LLMResponse:
-                async with semaphore:
-                    return await self.generate(req)
-
-            return await asyncio.gather(*[_run(r) for r in requests])
+            return await self._generate_concurrently(requests)
 
         try:
             reqs = []
@@ -154,7 +147,7 @@ class AnthropicProvider(BaseLLMProvider):
             batch = await client.messages.batches.create(requests=reqs)
 
             batch_id = batch.id
-            start = _time.time()
+            start = time.time()
             poll_interval = 3
             timeout = 300
 
@@ -162,7 +155,7 @@ class AnthropicProvider(BaseLLMProvider):
                 info = await client.messages.batches.retrieve(batch_id)
                 if info.processing_status == "ended":
                     break
-                if _time.time() - start > timeout:
+                if time.time() - start > timeout:
                     # Cancel so the fallback below does not pay twice.
                     try:
                         await client.messages.batches.cancel(batch_id)
@@ -172,13 +165,7 @@ class AnthropicProvider(BaseLLMProvider):
                 await asyncio.sleep(poll_interval)
 
             if not info.results_url:
-                semaphore = asyncio.Semaphore(8)
-
-                async def _run(req: LLMRequest) -> LLMResponse:
-                    async with semaphore:
-                        return await self.generate(req)
-
-                return await asyncio.gather(*[_run(r) for r in requests])
+                return await self._generate_concurrently(requests)
 
             by_id = {}
             async for item in await client.messages.batches.results(batch_id):
@@ -224,10 +211,4 @@ class AnthropicProvider(BaseLLMProvider):
             return results
 
         except Exception:
-            semaphore = asyncio.Semaphore(8)
-
-            async def _run(req: LLMRequest) -> LLMResponse:
-                async with semaphore:
-                    return await self.generate(req)
-
-            return await asyncio.gather(*[_run(r) for r in requests])
+            return await self._generate_concurrently(requests)

@@ -3,18 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { GROUPS } from "@/lib/navigation";
+
 const ITEMS = [
-  { label: "New request", href: "/scraping" },
-  { label: "Jobs", href: "/jobs" },
-  { label: "Batches", href: "/batches" },
-  { label: "Schemas", href: "/schemas" },
+  ...GROUPS.flatMap(({ items }) => items),
   { label: "New schema", href: "/schemas/new" },
-  { label: "Providers", href: "/providers" },
-  { label: "Webhooks", href: "/webhooks" },
-  { label: "Usage", href: "/billing" },
-  { label: "Audit log", href: "/audit" },
-  { label: "Status", href: "/status" },
-  { label: "Settings", href: "/settings" },
   { label: "Docs", href: "/docs" },
   { label: "API reference", href: "/docs/api-reference" },
 ];

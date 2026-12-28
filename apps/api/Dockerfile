@@ -2,7 +2,8 @@
 
 FROM python:3.14-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app:/app/src \
     PATH="/app/.venv/bin:$PATH"

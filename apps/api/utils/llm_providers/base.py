@@ -78,6 +78,15 @@ class BaseLLMProvider(ABC):
             results.append(await self.generate(req))
         return results
 
+    async def _generate_concurrently(self, requests: List[LLMRequest]) -> List[LLMResponse]:
+        semaphore = asyncio.Semaphore(8)
+
+        async def run(request: LLMRequest) -> LLMResponse:
+            async with semaphore:
+                return await self.generate(request)
+
+        return await asyncio.gather(*(run(request) for request in requests))
+
     def validate_api_key(self) -> bool:
         """Validate API key is present and potentially valid"""
         return bool(self.api_key and len(self.api_key) > 10)

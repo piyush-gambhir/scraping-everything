@@ -21,7 +21,6 @@ def _require_boto3():
 
 
 class R2ClientManager:
-    _local_storage = threading.local()
 
     def __init__(
         self,
@@ -46,13 +45,12 @@ class R2ClientManager:
         self.bucket_name = bucket_name
         self.endpoint_url = f"https://{account_id}.r2.cloudflarestorage.com"
 
-        if not hasattr(self._local_storage, "client"):
-            self._local_storage.client = None
+        self._local_storage = threading.local()
 
     def _create_client(self):
         """Creates a new S3 client for interacting with Cloudflare R2."""
+        boto3, config_cls, botocore_exceptions = _require_boto3()
         try:
-            boto3, config_cls, botocore_exceptions = _require_boto3()
             self.logger.info(
                 "Creating S3 client for bucket '%s' at '%s'.",
                 self.bucket_name,
@@ -80,6 +78,6 @@ class R2ClientManager:
         Returns the S3 client instance for the current thread.
         If the client doesn't exist, it creates a new one.
         """
-        if self._local_storage.client is None:
+        if getattr(self._local_storage, "client", None) is None:
             self._local_storage.client = self._create_client()
         return self._local_storage.client

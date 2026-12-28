@@ -6,13 +6,12 @@ import { saveApiUrl, useApiUrl } from "@/lib/storage";
 
 export function SettingsForm() {
   const apiUrl = useApiUrl();
-  const [saved, setSaved] = useState(false);
+  const [status, setStatus] = useState("");
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const value = new FormData(event.currentTarget).get("api-url");
-    saveApiUrl(String(value ?? ""));
-    setSaved(true);
+    setStatus(saveApiUrl(String(value ?? "")) ?? "Saved");
   };
 
   return (
@@ -27,7 +26,7 @@ export function SettingsForm() {
         type="url"
         required
         defaultValue={apiUrl}
-        onChange={() => setSaved(false)}
+        onChange={() => setStatus("")}
         className="field"
       />
       <p className="mt-2 text-sm text-muted-foreground">
@@ -37,8 +36,8 @@ export function SettingsForm() {
         <button type="submit" className="btn btn-primary h-10">
           Save
         </button>
-        <span role="status" className="text-sm text-success">
-          {saved ? "Saved" : ""}
+        <span role="status" className={status === "Saved" ? "text-sm text-success" : "text-sm text-destructive"}>
+          {status}
         </span>
       </div>
     </form>

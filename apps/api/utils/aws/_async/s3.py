@@ -17,8 +17,8 @@ async def upload_file_to_s3(file_name, file_path, bucket, object_name=None):
     :return: The URL of the uploaded file if successful, else None.
     """
 
+    s3_client_manager = BotoClientManager("s3")
     try:
-        s3_client_manager = BotoClientManager("s3")
         s3_client = await s3_client_manager.get_client()
         if not s3_client:
             logger.error("Failed to initialize S3 client.")
@@ -40,6 +40,8 @@ async def upload_file_to_s3(file_name, file_path, bucket, object_name=None):
         logger.error(f"File not found: {file_path}. Error: {fnf_error}")
     except Exception as e:
         logger.error(f"Error occurred while uploading '{file_name}' to S3: {e}")
+    finally:
+        await s3_client_manager.close_client()
 
     return None
 
@@ -53,8 +55,8 @@ async def download_file_from_s3(bucket, object_name, file_name=None):
     :param file_name: Optional. The name to save the file as locally. If not specified, object_name will be used.
     :return: True if successful, False otherwise.
     """
+    s3_client_manager = BotoClientManager("s3")
     try:
-        s3_client_manager = BotoClientManager("s3")
         s3_client = await s3_client_manager.get_client()
         if not s3_client:
             logger.error("Failed to initialize S3 client.")
@@ -77,6 +79,8 @@ async def download_file_from_s3(bucket, object_name, file_name=None):
     except Exception as e:
         logger.error(f"Error occurred while downloading '{object_name}' from S3: {e}")
         return False
+    finally:
+        await s3_client_manager.close_client()
 
 
 async def list_files_in_bucket(bucket):
@@ -86,18 +90,21 @@ async def list_files_in_bucket(bucket):
     :param bucket: The name of the S3 bucket.
     :return: List of file keys if successful, None otherwise.
     """
+    s3_client_manager = BotoClientManager("s3")
     try:
-        s3_client_manager = BotoClientManager("s3")
         s3_client = await s3_client_manager.get_client()
         if not s3_client:
             logger.error("Failed to initialize S3 client.")
             return None
 
         logger.info(f"Listing files in bucket '{bucket}'")
-        response = await s3_client.list_objects_v2(Bucket=bucket)
-        files = [item["Key"] for item in response.get("Contents", [])]
+        files = []
+        async for page in s3_client.get_paginator("list_objects_v2").paginate(Bucket=bucket):
+            files.extend(item["Key"] for item in page.get("Contents", []))
         logger.info(f"Found {len(files)} files in bucket '{bucket}'")
         return files
     except Exception as e:
         logger.error(f"Error occurred while listing files in bucket '{bucket}': {e}")
         return None
+    finally:
+        await s3_client_manager.close_client()

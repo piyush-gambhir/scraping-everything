@@ -67,9 +67,3 @@ def list_youtube_videos_google_api(channel_id, api_key):
 
     except Exception as e:
         logger.error("An error occurred: %s", e)
-
-
-API_KEY = "YOUR_YOUTUBE_DATA_API_KEY"
-CHANNEL_ID = "YOUR_CHANNEL_ID"
-
-list_youtube_videos_google_api(CHANNEL_ID, API_KEY)

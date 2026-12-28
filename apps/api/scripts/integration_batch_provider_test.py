@@ -1,7 +1,6 @@
 import asyncio
 import os
 import json
-from typing import List
 
 from utils.llm_providers.openai_provider import OpenAIProvider
 from utils.llm_providers.anthropic_provider import AnthropicProvider
@@ -10,55 +9,25 @@ from utils.llm_providers.base import LLMRequest
 from utils.mongo._async.mongo_client_manager import MongoClientManager
 
 
-async def run_openai_batch():
-    api = os.getenv("OPENAI_API_KEY")
+async def run_batch(name, label, provider_type):
+    key = name.upper() + "_API_KEY"
+    api = os.getenv(key)
     if not api:
-        print("OPENAI_API_KEY not set, skipping OpenAI batch test")
+        print(f"{key} not set, skipping {label} batch test")
         return
-    provider = OpenAIProvider(api)
-    reqs: List[LLMRequest] = [
-        LLMRequest(
-            prompt="Say hello from OpenAI batch test.", max_tokens=50, json_mode=False
-        )
-    ]
-    results = await provider.generate_batch(reqs)
-    return {"provider": "openai", "results": [r.model_dump() for r in results]}
-
-
-async def run_anthropic_batch():
-    api = os.getenv("ANTHROPIC_API_KEY")
-    if not api:
-        print("ANTHROPIC_API_KEY not set, skipping Anthropic batch test")
-        return
-    provider = AnthropicProvider(api)
-    reqs: List[LLMRequest] = [
-        LLMRequest(
-            prompt="Say hello from Anthropic batch test.",
-            max_tokens=50,
-            json_mode=False,
-        )
-    ]
-    results = await provider.generate_batch(reqs)
-    return {"provider": "anthropic", "results": [r.model_dump() for r in results]}
-
-
-async def run_gemini_batch():
-    api = os.getenv("GOOGLE_API_KEY")
-    if not api:
-        print("GOOGLE_API_KEY not set, skipping Gemini batch test")
-        return
-    provider = GoogleProvider(api)
-    reqs: List[LLMRequest] = [
-        LLMRequest(
-            prompt="Say hello from Gemini batch test.", max_tokens=50, json_mode=False
-        )
-    ]
-    results = await provider.generate_batch(reqs)
-    return {"provider": "google", "results": [r.model_dump() for r in results]}
+    request = LLMRequest(
+        prompt=f"Say hello from {label} batch test.", max_tokens=50, json_mode=False
+    )
+    results = await provider_type(api).generate_batch([request])
+    return {"provider": name, "results": [r.model_dump() for r in results]}
 
 
 async def main():
-    tasks = [run_openai_batch(), run_anthropic_batch(), run_gemini_batch()]
+    tasks = [
+        run_batch("openai", "OpenAI", OpenAIProvider),
+        run_batch("anthropic", "Anthropic", AnthropicProvider),
+        run_batch("google", "Gemini", GoogleProvider),
+    ]
     results = []
     for coro in tasks:
         try:

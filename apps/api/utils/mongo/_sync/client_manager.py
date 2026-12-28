@@ -10,13 +10,11 @@ logger = setup_logger(__name__)
 
 
 class MongoClientManager:
-    _local_storage = threading.local()
 
     def __init__(self, uri: str, db_name: str):
         self.uri = uri
         self.db_name = db_name
-        if not hasattr(self._local_storage, "clients"):
-            self._local_storage.clients = {}
+        self._local_storage = threading.local()
 
     def _initialize_client(self) -> MongoClient:
         logger.debug("Initializing sync MongoDB client for DB: %s", self.db_name)
@@ -24,23 +22,14 @@ class MongoClientManager:
         logger.info("Sync MongoDB client initialized for DB: %s", self.db_name)
         return client
 
-    def get_client_and_db(self) -> Tuple[MongoClient, any]:
-        if self.db_name not in self._local_storage.clients:
-            self._local_storage.clients[self.db_name] = self._initialize_client()
-        client = self._local_storage.clients[self.db_name]
+    def get_client_and_db(self):
+        client = getattr(self._local_storage, "client", None)
+        if client is None:
+            client = self._local_storage.client = self._initialize_client()
         return client, client[self.db_name]
 
-    def close_client(self) -> None:
-        if (
-            self.db_name in self._local_storage.clients
-            and self._local_storage.clients[self.db_name]
-        ):
-            try:
-                logger.debug("Closing sync MongoDB client for DB: %s", self.db_name)
-                self._local_storage.clients[self.db_name].close()
-                del self._local_storage.clients[self.db_name]
-                logger.info("Sync MongoDB client closed for DB: %s", self.db_name)
-            except Exception as e:
-                logger.error(
-                    "Error closing sync MongoDB client for DB %s: %s", self.db_name, e
-                )
+    def close_client(self):
+        client = getattr(self._local_storage, "client", None)
+        if client is not None:
+            self._local_storage.client = None
+            client.close()

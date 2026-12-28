@@ -1,0 +1,4 @@
+scrape_configs:
+  - job_name: scraping
+    static_configs:
+      - targets: ["scraping-platform:9090"]

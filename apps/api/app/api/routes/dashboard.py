@@ -248,7 +248,7 @@ async def dashboard_home():
                                     <small>Success Rate</small>
                                 </div>
                                 <div>
-                                    <strong>${stats.avg_time.toFixed(2)}s</strong><br>
+                                    <strong>${stats.avg_response_time.toFixed(2)}s</strong><br>
                                     <small>Avg Time</small>
                                 </div>
                                 <div>
@@ -412,6 +412,8 @@ async def export_metrics(
         else:
             return json.loads(exported_data)
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Failed to export metrics", format=format, error=str(e))
         raise HTTPException(status_code=500, detail=str(e))

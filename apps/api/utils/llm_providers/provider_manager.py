@@ -51,14 +51,6 @@ class ProviderManager:
         if settings.openai_api_key:
             try:
                 self.providers["openai"] = OpenAIProvider(settings.openai_api_key)
-                self.provider_health["openai"] = True
-                self.provider_stats["openai"] = {
-                    "requests": 0,
-                    "successes": 0,
-                    "failures": 0,
-                    "avg_response_time": 0.0,
-                    "total_cost": 0.0,
-                }
                 logger.info("OpenAI provider initialized")
             except Exception as e:
                 logger.error("Failed to initialize OpenAI provider", error=str(e))
@@ -68,14 +60,6 @@ class ProviderManager:
                 self.providers["anthropic"] = AnthropicProvider(
                     settings.anthropic_api_key
                 )
-                self.provider_health["anthropic"] = True
-                self.provider_stats["anthropic"] = {
-                    "requests": 0,
-                    "successes": 0,
-                    "failures": 0,
-                    "avg_response_time": 0.0,
-                    "total_cost": 0.0,
-                }
                 logger.info("Anthropic provider initialized")
             except Exception as e:
                 logger.error("Failed to initialize Anthropic provider", error=str(e))
@@ -83,14 +67,6 @@ class ProviderManager:
         if settings.google_api_key:
             try:
                 self.providers["google"] = GoogleProvider(settings.google_api_key)
-                self.provider_health["google"] = True
-                self.provider_stats["google"] = {
-                    "requests": 0,
-                    "successes": 0,
-                    "failures": 0,
-                    "avg_response_time": 0.0,
-                    "total_cost": 0.0,
-                }
                 logger.info("Google provider initialized")
             except Exception as e:
                 logger.error("Failed to initialize Google provider", error=str(e))
@@ -102,45 +78,31 @@ class ProviderManager:
                     endpoint=settings.azure_openai_endpoint,
                     deployment=deployment,
                 )
-                self.provider_health["azure_openai"] = True
-                self.provider_stats["azure_openai"] = {
-                    "requests": 0,
-                    "successes": 0,
-                    "failures": 0,
-                    "avg_response_time": 0.0,
-                    "total_cost": 0.0,
-                }
                 logger.info("Azure OpenAI provider initialized")
             except Exception as e:
                 logger.error("Failed to initialize Azure OpenAI provider", error=str(e))
         if settings.together_api_key:
             try:
                 self.providers["together"] = TogetherProvider(settings.together_api_key)
-                self.provider_health["together"] = True
-                self.provider_stats["together"] = {
-                    "requests": 0,
-                    "successes": 0,
-                    "failures": 0,
-                    "avg_response_time": 0.0,
-                    "total_cost": 0.0,
-                }
                 logger.info("Together.ai provider initialized")
             except Exception as e:
                 logger.error("Failed to initialize Together.ai provider", error=str(e))
         if settings.nvidia_api_key:
             try:
                 self.providers["nvidia"] = NvidiaProvider(settings.nvidia_api_key)
-                self.provider_health["nvidia"] = True
-                self.provider_stats["nvidia"] = {
-                    "requests": 0,
-                    "successes": 0,
-                    "failures": 0,
-                    "avg_response_time": 0.0,
-                    "total_cost": 0.0,
-                }
                 logger.info("NVIDIA provider initialized")
             except Exception as e:
                 logger.error("Failed to initialize NVIDIA provider", error=str(e))
+
+        for name in self.providers:
+            self.provider_health[name] = True
+            self.provider_stats[name] = {
+                "requests": 0,
+                "successes": 0,
+                "failures": 0,
+                "avg_response_time": 0.0,
+                "total_cost": 0.0,
+            }
 
         if not self.providers:
             logger.warning("No LLM providers initialized! Check your API keys.")
@@ -331,7 +293,7 @@ class ProviderManager:
 
             stats = self.provider_stats[provider_name]
             current_avg = stats["avg_response_time"]
-            total_requests = stats["requests"]
+            total_requests = stats["successes"] + stats["failures"]
             stats["avg_response_time"] = (
                 current_avg * (total_requests - 1) + response.processing_time
             ) / total_requests

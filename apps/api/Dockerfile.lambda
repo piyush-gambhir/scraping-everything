@@ -1,60 +1,41 @@
+# syntax=docker/dockerfile:1
 
-ARG FUNCTION_DIR="/function"
+FROM python:3.14-slim
 
-FROM node:26.15.1-bookworm-slim AS node-runtime
-FROM mcr.microsoft.com/playwright:v1.66.1-jammy AS playwright-node26
-COPY --from=node-runtime /usr/local/ /usr/local/
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app:/app/src \
+    PATH="/app/.venv/bin:$PATH"
 
-FROM playwright-node26 AS build-image
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+    xvfb \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN apt-get update && \
-    apt-get install -y \
-    cmake \
-    g++ \
-    libcurl4-openssl-dev \
-    make \
-    python3-pip \
-    unzip && \
-    apt-get clean && \
-    rm -rf /var/lib/apt/lists/*
+WORKDIR /app
 
-ARG FUNCTION_DIR
-RUN mkdir -p ${FUNCTION_DIR}
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 
-WORKDIR ${FUNCTION_DIR}
+COPY pyproject.toml uv.lock ./
 
-ENV HOME=/tmp \
-    XDG_CACHE_HOME=/tmp/.cache \
-    XDG_CONFIG_HOME=/tmp/.config \
-    XDG_DATA_HOME=/tmp/.local/share
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev
 
-RUN mkdir -p /tmp/.cache /tmp/.config /tmp/.local/share
+# Install Playwright Chromium and its OS dependencies before copying app source
+# so code changes reuse this heavy cached layer.
+RUN uv run --no-sync playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN pip3 install --upgrade pip
-RUN pip3 install playwright
-RUN playwright install --with-deps
+COPY . .
 
-COPY lambda_requirements.txt ${FUNCTION_DIR}/
+RUN useradd --create-home --shell /bin/bash app \
+    && chown -R app:app /app
+USER app
 
-RUN pip3 install -r lambda_requirements.txt --target ${FUNCTION_DIR}
+EXPOSE 8000
 
-COPY . ${FUNCTION_DIR}/
-
-FROM playwright-node26
-
-ARG FUNCTION_DIR
-WORKDIR ${FUNCTION_DIR}
-
-ENV HOME=/tmp \
-    XDG_CACHE_HOME=/tmp/.cache \
-    XDG_CONFIG_HOME=/tmp/.config \
-    XDG_DATA_HOME=/tmp/.local/share
-
-RUN mkdir -p /tmp/.cache /tmp/.config /tmp/.local/share
-
-COPY --from=build-image ${FUNCTION_DIR} ${FUNCTION_DIR}/
-
-ENTRYPOINT [ "python3", "-m", "awslambdaric" ]
-CMD [ "lambda.lambda_handler" ]
-
-
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1 /lambda-adapter /opt/extensions/lambda-adapter
+ENV AWS_LWA_PORT=8000 HOME=/tmp
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

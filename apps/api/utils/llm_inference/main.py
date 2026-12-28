@@ -3,7 +3,6 @@ import os
 from openai import OpenAI
 import uvicorn
 from utils.llm_inference.openai.batch import (
-    prepare_batch_data,
     upload_batch_file,
     create_batch,
     check_batch_status,
@@ -54,35 +53,7 @@ def main():
             print("Error: --file-path is required for the 'create' action.")
             return
 
-        requests = [
-            {
-                "custom_id": "request-1",
-                "method": "POST",
-                "url": "/v1/chat/completions",
-                "body": {
-                    "model": "gpt-3.5-turbo",
-                    "messages": [
-                        {"role": "system", "content": "You are a helpful assistant."},
-                        {"role": "user", "content": "Hello world!"},
-                    ],
-                },
-            },
-            {
-                "custom_id": "request-2",
-                "method": "POST",
-                "url": "/v1/chat/completions",
-                "body": {
-                    "model": "gpt-3.5-turbo",
-                    "messages": [
-                        {"role": "system", "content": "You are a helpful assistant."},
-                        {"role": "user", "content": "What is the capital of France?"},
-                    ],
-                },
-            },
-        ]
-        prepare_batch_data(requests)
-
-        batch_file_id = upload_batch_file(client, "batch_input.jsonl")
+        batch_file_id = upload_batch_file(client, args.file_path)
         print(f"Batch file uploaded with ID: {batch_file_id}")
 
         batch = create_batch(client, batch_file_id, args.endpoint)

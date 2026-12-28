@@ -15,10 +15,7 @@
     "bundle:export": "next analyze export"
   },
   "dependencies": {
-    "@radix-ui/react-progress": "^1.2.5",
     "@radix-ui/react-select": "^2.5.2",
-    "@radix-ui/react-slot": "^1.5.4",
-    "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "fumadocs-core": "17.0.6",
     "fumadocs-mdx": "16.1.6",

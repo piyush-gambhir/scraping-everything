@@ -230,9 +230,12 @@ class _Redis:
         self.pending = [job_id.encode() for job_id in pending]
         self.done = []
 
-    async def brpop(self, key, timeout=0):
+    async def lmove(self, *args):
+        return None
+
+    async def blmove(self, key, destination, timeout=0, **kwargs):
         if self.pending:
-            return key, self.pending.pop()
+            return self.pending.pop()
         await asyncio.sleep(1)
 
     async def lrem(self, *args):

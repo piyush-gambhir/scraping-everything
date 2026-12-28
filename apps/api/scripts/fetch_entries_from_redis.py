@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 
 from utils.logger import setup_logger
 from utils.redis import connect_to_redis
@@ -8,13 +9,15 @@ from utils.redis import connect_to_redis
 logger = setup_logger(__name__)
 
 
-def fetch_and_delete_from_redis(redis_client, pattern: str, batch_size: int) -> list:
+def fetch_from_redis(redis_client, pattern: str, batch_size: int) -> list:
     keys_fetched = []
     cursor = 0
     while True:
         cursor, keys = redis_client.scan(cursor=cursor, match=pattern, count=batch_size)
         if not keys:
-            break
+            if not cursor:
+                break
+            continue
 
         pipeline = redis_client.pipeline()
         for key in keys:
@@ -32,12 +35,6 @@ def fetch_and_delete_from_redis(redis_client, pattern: str, batch_size: int) -> 
 
         if cursor == 0 or len(keys_fetched) >= batch_size:
             break
-
-    if keys_fetched:
-        delete_pipeline = redis_client.pipeline()
-        for key, _ in keys_fetched:
-            delete_pipeline.delete(key)
-        delete_pipeline.execute()
 
     return keys_fetched
 
@@ -65,13 +62,19 @@ def main():
         db=args.db,
     )
 
-    entries = fetch_and_delete_from_redis(
+    entries = fetch_from_redis(
         client, pattern=args.pattern, batch_size=args.batch_size
     )
 
     with open(args.output, "a", encoding="utf-8") as jsonl_file:
         for _, data in entries:
             jsonl_file.write(json.dumps(data) + "\n")
+
+        jsonl_file.flush()
+        os.fsync(jsonl_file.fileno())
+
+    if entries:
+        client.delete(*(key for key, _ in entries))
 
     logger.info("Processed %d entries. Output written to %s", len(entries), args.output)
 

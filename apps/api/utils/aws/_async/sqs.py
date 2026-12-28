@@ -59,6 +59,8 @@ async def push_message_to_sqs(
     except Exception as e:
         logger.error(f"An error occurred while sending message to SQS: {e}")
         return False
+    finally:
+        await sqs_client_manager.close_client()
 
 
 async def receive_messages_from_sqs(queue_url, max_messages=1, wait_time_seconds=0):
@@ -96,3 +98,5 @@ async def receive_messages_from_sqs(queue_url, max_messages=1, wait_time_seconds
     except Exception as e:
         logger.error(f"An error occurred while receiving messages from SQS: {e}")
         return None
+    finally:
+        await sqs_client_manager.close_client()

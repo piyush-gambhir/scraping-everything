@@ -23,7 +23,11 @@ def initialize_apm_client(
     global apm_client
     try:
         if apm_client is None:
-            apm_client = make_apm_client()
+            config = {
+                "SERVICE_NAME": service_name, "SECRET_TOKEN": secret_token,
+                "SERVER_URL": server_url, "ENVIRONMENT": environment,
+            }
+            apm_client = make_apm_client({k: v for k, v in config.items() if v is not None})
             logger.info("Elastic APM initialized successfully.")
         return apm_client
     except Exception as e:

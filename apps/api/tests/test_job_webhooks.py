@@ -22,10 +22,10 @@ URLS = 25
 EVENTS = ["progress"] * 5 + ["completed"]
 
 
-class _Redis:
-    async def hset(self, *args):
-        return 1
+from test_job_storage import FakeRedis
 
+
+class _Redis(FakeRedis):
     async def close(self):
         pass
 
@@ -46,7 +46,6 @@ def endpoint(monkeypatch):
     """Fake webhook endpoint: records every POST, then runs `endpoint.reply`."""
 
     class Endpoint:
-        posts = []
 
         async def reply(self):
             return httpx.Response(200)
@@ -212,6 +211,7 @@ async def test_signature_matches_the_bytes_sent(endpoint, monkeypatch):
     await _run(manager)
     await _drain(manager)
 
+    assert endpoint.events == EVENTS
     for post in endpoint.posts:
         expected = hmac.new(b"test-secret", post.content, hashlib.sha256).hexdigest()
         assert post.headers["X-Webhook-Signature"] == expected

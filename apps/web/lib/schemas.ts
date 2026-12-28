@@ -17,6 +17,11 @@ export type SchemaField = {
   type: FieldType;
   description: string;
   required: boolean;
+  min_value?: number;
+  max_value?: number;
+  max_length?: number;
+  allowed_values?: string[];
+  array_item_type?: FieldType;
 };
 
 export type ExtractionSchema = {
@@ -39,14 +44,32 @@ export const TEMPLATES: ExtractionSchema[] = [
     description: "Extract product information from e-commerce pages",
     fields: [
       field("title", "string", "Product title or name", true),
-      field("price", "float", "Current product price", true),
-      field("original_price", "float", "Original price before discount"),
+      {
+        ...field("price", "float", "Current product price", true),
+        min_value: 0,
+      },
+      {
+        ...field("original_price", "float", "Original price before discount"),
+        min_value: 0,
+      },
       field("description", "string", "Product description"),
       field("brand", "string", "Brand name"),
-      field("availability", "string", "Stock availability status"),
-      field("rating", "float", "Average customer rating"),
-      field("review_count", "integer", "Number of customer reviews"),
-      field("images", "array", "Product image URLs"),
+      {
+        ...field("availability", "string", "Stock availability status"),
+        allowed_values: ["in_stock", "out_of_stock", "limited", "pre_order"],
+      },
+      {
+        ...field("rating", "float", "Average customer rating"),
+        min_value: 0, max_value: 5,
+      },
+      {
+        ...field("review_count", "integer", "Number of customer reviews"),
+        min_value: 0,
+      },
+      {
+        ...field("images", "array", "Product image URLs"),
+        array_item_type: "url",
+      },
     ],
   },
   {
@@ -57,9 +80,15 @@ export const TEMPLATES: ExtractionSchema[] = [
       field("author", "string", "Article author name"),
       field("publish_date", "date", "Article publication date"),
       field("content", "string", "Full article content/body", true),
-      field("summary", "string", "Article summary or excerpt"),
+      {
+        ...field("summary", "string", "Article summary or excerpt"),
+        max_length: 500,
+      },
       field("category", "string", "Article category or section"),
-      field("tags", "array", "Article tags or keywords"),
+      {
+        ...field("tags", "array", "Article tags or keywords"),
+        array_item_type: "string",
+      },
     ],
   },
   {
@@ -69,11 +98,23 @@ export const TEMPLATES: ExtractionSchema[] = [
       field("title", "string", "Job title", true),
       field("company", "string", "Company name", true),
       field("location", "string", "Job location"),
-      field("salary_min", "integer", "Minimum salary"),
-      field("salary_max", "integer", "Maximum salary"),
-      field("job_type", "string", "Employment type"),
+      {
+        ...field("salary_min", "integer", "Minimum salary"),
+        min_value: 0,
+      },
+      {
+        ...field("salary_max", "integer", "Maximum salary"),
+        min_value: 0,
+      },
+      {
+        ...field("job_type", "string", "Employment type"),
+        allowed_values: ["full_time", "part_time", "contract", "internship", "remote"],
+      },
       field("description", "string", "Job description"),
-      field("requirements", "array", "Job requirements"),
+      {
+        ...field("requirements", "array", "Job requirements"),
+        array_item_type: "string",
+      },
     ],
   },
 ];

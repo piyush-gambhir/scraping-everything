@@ -63,7 +63,7 @@ def fetch_sitemap_urls_requests(
 
         sitemap_type = identify_sitemap_type(response.text)
 
-        if sitemap_type == "XML":
+        if sitemap_type in ("XML", "Sitemap Index"):
             urls = _fetch_xml_sitemap_urls_requests(
                 response.text, visited=seen, depth=depth, max_depth=max_depth
             )
@@ -71,10 +71,6 @@ def fetch_sitemap_urls_requests(
             urls = _fetch_html_sitemap_urls_requests(response.text)
         elif sitemap_type == "Text":
             urls = _fetch_text_sitemap_urls_requests(response.text)
-        elif sitemap_type == "Sitemap Index":
-            urls = _fetch_xml_sitemap_urls_requests(
-                response.text, visited=seen, depth=depth, max_depth=max_depth
-            )
         else:
             logger.warning("Unknown sitemap type for URL: %s", sitemap_url)
 

@@ -10,7 +10,6 @@ logger = setup_logger(__name__)
 
 
 class BotoClientManager:
-    _local_storage = threading.local()
 
     def __init__(
         self,
@@ -31,8 +30,7 @@ class BotoClientManager:
         self.aws_access_key_id = aws_access_key_id
         self.aws_secret_access_key = aws_secret_access_key
         self.aws_region = aws_region
-        if not hasattr(self._local_storage, "clients"):
-            self._local_storage.clients = {}
+        self._local_storage = threading.local()
 
     def _initialize_client(self):
         """Initialize the AWS client for the specified service."""
@@ -64,36 +62,13 @@ class BotoClientManager:
             return None
 
     def get_client(self):
-        """Get or create a thread-local AWS client instance."""
-        if self.service_name not in self._local_storage.clients:
-            self._local_storage.clients[self.service_name] = self._initialize_client()
-        return self._local_storage.clients[self.service_name]
+        client = getattr(self._local_storage, "client", None)
+        if client is None:
+            client = self._local_storage.client = self._initialize_client()
+        return client
 
     def close_client(self):
-        """Close the AWS client by shutting down the HTTP session."""
-        if (
-            self.service_name in self._local_storage.clients
-            and self._local_storage.clients[self.service_name]
-        ):
-            try:
-                logger.info(
-                    "Closing AWS client HTTP session for thread %s. Service: %s",
-                    threading.current_thread().name,
-                    self.service_name,
-                )
-                self._local_storage.clients[
-                    self.service_name
-                ]._endpoint.http_session.close()
-                del self._local_storage.clients[self.service_name]
-                logger.info(
-                    "AWS client closed successfully for thread %s. Service: %s",
-                    threading.current_thread().name,
-                    self.service_name,
-                )
-            except Exception as e:
-                logger.error(
-                    "Error closing AWS client for thread %s. Service: %s. Error: %s",
-                    threading.current_thread().name,
-                    self.service_name,
-                    e,
-                )
+        client = getattr(self._local_storage, "client", None)
+        if client is not None:
+            self._local_storage.client = None
+            client.close()

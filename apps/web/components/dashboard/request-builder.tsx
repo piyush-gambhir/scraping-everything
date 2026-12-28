@@ -1,7 +1,7 @@
 "use client";
 
 import { Choice } from "./choice";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { CopyButton } from "@/components/dashboard/copy-button";
 import { FieldEditor } from "@/components/dashboard/field-editor";
@@ -77,7 +77,6 @@ export function RequestBuilder() {
 
   const urlList = urls
     .split(/\s+/)
-    .map((url) => url.trim())
     .filter(Boolean);
   const mode = urlList.length > 1 ? "batch" : pageMode;
   const invalidIndex = urlList.findIndex((url) => !isPageAddress(url));
@@ -101,29 +100,27 @@ export function RequestBuilder() {
       : null;
   const problem = addressError || fieldError || webhookError || timeoutError;
 
-  const body = useMemo(() => {
-    const changed = Object.fromEntries(
-      PAGE_OPTIONS.filter(({ key, initial }) => options[key] !== initial).map(
-        ({ key }) => [key, options[key]],
-      ),
-    );
-    return JSON.stringify(
-      {
-        urls: urlList,
-        schema: {
-          name: schema.name,
-          description: schema.description,
-          fields: schema.fields,
-        },
-        ...(provider && { preferred_provider: provider }),
-        ...(timeout !== 30 && { timeout }),
-        ...changed,
-        ...(mode === "batch" && webhook && { webhook_url: webhook }),
+  const changed = Object.fromEntries(
+    PAGE_OPTIONS.filter(({ key, initial }) => options[key] !== initial).map(
+      ({ key }) => [key, options[key]],
+    ),
+  );
+  const body = JSON.stringify(
+    {
+      urls: urlList,
+      schema: {
+        name: schema.name,
+        description: schema.description,
+        fields: schema.fields,
       },
-      null,
-      2,
-    );
-  }, [mode, options, provider, schema, timeout, urlList, webhook]);
+      ...(provider && { preferred_provider: provider }),
+      ...(timeout !== 30 && { timeout }),
+      ...changed,
+      ...(mode === "batch" && webhook && { webhook_url: webhook }),
+    },
+    null,
+    2,
+  );
 
   const path =
     mode === "single" ? "/platform/extract" : "/platform/extract/batch";

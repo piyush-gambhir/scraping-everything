@@ -254,16 +254,6 @@ def remove_duplicate_attributes(soup: Union[str, BeautifulSoup]) -> BeautifulSou
     if isinstance(soup, str):
         soup = BeautifulSoup(soup, "html.parser")
 
-    logger.info("Removing duplicate attributes")
-    for tag in soup.find_all(True):
-        seen = {}
-        attrs = tag.attrs
-        for attr, value in list(attrs.items()):
-            if attr in seen:
-                del tag.attrs[attr]
-            else:
-                seen[attr] = value
-    logger.info("Successfully removed duplicate attributes")
     return soup
 
 

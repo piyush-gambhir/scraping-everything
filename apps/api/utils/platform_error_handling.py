@@ -140,6 +140,7 @@ async def handle_scraping_platform_error(
     exc: ScrapingPlatformError
 ) -> JSONResponse:
     """Handle custom platform errors"""
+    error_tracker.track_error(exc, {"path": request.url.path, "method": request.method})
     
     logger.error(
         "Platform error occurred",
@@ -241,7 +242,7 @@ def validate_url(url: str) -> str:
     if not url_pattern.match(url):
         raise ValidationError(f"Invalid URL format: {url}")
     
-    if not url.startswith(('http://', 'https://')):
+    if not url.lower().startswith(('http://', 'https://')):
         url = 'https://' + url
     
     return url

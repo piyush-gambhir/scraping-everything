@@ -14,7 +14,6 @@ from utils.html import (
     remove_hidden_elements,
     remove_inline_styles_and_scripts,
     normalize_whitespace,
-    remove_duplicate_attributes,
     remove_irrelevant_attributes,
 )
 
@@ -43,7 +42,6 @@ def _process_html(page_content: str, clean: bool) -> Optional[str]:
         soup = remove_hidden_elements(soup)
         soup = remove_inline_styles_and_scripts(soup)
         soup = normalize_whitespace(soup)
-        soup = remove_duplicate_attributes(soup)
         soup = remove_irrelevant_attributes(soup)
 
     return str(soup)

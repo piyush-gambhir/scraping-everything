@@ -1,3 +1,4 @@
+from .html import find_element
 from selenium.webdriver.common.action_chains import ActionChains
 
 def hover_over_element(driver, by, value, wait_time=10):

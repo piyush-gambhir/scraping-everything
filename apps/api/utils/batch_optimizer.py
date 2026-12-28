@@ -102,11 +102,14 @@ class BatchOptimizer:
                 batch_request = request.copy()
                 batch_request.urls = batch_urls
 
-                from ..core.extraction_engine import ExtractionEngine
+                from .core.extraction_engine import ExtractionEngine
 
                 engine = ExtractionEngine()
 
-                return await engine.extract_batch(batch_request)
+                try:
+                    return await engine.extract_batch(batch_request)
+                finally:
+                    await engine.cleanup()
 
         tasks = [process_single_batch(batch) for batch in batches]
         batch_results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -197,11 +200,11 @@ class BatchOptimizer:
 
             for provider in available_providers:
                 if provider in provider_stats["stats"]:
-                    avg_time = provider_stats["stats"][provider].get(
-                        "avg_time", float("inf")
+                    avg_response_time = provider_stats["stats"][provider].get(
+                        "avg_response_time", float("inf")
                     )
-                    if avg_time < best_time:
-                        best_time = avg_time
+                    if avg_response_time < best_time:
+                        best_time = avg_response_time
                         fastest_provider = provider
 
             return fastest_provider or available_providers[0]
@@ -217,7 +220,7 @@ class BatchOptimizer:
                 time_score = 1.0
 
                 if provider in provider_stats["stats"]:
-                    time_score = provider_stats["stats"][provider].get("avg_time", 1.0)
+                    time_score = provider_stats["stats"][provider].get("avg_response_time", 1.0)
 
                 combined_score = (cost_score * 0.6) + (time_score * 0.4)
                 scores[provider] = combined_score

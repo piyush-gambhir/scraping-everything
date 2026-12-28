@@ -18,7 +18,6 @@ async def find_document(db=None, collection_name=None, query=None):
 
     Args:
         db: MongoDB database instance. If not provided, uses default client.
-        db: MongoDB database instance. If not provided, uses default client.
         collection_name: Name of the collection.
         query: Dictionary representing the query filter.
 
@@ -39,7 +38,6 @@ async def find_all_documents(db=None, collection_name=None, query=None):
 
     Args:
         db: MongoDB database instance. If not provided, uses default client.
-        db: MongoDB database instance. If not provided, uses default client.
         collection_name: Name of the collection.
         query: Dictionary representing the query filter (optional).
 
@@ -59,7 +57,6 @@ async def insert_document(db=None, collection_name=None, document=None):
     Inserts a single document into the specified collection.
 
     Args:
-        db: MongoDB database instance. If not provided, uses default client.
         db: MongoDB database instance. If not provided, uses default client.
         collection_name: Name of the collection.
         document: Dictionary representing the document to insert.
@@ -82,7 +79,6 @@ async def update_document(
     Updates a single document in the collection based on a filter query.
 
     Args:
-        db: MongoDB database instance. If not provided, uses default client.
         db: MongoDB database instance. If not provided, uses default client.
         collection_name: Name of the collection.
         filter_query: Dictionary representing the filter for selecting the document.
@@ -120,7 +116,6 @@ async def delete_document(db=None, collection_name=None, filter_query=None):
 
     Args:
         db: MongoDB database instance. If not provided, uses default client.
-        db: MongoDB database instance. If not provided, uses default client.
         collection_name: Name of the collection.
         filter_query: Dictionary representing the filter for selecting the document.
 
@@ -140,7 +135,6 @@ async def bulk_insert(db=None, collection_name=None, docs=None):
     Bulk insert multiple documents.
 
     Args:
-        db: MongoDB database instance. If not provided, uses default client.
         db: MongoDB database instance. If not provided, uses default client.
         collection_name: Name of the collection.
         docs: List of documents to insert.
@@ -162,7 +156,6 @@ async def bulk_update(db=None, collection_name=None, updates=None):
 
     Args:
         db: MongoDB database instance. If not provided, uses default client.
-        db: MongoDB database instance. If not provided, uses default client.
         collection_name: Name of the collection.
         updates: List of tuples (filter, update).
 
@@ -182,7 +175,6 @@ async def bulk_delete(db=None, collection_name=None, filters=None):
     Bulk delete multiple documents.
 
     Args:
-        db: MongoDB database instance. If not provided, uses default client.
         db: MongoDB database instance. If not provided, uses default client.
         collection_name: Name of the collection.
         filters: List of filter queries.

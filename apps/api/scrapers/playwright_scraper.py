@@ -64,17 +64,19 @@ class PlaywrightScraper(BaseScraper):
         limit = self.config.timeout + self.config.wait_for_timeout / 1000 + 60
         return self.browser.page(self._context_options(), limit + extra_seconds)
 
-    @staticmethod
-    def _extra_seconds(mode: ScrapingMode, options: Dict[str, Any]) -> float:
+    def _extra_seconds(self, mode: ScrapingMode, options: Dict[str, Any]) -> float:
         """The longest time the optional steps of a scrape can take"""
-        if mode == ScrapingMode.DYNAMIC and options.get("infinite_scroll"):
-            return 10 * options.get("scroll_limit", 5)
-        if mode == ScrapingMode.INTERACTIVE:
-            seconds = 200 + 35 * len(options.get("dropdown_selectors") or [])
+        if mode == ScrapingMode.STATIC:
+            return 0
+        interactive = mode == ScrapingMode.INTERACTIVE
+        seconds = 200 if options.get("close_modals", interactive) else 0
+        if options.get("infinite_scroll"):
+            seconds += 10 * options.get("scroll_limit", 5)
+        if interactive:
+            seconds += 35 * len(options.get("dropdown_selectors") or [])
             if options.get("handle_pagination"):
-                seconds += 65 * options.get("max_pages", 3)
-            return seconds
-        return 0
+                seconds += (seconds + self.config.wait_for_timeout / 1000 + 65) * (options.get("max_pages", 3) - 1)
+        return seconds
 
     async def scrape(
         self, url: str, mode: ScrapingMode = ScrapingMode.DYNAMIC, **kwargs
@@ -92,16 +94,17 @@ class PlaywrightScraper(BaseScraper):
                 status_code = response.status
 
                 if mode == ScrapingMode.STATIC:
-                    content = await self._scrape_static(page)
+                    content = await page.content()
                 elif mode == ScrapingMode.DYNAMIC:
                     content = await self._scrape_dynamic(page, kwargs)
                 else:
-                    content = await self._scrape_interactive(page, kwargs)
+                    metadata, cleaned_content = await self._scrape_interactive(page, kwargs)
 
             # Parsing a big page takes seconds of CPU: keep it off the event loop.
-            metadata, cleaned_content = await asyncio.to_thread(
-                self._process_content, content, url
-            )
+            if mode != ScrapingMode.INTERACTIVE:
+                metadata, cleaned_content = await asyncio.to_thread(
+                    self._process_content, content, url
+                )
 
             load_time = time.time() - start_time
 
@@ -129,12 +132,11 @@ class PlaywrightScraper(BaseScraper):
                 content_length=0,
             )
 
-    async def _scrape_static(self, page: Page) -> str:
-        """Simple static content extraction"""
+    async def _scrape_dynamic(self, page: Page, options: Dict[str, Any]) -> str:
+        await self._prepare_page(page, options)
         return await page.content()
 
-    async def _scrape_dynamic(self, page: Page, options: Dict[str, Any]) -> str:
-        """Dynamic content extraction with waiting"""
+    async def _prepare_page(self, page: Page, options: Dict[str, Any]) -> None:
 
         if self.config.wait_for_selector:
             try:
@@ -155,33 +157,40 @@ class PlaywrightScraper(BaseScraper):
 
         await asyncio.sleep(2)
 
+        if options.get("close_modals"):
+            await self._close_modals(page)
+
         if options.get("infinite_scroll", False):
             await self._handle_infinite_scroll(page, options.get("scroll_limit", 5))
 
-        return await page.content()
+    async def _scrape_interactive(
+        self, page: Page, options: Dict[str, Any]
+    ) -> tuple[Dict[str, Any], str]:
+        """Keep every page's text, even when navigating replaces the document."""
+        options = {"close_modals": True, **options}
+        limit = options.get("max_pages", 3) if options.get("handle_pagination") else 1
+        metadata = {}
+        pages = []
+        for index in range(limit):
+            await self._prepare_page(page, options)
+            for selector in options.get("dropdown_selectors") or []:
+                try:
+                    await page.click(selector)
+                    await asyncio.sleep(1)
+                except Exception as e:
+                    logger.warning("Failed to click dropdown", selector=selector, error=str(e))
 
-    async def _scrape_interactive(self, page: Page, options: Dict[str, Any]) -> str:
-        """Interactive content extraction with user actions"""
+            info, text = await asyncio.to_thread(self._process_content, await page.content(), page.url)
+            if index == 0:
+                metadata = info
+            else:
+                for key in ("images", "links", "schema_org"):
+                    metadata.setdefault(key, []).extend(info.get(key, []))
+            pages.append(text)
+            if index + 1 == limit or not await self._next_page(page):
+                break
 
-        if options.get("handle_pagination", False):
-            await self._handle_pagination(page, options.get("max_pages", 3))
-
-        if options.get("close_modals", True):
-            await self._close_modals(page)
-
-        dropdown_selectors = options.get("dropdown_selectors", [])
-        for selector in dropdown_selectors:
-            try:
-                await page.click(selector)
-                await asyncio.sleep(1)
-            except Exception as e:
-                logger.warning(
-                    "Failed to click dropdown", selector=selector, error=str(e)
-                )
-
-        await asyncio.sleep(2)
-
-        return await page.content()
+        return metadata, "\n\n".join(pages)
 
     async def _handle_infinite_scroll(self, page: Page, scroll_limit: int):
         """Handle infinite scroll pages"""
@@ -196,40 +205,26 @@ class PlaywrightScraper(BaseScraper):
                 await page.wait_for_function(
                     f"document.body.scrollHeight > {previous_height}", timeout=5000
                 )
-            except:
+            except Exception:
                 break
 
             scroll_count += 1
             await asyncio.sleep(1)
 
-    async def _handle_pagination(self, page: Page, max_pages: int):
-        """Handle pagination by clicking through pages"""
-        current_page = 1
-
-        while current_page < max_pages:
-            next_selectors = [
-                'a[aria-label="Next"]',
-                'a:contains("Next")',
-                ".pagination .next",
-                '[data-testid="pagination-next"]',
-                'button:contains("Next")',
-            ]
-
-            next_clicked = False
-            for selector in next_selectors:
-                try:
-                    await page.click(selector, timeout=2000)
-                    await page.wait_for_load_state("networkidle", timeout=10000)
-                    next_clicked = True
-                    break
-                except:
-                    continue
-
-            if not next_clicked:
-                break
-
-            current_page += 1
-            await asyncio.sleep(2)
+    async def _next_page(self, page: Page) -> bool:
+        for selector in (
+            'a[aria-label="Next"]',
+            'a:has-text("Next")',
+            ".pagination .next",
+            '[data-testid="pagination-next"]',
+            'button:has-text("Next")',
+        ):
+            try:
+                await page.click(selector, timeout=2000)
+                return True
+            except Exception:
+                continue
+        return False
 
     async def _close_modals(self, page: Page):
         """Close common modal dialogs"""
@@ -238,8 +233,8 @@ class PlaywrightScraper(BaseScraper):
             ".modal .close",
             ".popup .close",
             '[data-dismiss="modal"]',
-            'button:contains("Close")',
-            'button:contains("×")',
+            'button:has-text("Close")',
+            'button:has-text("×")',
         ]
 
         for selector in modal_close_selectors:
@@ -247,7 +242,7 @@ class PlaywrightScraper(BaseScraper):
                 if await page.is_visible(selector):
                     await page.click(selector)
                     await asyncio.sleep(0.5)
-            except:
+            except Exception:
                 continue
 
     async def screenshot(

@@ -22,7 +22,7 @@ def identify_vin(soup: BeautifulSoup) -> Optional[str]:
 
     vins = re.findall(vin_pattern, text_content, re.IGNORECASE)
 
-    for element in soup.find_all(attrs={"class": True, "id": True, "data-vin": True}):
+    for element in soup.select("[class], [id], [data-vin]"):
         class_text = " ".join(element.get("class", []))
         vins.extend(re.findall(vin_pattern, class_text, re.IGNORECASE))
 
@@ -32,12 +32,4 @@ def identify_vin(soup: BeautifulSoup) -> Optional[str]:
         data_vin = element.get("data-vin", "")
         vins.extend(re.findall(vin_pattern, data_vin, re.IGNORECASE))
 
-    if vins:
-        vin_counter = Counter(vins)
-
-        most_common_vin = vin_counter.most_common(1)
-
-        if most_common_vin:
-            return most_common_vin[0][0]
-
-    return None
+    return Counter(vins).most_common(1)[0][0] if vins else None

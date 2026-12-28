@@ -1,3 +1,4 @@
+import asyncio
 import aioboto3
 from botocore.exceptions import NoCredentialsError
 import threading
@@ -9,7 +10,6 @@ logger = setup_logger(__name__)
 
 
 class BotoClientManager:
-    _local_storage = threading.local()
 
     def __init__(
         self,
@@ -30,8 +30,7 @@ class BotoClientManager:
         self.aws_access_key_id = aws_access_key_id
         self.aws_secret_access_key = aws_secret_access_key
         self.aws_region = aws_region
-        if not hasattr(self._local_storage, "clients"):
-            self._local_storage.clients = {}
+        self._local_storage = threading.local()
 
     async def _initialize_client(self):
         """Initialize the AWS client for the specified service."""
@@ -64,38 +63,26 @@ class BotoClientManager:
             return None
 
     async def get_client(self):
-        """Get or create a thread-local AWS client instance."""
-        if self.service_name not in self._local_storage.clients:
-            self._local_storage.clients[
-                self.service_name
-            ] = await self._initialize_client()
-        return self._local_storage.clients[self.service_name]
+        loop = asyncio.get_running_loop()
+        clients = self._local_storage.__dict__.setdefault("clients", {})
+        # Concurrent initializers in one loop must share one client.
+        if loop not in clients:
+            clients[loop] = loop.create_task(self._initialize_client())
+        task = clients[loop]
+        try:
+            client = await asyncio.shield(task)
+        except Exception:
+            if clients.get(loop) is task:
+                clients.pop(loop)
+            raise
+        if client is None and clients.get(loop) is task:
+            clients.pop(loop)
+        return client
 
     async def close_client(self):
-        """Close the AWS client by shutting down the HTTP session."""
-        if (
-            self.service_name in self._local_storage.clients
-            and self._local_storage.clients[self.service_name]
-        ):
-            try:
-                logger.info(
-                    "Closing AWS client HTTP session for thread %s. Service: %s",
-                    threading.current_thread().name,
-                    self.service_name,
-                )
-                await self._local_storage.clients[self.service_name].__aexit__(
-                    None, None, None
-                )
-                del self._local_storage.clients[self.service_name]
-                logger.info(
-                    "AWS client closed successfully for thread %s. Service: %s",
-                    threading.current_thread().name,
-                    self.service_name,
-                )
-            except Exception as e:
-                logger.error(
-                    "Error closing AWS client for thread %s. Service: %s. Error: %s",
-                    threading.current_thread().name,
-                    self.service_name,
-                    e,
-                )
+        clients = getattr(self._local_storage, "clients", {})
+        task = clients.pop(asyncio.get_running_loop(), None)
+        if task is not None:
+            client = await task
+            if client is not None:
+                await client.__aexit__(None, None, None)

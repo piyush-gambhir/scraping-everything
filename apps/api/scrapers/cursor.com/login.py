@@ -1,8 +1,7 @@
 import asyncio
 import os
-from typing import Tuple, Optional
 
-from utils.playwright.AsyncPlaywrightManager import PlaywrightUtils
+from utils.playwright.AsyncPlaywrightManager import BrowserConfig, PlaywrightUtils
 
 
 async def login(url: str, email: str, password: str) -> PlaywrightUtils:
@@ -13,27 +12,24 @@ async def login(url: str, email: str, password: str) -> PlaywrightUtils:
         PlaywrightUtils instance to allow continued use
     """
     try:
-        pw = PlaywrightUtils(browser_type="firefox", headless=False, timeout=30000)
-
-        await pw.launch()
-        await pw.new_page("main")
-
-        await pw.navigate(url, page="main")
+        pw = PlaywrightUtils(BrowserConfig(headless=False, auto_save_data=False))
+        await pw.init(browser_type="firefox")
+        await pw.goto(url)
 
         print("Looking for sign in button...")
-        await pw.click('a[href="/api/auth/login"]', page="main")
+        await pw.click('a[href="/api/auth/login"]')
 
         print("Filling email...")
-        await pw.fill('input[name="email"]', email, page="main")
+        await pw.fill('input[name="email"]', email)
 
         print("Clicking continue...")
-        await pw.click('button[type="submit"]', page="main")
+        await pw.click('button[type="submit"]')
 
         print("Filling password...")
-        await pw.fill('input[name="password"]', password, page="main")
+        await pw.fill('input[name="password"]', password)
 
         print("Submitting login...")
-        await pw.click('button[name="intent"][value="password"]', page="main")
+        await pw.click('button[name="intent"][value="password"]')
 
         print("Verifying login success...")
         await asyncio.sleep(2)
@@ -55,7 +51,7 @@ async def scrape_after_login(pw: PlaywrightUtils):
     try:
         print("Starting scraping...")
 
-        title = await pw.get_title(page="main")
+        title = await pw.get_page().title()
         print(f"Page title: {title}")
 
 

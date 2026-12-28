@@ -34,14 +34,12 @@ VDP_CONFIG = {
         "contains_year": 0.1,
         "contains_make": 0.1,
         "contains_model": 0.1,
-        "contains_inventory": 0.15,
         "contains_used": 0.15,
         "contains_new": 0.15,
         "contains_certified": 0.15,
         "contains_vdp": 0.2,
         "has_significant_id": 0.5,
         "contains_negative_keywords": 1.0,
-        "contains_for_sale": 0.3,
     },
     "negative_keywords": [
         "vehiclesearchresults",
@@ -59,7 +57,6 @@ VDP_CONFIG = {
         "certified": re.compile(r"\bcertified\b", re.IGNORECASE),
         "negative_keywords": None,
         "vdp_keywords": None,
-        "for_sale": re.compile(r"(for-sale|forsale)", re.IGNORECASE),
         "id": re.compile(
             r"[a-zA-Z0-9-]{17,40}|\b\d{7,}\b|\b[0-9a-f]{8}-[0-9a-f]{4}-"
             r"[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
@@ -135,7 +132,6 @@ def calculate_score_for_url(
 ) -> Tuple[str, float, Dict[str, float]]:
     """Calculates the score for a single URL."""
     try:
-        score = 0.0
         individual_scores = {}
 
         vdp_pattern_match = match_vdp_patterns(url)

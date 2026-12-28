@@ -2,7 +2,6 @@ import asyncio
 import json
 import time
 import tempfile
-import re
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Union, Any, Callable
@@ -19,6 +18,8 @@ from playwright.async_api import (
     Route,
 )
 
+from utils.date_time import timestamp_ms_str
+from utils.strings import sanitize_filename_from_url
 from utils.logger import setup_logger
 
 logger = setup_logger(__name__)
@@ -106,6 +107,7 @@ class PlaywrightUtils:
         self.network_requests: List[NetworkRequest] = []
         self.network_responses: List[NetworkResponse] = []
         self.network_transactions: Dict[str, NetworkTransaction] = {}
+        self._pending_requests: Dict[Request, NetworkTransaction] = {}
         self.network_monitoring = True
 
         self.current_url: Optional[str] = None
@@ -130,18 +132,8 @@ class PlaywrightUtils:
             logger.error(f"Failed to create directories: {e}")
             raise
 
-    def _sanitize_url_for_filename(self, url: str) -> str:
-        """Convert URL to safe filename"""
-        clean_url = re.sub(r"^https?://", "", url)
-        clean_url = re.sub(r'[<>:"/\\|?*]', "_", clean_url)
-        clean_url = re.sub(r"_+", "_", clean_url)
-        if len(clean_url) > 100:
-            clean_url = clean_url[:100]
-        return clean_url.strip("_")
-
-    def _get_timestamp(self) -> str:
-        """Get current timestamp for filenames"""
-        return datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
+    _sanitize_url_for_filename = staticmethod(sanitize_filename_from_url)
+    _get_timestamp = staticmethod(timestamp_ms_str)
 
     async def _auto_save_data(self, url: str, html: str) -> Dict[str, str]:
         """Automatically save HTML and network data to temp folder"""
@@ -293,7 +285,7 @@ class PlaywrightUtils:
 
         async def on_request(request: Request):
             if self.network_monitoring:
-                request_id = f"{request.url}_{int(time.time() * 1000000)}"
+                request_id = f"{request.url}_{len(self.network_requests)}"
 
                 network_req = NetworkRequest(
                     url=request.url,
@@ -313,19 +305,12 @@ class PlaywrightUtils:
                     request=network_req,
                 )
                 self.network_transactions[request_id] = transaction
+                self._pending_requests[request] = transaction
                 logger.debug(f"Captured request: {request.method} {request.url}")
 
         async def on_response(response: Response):
             if self.network_monitoring:
-                matching_transaction = None
-                for trans_id, transaction in self.network_transactions.items():
-                    if (
-                        transaction.url == response.url
-                        and not transaction.completed
-                        and transaction.method == response.request.method
-                    ):
-                        matching_transaction = transaction
-                        break
+                matching_transaction = self._pending_requests.pop(response.request, None)
 
                 try:
                     body = await response.text() if response.status < 400 else None
@@ -359,6 +344,7 @@ class PlaywrightUtils:
                     )
 
         self.page.on("request", on_request)
+        self.page.on("requestfailed", lambda request: self._pending_requests.pop(request, None))
         self.page.on("response", on_response)
         logger.info("Network monitoring enabled")
 
@@ -373,6 +359,7 @@ class PlaywrightUtils:
         self.network_requests.clear()
         self.network_responses.clear()
         self.network_transactions.clear()
+        self._pending_requests.clear()
         logger.info(f"Cleared network data: {count_before} transactions removed")
 
     def stop_network_monitoring(self):
@@ -715,10 +702,7 @@ class PlaywrightUtils:
         if by == "value":
             await self.page.select_option(selector, value)
         elif by == "label":
-            if isinstance(value, str):
-                await self.page.select_option(selector, label=value)
-            else:
-                await self.page.select_option(selector, label=value)
+            await self.page.select_option(selector, label=value)
         elif by == "index":
             await self.page.select_option(selector, index=value)
 
@@ -814,9 +798,11 @@ class PlaywrightUtils:
         if not self.page:
             raise RuntimeError("Page not available")
 
-        return await self.page.wait_for_response(
-            url_pattern, timeout=timeout or self.config.timeout
-        )
+        async with self.page.expect_response(
+            url_pattern, timeout=self.config.timeout if timeout is None else timeout
+        ) as pending:
+            pass
+        return await pending.value
 
     async def execute_script(self, script: str, *args) -> Any:
         """Execute JavaScript in page context"""
@@ -921,42 +907,36 @@ class PlaywrightUtils:
         else:
             filepath = self.data_path / filename
 
-        if format == "transactions":
-            data = {
-                "transactions": [
-                    {
-                        "id": trans.id,
-                        "url": trans.url,
-                        "method": trans.method,
-                        "resource_type": trans.resource_type,
-                        "duration_ms": trans.duration_ms,
-                        "completed": trans.completed,
-                        "request": {
-                            "headers": trans.request.headers,
-                            "post_data": trans.request.post_data,
-                            "timestamp": trans.request.timestamp,
-                        },
-                        "response": {
-                            "status": trans.response.status,
-                            "headers": trans.response.headers,
-                            "body": trans.response.body[:1000]
-                            if trans.response and trans.response.body
-                            else None,
-                            "timestamp": trans.response.timestamp,
-                        }
-                        if trans.response
+        data = {}
+        if format != "separate":
+            data["transactions"] = [
+                {
+                    "id": trans.id,
+                    "url": trans.url,
+                    "method": trans.method,
+                    "resource_type": trans.resource_type,
+                    "duration_ms": trans.duration_ms,
+                    "completed": trans.completed,
+                    "request": {
+                        "headers": trans.request.headers,
+                        "post_data": trans.request.post_data,
+                        "timestamp": trans.request.timestamp,
+                    },
+                    "response": {
+                        "status": trans.response.status,
+                        "headers": trans.response.headers,
+                        "body": trans.response.body[:1000]
+                        if trans.response and trans.response.body
                         else None,
+                        "timestamp": trans.response.timestamp,
                     }
-                    for trans in self.network_transactions.values()
-                ],
-                "summary": {
-                    "total_transactions": len(self.network_transactions),
-                    "completed_transactions": len(self.get_completed_transactions()),
-                    "pending_transactions": len(self.get_pending_transactions()),
-                },
-            }
-        elif format == "separate":
-            data = {
+                    if trans.response
+                    else None,
+                }
+                for trans in self.network_transactions.values()
+            ]
+        if format != "transactions":
+            data.update({
                 "requests": [
                     {
                         "url": req.url,
@@ -978,61 +958,12 @@ class PlaywrightUtils:
                     }
                     for resp in self.network_responses
                 ],
-            }
-        else:
-            data = {
-                "transactions": [
-                    {
-                        "id": trans.id,
-                        "url": trans.url,
-                        "method": trans.method,
-                        "resource_type": trans.resource_type,
-                        "duration_ms": trans.duration_ms,
-                        "completed": trans.completed,
-                        "request": {
-                            "headers": trans.request.headers,
-                            "post_data": trans.request.post_data,
-                            "timestamp": trans.request.timestamp,
-                        },
-                        "response": {
-                            "status": trans.response.status,
-                            "headers": trans.response.headers,
-                            "body": trans.response.body[:1000]
-                            if trans.response and trans.response.body
-                            else None,
-                            "timestamp": trans.response.timestamp,
-                        }
-                        if trans.response
-                        else None,
-                    }
-                    for trans in self.network_transactions.values()
-                ],
-                "requests": [
-                    {
-                        "url": req.url,
-                        "method": req.method,
-                        "headers": req.headers,
-                        "post_data": req.post_data,
-                        "timestamp": req.timestamp,
-                        "resource_type": req.resource_type,
-                    }
-                    for req in self.network_requests
-                ],
-                "responses": [
-                    {
-                        "url": resp.url,
-                        "status": resp.status,
-                        "headers": resp.headers,
-                        "body": resp.body[:1000] if resp.body else None,
-                        "timestamp": resp.timestamp,
-                    }
-                    for resp in self.network_responses
-                ],
-                "summary": {
-                    "total_transactions": len(self.network_transactions),
-                    "completed_transactions": len(self.get_completed_transactions()),
-                    "pending_transactions": len(self.get_pending_transactions()),
-                },
+            })
+        if format != "separate":
+            data["summary"] = {
+                "total_transactions": len(self.network_transactions),
+                "completed_transactions": len(self.get_completed_transactions()),
+                "pending_transactions": len(self.get_pending_transactions()),
             }
 
         with open(filepath, "w", encoding="utf-8") as f:
@@ -1163,14 +1094,14 @@ if __name__ == "__main__":
             for i, network_file in enumerate(all_files["network_files"][:2]):
                 logger.info(f"  Network {i + 1}: {Path(network_file).name}")
 
-        logger.info("=== Quick Page Load Demo ===")
-        try:
-            quick_result = await quick_page_load("https://httpbin.org/robots.txt")
-            logger.info(
-                f"Quick save files: {list(quick_result.get('saved_files', {}).keys())}"
-            )
-        except Exception as e:
-            logger.error(f"Quick page load failed: {e}")
+            logger.info("=== Quick Page Load Demo ===")
+            try:
+                quick_result = await pw.load_page_and_wait("https://httpbin.org/robots.txt")
+                logger.info(
+                    f"Quick save files: {list(quick_result.get('saved_files', {}).keys())}"
+                )
+            except Exception as e:
+                logger.error(f"Quick page load failed: {e}")
 
         logger.info("=== Demo Completed ===")
 

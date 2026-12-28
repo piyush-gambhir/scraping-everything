@@ -1,8 +1,7 @@
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
 
 from app.models.response import APIResponseModel
-from utils.error_handling.exceptions import ValidationError, InternalServerError
+from utils.error_handling.exceptions import AppException, ValidationError, InternalServerError
 
 from utils.logger import setup_logger
 from utils.url import is_valid_url
@@ -15,17 +14,11 @@ logger = setup_logger(__name__)
 router = APIRouter()
 
 
-class ScrapeHTMLRequest(BaseModel):
-    url: str
-    clean: bool = False
-
-
 @router.get("/scrape/html", response_model=APIResponseModel)
 async def scrap_html(request: Request):
     try:
         url = request.query_params.get("url")
-        clean = request.query_params.get("clean") or False
-        clean = True if clean == "true" else False if clean == "false" else False
+        clean = request.query_params.get("clean") == "true"
 
         if not url:
             raise ValidationError(
@@ -43,25 +36,21 @@ async def scrap_html(request: Request):
                 param="url",
             )
 
-        if clean not in [True, False, None]:
-            raise ValidationError(
-                message="Invalid clean value",
-                type="VALIDATION_ERROR",
-                code="INVALID_CLEAN_VALUE",
-            )
-
         html = await scrape_html(url=url, clean=clean)
         if not html.get("success"):
+            error = html["error"][0]
             raise InternalServerError(
-                message=html.get("error").get("message"),
-                type=html.get("error").get("type"),
-                code=html.get("error").get("code"),
+                message=error["message"] if error["code"] != "UNHANDLED_ERROR" else "Internal server error",
+                type=error["type"],
+                code=error["code"],
             )
         return APIResponseModel(
             success=html.get("success"),
             message=html.get("message"),
             data=html.get("data"),
         )
+    except AppException:
+        raise
     except Exception as e:
         logger.error(f"Error scraping HTML: {str(e)}")
         raise InternalServerError(

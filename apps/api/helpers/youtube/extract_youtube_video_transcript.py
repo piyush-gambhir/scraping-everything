@@ -1,3 +1,5 @@
+import asyncio
+
 try:
     from youtube_transcript_api import YouTubeTranscriptApi
 except ModuleNotFoundError as e:  # pragma: no cover - optional dep
@@ -35,9 +37,9 @@ async def get_transcript_youtube_transcript_api(video_url, languages=None):
         logger.info(f"Fetching transcript for video URL: {video_url}")
         video_id = get_youtube_video_id(video_url)
         logger.info(f"Fetching transcript for video ID: {video_id}")
-        transcript = YouTubeTranscriptApi.get_transcript(video_id)
+        transcript = await asyncio.to_thread(YouTubeTranscriptApi().fetch, video_id, languages=languages or ["en"])
         logger.info(f"Transcript fetched successfully for video ID: {video_id}")
-        transcript_text = " ".join([entry["text"] for entry in transcript])
+        transcript_text = " ".join(entry.text for entry in transcript)
         logger.debug(f"Transcript text: {transcript_text}")
         return ScriptResponseModel(
             success=True,

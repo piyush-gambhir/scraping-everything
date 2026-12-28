@@ -66,4 +66,5 @@ async def cleanup_dependencies():
 
     if _metrics_collector:
         logger.info("Cleaning up metrics collector")
+        await _metrics_collector.cleanup()
         _metrics_collector = None

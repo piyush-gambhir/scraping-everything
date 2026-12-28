@@ -42,7 +42,7 @@ def write_json(file_path, data):
             logger.error("Data is empty. Cannot write to file.")
             return
 
-        directory = os.path.dirname(file_path)
+        directory = os.path.dirname(file_path) or "."
         os.makedirs(directory, exist_ok=True)
         logger.info(f"Ensured directory exists: {directory}")
 
@@ -61,16 +61,13 @@ def append_or_create_json(file_path, new_data):
     """
     Appends new data to an existing JSON file.
     """
-    try:
-        if os.path.exists(file_path):
-            with open(file_path, "a", encoding="utf-8") as json_file:
-                json.dump(new_data, json_file)
-                json_file.write("\n")
-        else:
-            write_json(file_path, new_data)
-    except Exception as e:
-        logger.error(f"Error appending JSON file {file_path}: {e}")
-        raise
+    records = []
+    if os.path.exists(file_path):
+        with open(file_path, encoding="utf-8") as existing:
+            content = json.load(existing)
+        records = content if isinstance(content, list) else [content]
+    records.append(new_data)
+    write_json(file_path, records)
 
 
 def csv_to_json(file_path, json_path):

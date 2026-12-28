@@ -42,7 +42,9 @@ def test_fetch_sitemap_urls_stops_cyclic_recursion():
         urls = fetch_sitemap_urls_requests("https://example.com/a.xml", max_depth=3)
 
     assert urls == []
-    assert mock_get.call_count <= 2
+    assert [call.args[0] for call in mock_get.call_args_list] == [
+        "https://example.com/a.xml", "https://example.com/b.xml"
+    ]
 
 
 @pytest.mark.asyncio
@@ -69,6 +71,7 @@ async def test_openai_batch_marks_failed_items_unsuccessful():
         mock_settings.openai_batch_poll_interval = 0
         mock_settings.openai_batch_timeout_seconds = 10
         results = await provider.generate_batch([LLMRequest(prompt="hi")])
+    assert provider.client.files.create.await_args.kwargs["purpose"] == "batch"
     assert len(results) == 1
     assert results[0].success is False
     assert results[0].content == ""

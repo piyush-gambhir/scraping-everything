@@ -18,7 +18,7 @@ function write(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value);
   } catch {
-    // Storage can be blocked. The page still works, it just will not remember.
+    return "Could not save changes. Check browser storage space and permissions.";
   }
   window.dispatchEvent(new Event(CHANGED));
 }
@@ -49,7 +49,7 @@ export function useApiUrl() {
 }
 
 export function saveApiUrl(url: string) {
-  write(API_URL, url.trim().replace(/\/+$/, "") || DEFAULT_API_URL);
+  return write(API_URL, url.trim().replace(/\/+$/, "") || DEFAULT_API_URL);
 }
 
 function parseSchemas(raw: string): ExtractionSchema[] {
@@ -66,15 +66,17 @@ export function useSavedSchemas(): ExtractionSchema[] {
 }
 
 export function saveSchema(schema: ExtractionSchema, previousName?: string) {
-  const others = parseSchemas(read(SCHEMAS) ?? "[]").filter(
-    ({ name }) => name !== schema.name && name !== previousName,
-  );
-  write(SCHEMAS, JSON.stringify([...others, schema]));
+  const saved = parseSchemas(read(SCHEMAS) ?? "[]");
+  if (schema.name !== previousName && saved.some(({ name }) => name === schema.name)) {
+    return "A saved schema already uses that name.";
+  }
+  const others = saved.filter(({ name }) => name !== previousName);
+  return write(SCHEMAS, JSON.stringify([...others, schema]));
 }
 
 export function deleteSchema(name: string) {
   const rest = parseSchemas(read(SCHEMAS) ?? "[]").filter(
     (schema) => schema.name !== name,
   );
-  write(SCHEMAS, JSON.stringify(rest));
+  return write(SCHEMAS, JSON.stringify(rest));
 }
