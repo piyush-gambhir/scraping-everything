@@ -93,7 +93,12 @@ func (s *Scraper) read(ctx context.Context, req Request, patient bool, done func
 	if err != nil {
 		r.result.Error = fault.From(err, fault.Internal)
 		if r.result.Error.Code == fault.Internal {
-			slog.Error("read failed", "url", req.URL, "error", err)
+			// Only the host, because the rest of an address can hold a secret.
+			host := ""
+			if r.url != nil {
+				host = r.url.Host
+			}
+			slog.Error("read failed", "host", host, "error", err)
 		}
 	} else {
 		r.result.OK = true

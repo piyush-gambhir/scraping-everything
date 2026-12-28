@@ -1,0 +1,244 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/piyush-gambhir/scraping-everything/scrape"
+)
+
+// TestMain lets the test binary be the program itself, so that the tests can run it.
+func TestMain(m *testing.M) {
+	if os.Getenv("SCRAPE_TEST_MAIN") == "1" {
+		os.Exit(run(os.Args[1:]))
+	}
+	os.Exit(m.Run())
+}
+
+func program(ctx context.Context, env []string, args ...string) *exec.Cmd {
+	c := exec.CommandContext(ctx, os.Args[0], args...)
+	c.Env = append([]string{"SCRAPE_TEST_MAIN=1", "PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "TMPDIR=" + os.TempDir()}, env...)
+	return c
+}
+
+func scrapeCLI(t *testing.T, env []string, stdin string, args ...string) (stdout, stderr string, code int) {
+	t.Helper()
+	c := program(t.Context(), env, args...)
+	var out, errOut bytes.Buffer
+	c.Stdin, c.Stdout, c.Stderr = strings.NewReader(stdin), &out, &errOut
+	c.Run()
+	return out.String(), errOut.String(), c.ProcessState.ExitCode()
+}
+
+// site is a local website and the options that let the program read it.
+func site(t *testing.T, body string) (string, []string) {
+	t.Helper()
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, body)
+	}))
+	t.Cleanup(s.Close)
+	u, _ := url.Parse(s.URL)
+	return s.URL, []string{"--allow-private-networks", "--allowed-ports", u.Port()}
+}
+
+const bakery = `<title>Bakery</title><h1>Bakery</h1><p>We bake bread every morning.</p><a href="/two">two</a>`
+
+func TestCommands(t *testing.T) {
+	address, local := site(t, bakery)
+	with := func(args ...string) []string { return append(args, local...) }
+	for name, tc := range map[string]struct {
+		args  []string
+		stdin string
+		code  int
+		out   string
+		err   string
+	}{
+		"markdown":      {args: with("fetch", address), out: "# Bakery\n\nWe bake bread every morning.\n"},
+		"json":          {args: with("fetch", address, "--json"), out: `"engine": "http"`},
+		"two formats":   {args: with("fetch", address, "--formats", "links,text"), out: `"links": [`},
+		"selector":      {args: with("fetch", address, "--selector", "title=h1"), out: `"Bakery"`},
+		"private":       {args: []string{"fetch", address}, code: 1, err: "address_not_allowed"},
+		"private, json": {args: []string{"fetch", address, "--json"}, code: 1, out: `"code": "address_not_allowed"`},
+		"bad option":    {args: []string{"fetch", address, "--nonsense"}, code: 1, err: "nonsense"},
+		"bad format":    {args: with("fetch", address, "--formats", "pdf"), code: 1, err: "pdf"},
+		"no address":    {args: []string{"fetch"}, code: 1, err: "one address"},
+		"map":           {args: with("map", address), out: address + "/two\n"},
+		"crawl":         {args: with("crawl", address, "--limit", "2"), out: `{"summary":{"pages":2,"ok":2`},
+		"batch":         {args: with("batch"), stdin: address + "/a\n# no\n\n" + address + "/b\n", out: `{"index":1,`},
+		"version":       {args: []string{"version"}, out: "dev\n"},
+		"help":          {args: []string{"help"}, out: "Usage: scrape"},
+		"command help":  {args: []string{"crawl", "--help"}, err: "max-depth"},
+		"no command":    {code: 2, err: "Usage: scrape"},
+		"unknown":       {args: []string{"steal"}, code: 2, err: "steal"},
+		"lambda":        {args: []string{"lambda"}, code: 1, err: "AWS Lambda"},
+		"lambda, local": {args: []string{"lambda", "--allow-private-networks"}, code: 1, err: "private networks"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, errOut, code := scrapeCLI(t, nil, tc.stdin, tc.args...)
+			if code != tc.code || !strings.Contains(out, tc.out) || !strings.Contains(errOut, tc.err) {
+				t.Errorf("exit %d\nstdout: %s\nstderr: %s", code, out, errOut)
+			}
+		})
+	}
+}
+
+func TestExtractCommand(t *testing.T) {
+	address, local := site(t, bakery)
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"id":"c","model":"m","choices":[{"message":{"role":"assistant","content":"{\"name\":\"Bakery\"}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":2}}`)
+	}))
+	defer model.Close()
+	schema := filepath.Join(t.TempDir(), "schema.json")
+	os.WriteFile(schema, []byte(`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`), 0o600)
+	env := []string{"SCRAPE_LLM_BASE_URL=" + model.URL, "SCRAPE_LLM_API_KEY=k", "SCRAPE_LLM_MODEL=m"}
+	out, errOut, code := scrapeCLI(t, env, "", append([]string{"extract", address, "--schema", schema, "--provider", "openai_compatible"}, local...)...)
+	if code != 0 || out != "{\n  \"name\": \"Bakery\"\n}\n" {
+		t.Errorf("exit %d, %s%s", code, out, errOut)
+	}
+}
+
+func TestServeRefusesUnsafeSettings(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env  []string
+		args []string
+		want string
+	}{
+		"open without a token":    {nil, []string{"--listen", "0.0.0.0:0"}, "SCRAPE_TOKEN"},
+		"every interface":         {nil, []string{"--listen", ":0"}, "SCRAPE_TOKEN"},
+		"private networks, open":  {[]string{"SCRAPE_TOKEN=x", "SCRAPE_ALLOW_PRIVATE_NETWORKS=true"}, []string{"--listen", "0.0.0.0:0"}, "private networks"},
+		"nonsense in environment": {[]string{"SCRAPE_CONCURRENCY=many"}, nil, "SCRAPE_CONCURRENCY"},
+		"proxy without a country": {[]string{"SCRAPE_PROXY_URL=http://u-{country}:s3cret@p.example"}, nil, "country"},
+	} {
+		out, errOut, code := scrapeCLI(t, tc.env, "", append([]string{"serve"}, tc.args...)...)
+		if code != 1 || !strings.Contains(errOut, tc.want) || strings.Contains(out+errOut, "s3cret") {
+			t.Errorf("%s: exit %d, %s%s", name, code, out, errOut)
+		}
+	}
+}
+
+// start runs "serve" and returns its address.
+func start(t *testing.T, env []string, args ...string) (*exec.Cmd, string) {
+	t.Helper()
+	c := program(context.Background(), env, append([]string{"serve", "--listen", "127.0.0.1:0"}, args...)...)
+	log, _ := c.StderrPipe()
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Process.Kill(); c.Wait() })
+	lines := bufio.NewScanner(log)
+	if !lines.Scan() {
+		t.Fatal("the server did not start")
+	}
+	var line struct{ Address string }
+	if err := json.Unmarshal(lines.Bytes(), &line); err != nil {
+		t.Fatalf("%s: %v", lines.Text(), err)
+	}
+	go io.Copy(io.Discard, log)
+	return c, "http://" + line.Address
+}
+
+func browserProcesses(t *testing.T, parent int) []string {
+	t.Helper()
+	out, err := exec.Command("ps", "-A", "-o", "pid=,ppid=").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for line := range strings.Lines(string(out)) {
+		if f := strings.Fields(line); len(f) == 2 && f[1] == strconv.Itoa(parent) {
+			found = append(found, f[0])
+		}
+	}
+	return found
+}
+
+func alive(pid string) bool {
+	out, _ := exec.Command("ps", "-o", "stat=", "-p", pid).Output()
+	stat := strings.TrimSpace(string(out))
+	return stat != "" && !strings.HasPrefix(stat, "Z")
+}
+
+func TestBrowsersNeverOutliveTheProgram(t *testing.T) {
+	chromium := os.Getenv("SCRAPE_CHROMIUM_PATH")
+	if chromium == "" {
+		chromium = scrape.FindChromium()
+	}
+	if chromium == "" {
+		t.Skip("Chromium is not installed here")
+	}
+	address, local := site(t, `<div id="root"></div><script>document.getElementById('root').textContent = 'Read by a browser'</script>`)
+	env := []string{"SCRAPE_CHROMIUM_PATH=" + chromium, "SCRAPE_CHROMIUM_NO_SANDBOX=" + os.Getenv("SCRAPE_CHROMIUM_NO_SANDBOX")}
+	for name, signal := range map[string]syscall.Signal{"stopped": syscall.SIGTERM, "killed": syscall.SIGKILL} {
+		t.Run(name, func(t *testing.T) {
+			c, api := start(t, env, local...)
+			resp, err := http.Post(api+"/v1/scrape", "application/json", strings.NewReader(`{"url":"`+address+`"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if !strings.Contains(string(body), "Read by a browser") {
+				t.Fatalf("got %s", body)
+			}
+			browsers := browserProcesses(t, c.Process.Pid)
+			if len(browsers) == 0 {
+				t.Fatal("no browser is running")
+			}
+			c.Process.Signal(signal)
+			c.Wait()
+			if signal == syscall.SIGTERM && c.ProcessState.ExitCode() != 0 {
+				t.Errorf("exit %d", c.ProcessState.ExitCode())
+			}
+			for _, pid := range browsers {
+				for deadline := time.Now().Add(10 * time.Second); alive(pid); time.Sleep(50 * time.Millisecond) {
+					if time.Now().After(deadline) {
+						t.Fatalf("browser %s is still running", pid)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestMCPCommand(t *testing.T) {
+	address, local := site(t, bakery)
+	c := program(t.Context(), nil, append([]string{"mcp"}, local...)...)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(t.Context(), &mcp.CommandTransport{Command: c}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	r, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "scrape", Arguments: map[string]any{"url": address}})
+	if err != nil || r.IsError || !strings.Contains(r.Content[0].(*mcp.TextContent).Text, "# Bakery") {
+		t.Errorf("got %+v, %v", r, err)
+	}
+}
+
+func TestDoctor(t *testing.T) {
+	out, errOut, code := scrapeCLI(t, []string{"SCRAPE_CHROMIUM_PATH=/no/such/browser", "SCRAPE_PROXY_URL=http://u:s3cret@p.example", "ANTHROPIC_API_KEY=s3cret"}, "", "doctor")
+	if code != 1 || !strings.Contains(out, "chromium   FAILED") || strings.Contains(out+errOut, "s3cret") {
+		t.Errorf("exit %d, %s%s", code, out, errOut)
+	}
+}

@@ -3,9 +3,9 @@ package page
 
 import (
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/andybalholm/cascadia"
@@ -123,10 +123,12 @@ func (p *Page) absolute(ref string) string {
 	return u.String()
 }
 
-var spaces = regexp.MustCompile(`[\s\p{Z}\x{200B}\x{FEFF}]+`)
-
-// tidy joins runs of white space.
-func tidy(s string) string { return strings.TrimSpace(spaces.ReplaceAllString(s, " ")) }
+// tidy joins runs of white space, and drops characters that only look like nothing.
+func tidy(s string) string {
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool {
+		return unicode.IsSpace(r) || r == '\u200b' || r == '\ufeff'
+	}), " ")
+}
 
 // Metadata collects what the page says about itself.
 func (p *Page) Metadata() *Metadata {
@@ -181,6 +183,9 @@ func (p *Page) Metadata() *Metadata {
 	m.SiteName = first("og:site_name", "application-name")
 	m.Image = p.absolute(first("og:image", "og:image:url", "twitter:image", "image"))
 	m.Favicon = p.absolute(p.doc.Find(`link[rel~="icon" i]`).First().AttrOr("href", "/favicon.ico"))
+	if !strings.HasPrefix(m.Favicon, "http") {
+		m.Favicon = "" // an empty one inside the page
+	}
 	p.fillFromStructuredData(m)
 
 	p.doc.Find(`link[rel~="alternate" i][href]`).Each(func(_ int, s *goquery.Selection) {
