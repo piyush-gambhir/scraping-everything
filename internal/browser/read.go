@@ -1,0 +1,556 @@
+package browser
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/piyush-gambhir/scraping-everything/internal/egress"
+	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/fetch"
+)
+
+const (
+	// maxTraffic bounds everything one page downloads: scripts, data and frames included.
+	maxTraffic = 60 << 20
+	// settleTime is how long a page may go on changing before we take it as it is.
+	settleTime = 15 * time.Second
+	scrollTime = 10 * time.Second
+	pollEvery  = 200 * time.Millisecond
+
+	viewportWidth, viewportHeight = 1280, 900
+	maxScreenshotHeight           = 10_000
+)
+
+// Request is one page to open.
+type Request struct {
+	Engine *Engine
+	URL    *url.URL
+	Route  egress.Route
+	// Headers go to requests for the origin of URL only.
+	Headers    map[string]string
+	MaxBytes   int64
+	WaitFor    string
+	Scroll     bool
+	Screenshot bool
+	// OnNavigate may refuse an address that the page goes on to, by returning an error.
+	OnNavigate func(ctx context.Context, to *url.URL) error
+}
+
+// Response is the page as the browser shows it.
+type Response struct {
+	URL         *url.URL
+	Status      int
+	Header      http.Header
+	ContentType string
+	HTML        string
+	// Screenshot is a PNG in base64.
+	Screenshot string
+	Truncated  bool
+}
+
+// Read opens a page, waits until it stops changing and returns it. bytes is what the page
+// downloaded, also when it failed.
+func (p *Pool) Read(ctx context.Context, r Request) (resp *Response, bytes int64, err error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	defer context.AfterFunc(p.ctx, func() { cancel(context.Canceled) })()
+	b, err := p.acquire(ctx, r.Engine)
+	if err != nil {
+		return nil, 0, err
+	}
+	healthy := false
+	defer func() { p.release(b, healthy) }()
+
+	way := p.proxy.Open(ctx, r.Route, maxTraffic)
+	defer way.Close()
+
+	t := &tab{pipe: b.pipe, request: r, way: way, ctx: ctx, crash: cancel, at: r.URL, loading: map[string]bool{}}
+	defer func() {
+		// Cookies, storage and cache go with the context. If that does not work, the process goes.
+		clean, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer stop()
+		healthy = t.close(clean) == nil
+	}()
+	resp, err = t.read()
+	if err != nil {
+		return nil, way.Bytes(), t.explain(err)
+	}
+	resp.Truncated = resp.Truncated || way.Full()
+	return resp, way.Bytes(), nil
+}
+
+// tab is one open page.
+type tab struct {
+	pipe    *pipe
+	request Request
+	way     *egress.Session
+	ctx     context.Context
+	crash   context.CancelCauseFunc
+
+	contextID, targetID, session string
+
+	mu      sync.Mutex
+	at      *url.URL // the address that the main frame last asked for
+	refused error    // why OnNavigate said no
+	status  int
+	header  http.Header
+	mime    string
+	loading map[string]bool
+	changed time.Time // when a request last started or ended
+}
+
+type object = map[string]any
+
+func (t *tab) call(method string, params, result any) error {
+	return t.pipe.call(t.ctx, t.session, method, params, result)
+}
+
+func (t *tab) read() (*Response, error) {
+	if err := t.open(); err != nil {
+		return nil, err
+	}
+	var nav struct {
+		ErrorText  string `json:"errorText"`
+		IsDownload bool   `json:"isDownload"`
+	}
+	if err := t.call("Page.navigate", object{"url": t.request.URL.String()}, &nav); err != nil {
+		return nil, err
+	}
+	if nav.IsDownload {
+		return nil, fault.New(fault.UnsupportedContent, "the address is a file to download")
+	}
+	if nav.ErrorText != "" {
+		return nil, t.navigationError(nav.ErrorText)
+	}
+	if err := t.settle(); err != nil {
+		return nil, err
+	}
+	if t.request.Scroll {
+		if err := t.scroll(); err != nil {
+			return nil, err
+		}
+	}
+	return t.take()
+}
+
+func (t *tab) open() error {
+	var out struct {
+		BrowserContextID string `json:"browserContextId"`
+		TargetID         string `json:"targetId"`
+		SessionID        string `json:"sessionId"`
+	}
+	if err := t.call("Target.createBrowserContext", object{"disposeOnDetach": true}, &out); err != nil {
+		return err
+	}
+	t.contextID = out.BrowserContextID
+	if err := t.call("Target.createTarget", object{"url": "about:blank", "browserContextId": t.contextID}, &out); err != nil {
+		return err
+	}
+	t.targetID = out.TargetID
+	if err := t.call("Target.attachToTarget", object{"targetId": t.targetID, "flatten": true}, &out); err != nil {
+		return err
+	}
+	if err := t.call("Browser.setDownloadBehavior", object{"behavior": "deny", "browserContextId": t.contextID}, nil); err != nil {
+		return err
+	}
+	t.pipe.mu.Lock()
+	t.session = out.SessionID
+	t.pipe.onEvent = t.event
+	t.pipe.mu.Unlock()
+	for _, c := range []struct {
+		method string
+		params object
+	}{
+		{"Page.enable", object{}},
+		{"Network.enable", object{}},
+		{"Fetch.enable", object{"handleAuthRequests": true, "patterns": []object{{"urlPattern": "*"}}}},
+		{"Emulation.setDeviceMetricsOverride", object{"width": viewportWidth, "height": viewportHeight, "deviceScaleFactor": 1, "mobile": false}},
+	} {
+		if err := t.call(c.method, c.params, nil); err != nil {
+			return err
+		}
+	}
+	// Not every browser has this one, and nothing depends on it.
+	t.pipe.send(t.session, "Network.setBypassServiceWorker", object{"bypass": true}, nil)
+	return nil
+}
+
+func (t *tab) close(ctx context.Context) error {
+	t.pipe.mu.Lock()
+	t.pipe.onEvent = nil
+	t.pipe.mu.Unlock()
+	if t.contextID == "" {
+		return errGone
+	}
+	return t.pipe.call(ctx, "", "Target.disposeBrowserContext", object{"browserContextId": t.contextID}, nil)
+}
+
+// event runs on the goroutine that reads the pipe, so it must not wait for anything.
+func (t *tab) event(session, method string, params json.RawMessage) {
+	if session != t.session {
+		return
+	}
+	var e struct {
+		RequestID string `json:"requestId"`
+		LoaderID  string `json:"loaderId"`
+		FrameID   string `json:"frameId"`
+		Type      string `json:"type"`
+		Response  struct {
+			URL      string            `json:"url"`
+			Status   int               `json:"status"`
+			Headers  map[string]string `json:"headers"`
+			MimeType string            `json:"mimeType"`
+		} `json:"response"`
+	}
+	switch method {
+	case "Fetch.requestPaused":
+		t.paused(params)
+		return
+	case "Fetch.authRequired":
+		t.authenticate(params)
+		return
+	case "Page.javascriptDialogOpening":
+		t.pipe.send(t.session, "Page.handleJavaScriptDialog", object{"accept": true}, nil)
+		return
+	case "Inspector.targetCrashed", "Target.targetCrashed", "Inspector.detached":
+		t.crash(fault.New(fault.BrowserFailed, "the page crashed the browser"))
+		return
+	case "Network.requestWillBeSent", "Network.loadingFinished", "Network.loadingFailed", "Network.responseReceived":
+		if json.Unmarshal(params, &e) != nil {
+			return
+		}
+	default:
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	switch method {
+	case "Network.requestWillBeSent":
+		t.loading[e.RequestID] = true
+		t.changed = time.Now()
+	case "Network.loadingFinished", "Network.loadingFailed":
+		delete(t.loading, e.RequestID)
+		t.changed = time.Now()
+	case "Network.responseReceived":
+		if e.Type != "Document" || e.FrameID != t.targetID {
+			return
+		}
+		t.status, t.mime, t.header = e.Response.Status, e.Response.MimeType, http.Header{}
+		for name, value := range e.Response.Headers {
+			t.header.Set(name, value)
+		}
+	}
+}
+
+// paused decides about a request before the browser sends it.
+func (t *tab) paused(params json.RawMessage) {
+	var e struct {
+		RequestID    string `json:"requestId"`
+		FrameID      string `json:"frameId"`
+		ResourceType string `json:"resourceType"`
+		Request      struct {
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+		} `json:"request"`
+	}
+	if json.Unmarshal(params, &e) != nil {
+		return
+	}
+	u, err := url.Parse(e.Request.URL)
+	if err != nil || !t.wants(u, e.ResourceType) {
+		t.pipe.send(t.session, "Fetch.failRequest", object{"requestId": e.RequestID, "errorReason": "BlockedByClient"}, nil)
+		return
+	}
+	proceed := func() {
+		answer := object{"requestId": e.RequestID}
+		if len(t.request.Headers) > 0 {
+			answer["headers"] = t.headersFor(u, e.Request.Headers)
+		}
+		t.pipe.send(t.session, "Fetch.continueRequest", answer, nil)
+	}
+	if e.ResourceType != "Document" || e.FrameID != t.targetID {
+		proceed()
+		return
+	}
+	t.mu.Lock()
+	t.at = u
+	t.mu.Unlock()
+	if t.request.OnNavigate == nil || u.String() == t.request.URL.String() {
+		proceed()
+		return
+	}
+	// This may read a robots.txt, so it cannot run here.
+	go func() {
+		if err := t.request.OnNavigate(t.ctx, u); err != nil {
+			t.mu.Lock()
+			t.refused = err
+			t.mu.Unlock()
+			t.pipe.send(t.session, "Fetch.failRequest", object{"requestId": e.RequestID, "errorReason": "AccessDenied"}, nil)
+			return
+		}
+		proceed()
+	}()
+}
+
+func (t *tab) wants(u *url.URL, resourceType string) bool {
+	switch u.Scheme {
+	case "http", "https", "data", "blob":
+	default:
+		return false
+	}
+	switch resourceType {
+	case "Image", "Font":
+		return t.request.Screenshot
+	case "Media", "Ping", "Prefetch", "Manifest", "CSPViolationReport", "TextTrack":
+		return false
+	}
+	return true
+}
+
+// headersFor adds the caller's headers for the page's own origin. For any other it takes them out,
+// because the browser repeats them when it follows a redirect.
+func (t *tab) headersFor(u *url.URL, headers map[string]string) []object {
+	own := fetch.SameOrigin(u, t.request.URL)
+	ours := http.Header{}
+	for name, value := range t.request.Headers {
+		ours.Set(name, value)
+	}
+	list := []object{}
+	for name, value := range headers {
+		if ours.Get(name) == "" {
+			list = append(list, object{"name": name, "value": value})
+		}
+	}
+	if own {
+		for name := range ours {
+			list = append(list, object{"name": name, "value": ours.Get(name)})
+		}
+	}
+	return list
+}
+
+// authenticate gives our own proxy its password. It never answers a site.
+func (t *tab) authenticate(params json.RawMessage) {
+	var e struct {
+		RequestID     string `json:"requestId"`
+		AuthChallenge struct {
+			Source string `json:"source"`
+		} `json:"authChallenge"`
+	}
+	if json.Unmarshal(params, &e) != nil {
+		return
+	}
+	answer := object{"response": "CancelAuth"}
+	if e.AuthChallenge.Source == "Proxy" {
+		answer = object{"response": "ProvideCredentials", "username": t.way.User, "password": t.way.Password}
+	}
+	t.pipe.send(t.session, "Fetch.continueWithAuth", object{"requestId": e.RequestID, "authChallengeResponse": answer}, nil)
+}
+
+func (t *tab) navigationError(text string) error {
+	t.mu.Lock()
+	at, refused := t.at, t.refused
+	t.mu.Unlock()
+	if refused != nil {
+		return refused
+	}
+	if f := t.way.Failure(at.Hostname()); f != nil {
+		return f
+	}
+	switch {
+	case strings.Contains(text, "ERR_CERT") || strings.Contains(text, "ERR_SSL"):
+		return fault.New(fault.TLSFailed, "the site's certificate or encryption is not valid")
+	case strings.Contains(text, "ERR_TOO_MANY_REDIRECTS"):
+		return fault.New(fault.TooManyRedirects, "the page redirected too many times")
+	case strings.Contains(text, "ERR_ABORTED"):
+		return fault.New(fault.UnsupportedContent, "the address is not a page")
+	case strings.Contains(text, "TIMED_OUT"):
+		return fault.New(fault.Timeout, "the server took too long to answer")
+	}
+	return fault.New(fault.ConnectFailed, "the browser could not load the page")
+}
+
+// explain turns a protocol error into one for the caller.
+func (t *tab) explain(err error) error {
+	if _, ok := errors.AsType[*fault.Error](err); ok || t.ctx.Err() != nil {
+		return err
+	}
+	return fault.Wrap(err, fault.BrowserFailed, "the browser failed")
+}
+
+func (t *tab) evaluate(expression string, result any) error {
+	var out struct {
+		Result struct {
+			Value json.RawMessage `json:"value"`
+		} `json:"result"`
+		ExceptionDetails *struct{} `json:"exceptionDetails"`
+	}
+	if err := t.call("Runtime.evaluate", object{"expression": expression, "returnByValue": true}, &out); err != nil {
+		return err
+	}
+	if out.ExceptionDetails != nil {
+		return errScript
+	}
+	return json.Unmarshal(out.Result.Value, result)
+}
+
+var errScript = errors.New("a script in the page failed")
+
+// look is what the page is like at one moment.
+type look struct {
+	Ready string `json:"ready"`
+	Text  int    `json:"text"`
+	Links int    `json:"links"`
+	Found bool   `json:"found"`
+}
+
+func (t *tab) look() (look, error) {
+	found := "true"
+	if t.request.WaitFor != "" {
+		selector, _ := json.Marshal(t.request.WaitFor)
+		found = "document.querySelector(" + string(selector) + ") !== null"
+	}
+	var l look
+	err := t.evaluate(`({ready: document.readyState, text: document.body ? document.body.innerText.length : 0, links: document.links.length, found: `+found+`})`, &l)
+	return l, err
+}
+
+// quiet is how many requests are running, and how long none has started or ended.
+func (t *tab) quiet() (running int, since time.Duration) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.loading), time.Since(t.changed)
+}
+
+func (t *tab) sleep(d time.Duration) error {
+	select {
+	case <-time.After(d):
+		return nil
+	case <-t.pipe.done:
+		return errGone
+	case <-t.ctx.Done():
+		return context.Cause(t.ctx)
+	}
+}
+
+// settle waits until the page has loaded, stopped asking for data and stopped changing.
+func (t *tab) settle() error {
+	start := time.Now()
+	limit := settleTime
+	if deadline, ok := t.ctx.Deadline(); ok {
+		// Some time must be left to take the page.
+		limit = min(limit, time.Until(deadline)*3/4)
+	}
+	var last look
+	var steady, failures int
+	for {
+		now, err := t.look()
+		switch {
+		case err != nil && t.request.WaitFor != "" && errors.Is(err, errScript) && failures > 20:
+			return fault.New(fault.BrowserFailed, "the browser does not understand wait_for")
+		case err != nil && (errors.Is(err, errGone) || t.ctx.Err() != nil):
+			return err
+		case err != nil:
+			// The page is moving on to another address, so there is nothing to look at yet.
+			if failures++; failures > 50 {
+				return err
+			}
+			steady = 0
+		case now == last:
+			steady++
+		default:
+			steady = 0
+			last = now
+		}
+		waited := time.Since(start)
+		if t.request.WaitFor != "" && !last.Found {
+			if deadline, ok := t.ctx.Deadline(); ok && time.Until(deadline) < time.Second {
+				return fault.New(fault.Timeout, "wait_for never appeared")
+			}
+		} else {
+			running, since := t.quiet()
+			calm := running == 0 || since > 1500*time.Millisecond
+			// A page with next to nothing on it gets longer, because it is probably still working.
+			enough := 2
+			if last.Text < 200 {
+				enough = 10
+			}
+			if last.Ready == "complete" && calm && steady >= enough || waited > limit {
+				return nil
+			}
+		}
+		if err := t.sleep(pollEvery); err != nil {
+			return err
+		}
+	}
+}
+
+// scroll goes to the end again and again, until nothing new appears.
+func (t *tab) scroll() error {
+	end := time.Now().Add(scrollTime)
+	if deadline, ok := t.ctx.Deadline(); ok && time.Until(deadline)/2 < scrollTime {
+		end = time.Now().Add(time.Until(deadline) / 2)
+	}
+	last, same := -1, 0
+	for time.Now().Before(end) && same < 3 {
+		var height int
+		if err := t.evaluate(`(() => { const h = Math.floor(document.documentElement.scrollHeight); window.scrollTo(0, h); return h })()`, &height); err != nil {
+			return err
+		}
+		if height == last {
+			same++
+		} else {
+			last, same = height, 0
+		}
+		if err := t.sleep(2 * pollEvery); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *tab) take() (*Response, error) {
+	var page struct {
+		HTML      string `json:"html"`
+		URL       string `json:"url"`
+		Truncated bool   `json:"truncated"`
+		Width     int    `json:"width"`
+		Height    int    `json:"height"`
+	}
+	limit, _ := json.Marshal(t.request.MaxBytes)
+	expression := `(() => { const e = document.documentElement, h = e ? e.outerHTML : "", max = ` + string(limit) + `;
+		return {html: h.slice(0, max), truncated: h.length > max, url: location.href,
+			width: Math.floor(e ? e.scrollWidth : 0), height: Math.floor(e ? e.scrollHeight : 0)} })()`
+	if err := t.evaluate(expression, &page); err != nil {
+		return nil, err
+	}
+	at, err := url.Parse(page.URL)
+	if err != nil || (at.Scheme != "http" && at.Scheme != "https") {
+		return nil, fault.New(fault.BrowserFailed, "the browser ended up on something that is not a web page")
+	}
+	resp := &Response{URL: at, HTML: page.HTML, Truncated: page.Truncated}
+	if t.request.Screenshot {
+		var shot struct {
+			Data string `json:"data"`
+		}
+		clip := object{
+			"x": 0, "y": 0, "scale": 1,
+			"width":  min(max(page.Width, viewportWidth), 2*viewportWidth),
+			"height": min(max(page.Height, viewportHeight), maxScreenshotHeight),
+		}
+		if err := t.call("Page.captureScreenshot", object{"format": "png", "captureBeyondViewport": true, "clip": clip}, &shot); err != nil {
+			return nil, err
+		}
+		resp.Screenshot = shot.Data
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	resp.Status, resp.Header, resp.ContentType = t.status, t.header, t.mime
+	return resp, nil
+}

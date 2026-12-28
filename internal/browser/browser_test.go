@@ -1,0 +1,457 @@
+package browser
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"fmt"
+	"image/png"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/piyush-gambhir/scraping-everything/internal/egress"
+	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/testnet"
+)
+
+// eachEngine runs a test with every browser on this machine. SCRAPE_TEST_BROWSERS=all makes a
+// missing one a failure, so that CI cannot skip by accident.
+func eachEngine(t *testing.T, test func(t *testing.T, e *Engine)) {
+	must := os.Getenv("SCRAPE_TEST_BROWSERS") == "all"
+	engines := map[string]*Engine{}
+	if path := os.Getenv("SCRAPE_CHROMIUM_PATH"); path != "" {
+		engines["chromium"] = Chromium(path, os.Getenv("SCRAPE_CHROMIUM_NO_SANDBOX") == "true")
+	} else if path := FindChromium(); path != "" {
+		engines["chromium"] = Chromium(path, os.Getenv("SCRAPE_CHROMIUM_NO_SANDBOX") == "true")
+	}
+	if path := os.Getenv("SCRAPE_BLOOD_PATH"); path != "" {
+		engines["blood"] = Blood(path)
+	}
+	for _, name := range []string{"chromium", "blood"} {
+		t.Run(name, func(t *testing.T) {
+			e := engines[name]
+			switch {
+			case e != nil:
+				test(t, e)
+			case must:
+				t.Fatalf("%s is missing", name)
+			default:
+				t.Skipf("%s is not installed here", name)
+			}
+		})
+	}
+}
+
+func newPool(t *testing.T, size int) *Pool {
+	t.Helper()
+	p, err := NewPool(size, "TestBot/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.Close)
+	return p
+}
+
+func request(n *testnet.Net, e *Engine, raw string) Request {
+	u, err := url.Parse(raw)
+	if err != nil {
+		panic(err)
+	}
+	return Request{Engine: e, URL: u, Route: egress.Route{Guard: n.Guard}, MaxBytes: 1 << 20}
+}
+
+func timeout(t *testing.T, d time.Duration) context.Context {
+	ctx, cancel := context.WithTimeout(t.Context(), d)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+func TestReadsAScriptedPage(t *testing.T) {
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		n := testnet.New(t)
+		var images atomic.Int32
+		n.Serve(t, "app.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/start":
+				http.Redirect(w, r, "/app", http.StatusFound)
+			case "/app":
+				if r.Header.Get("User-Agent") != "TestBot/1" {
+					t.Errorf("user agent %q", r.Header.Get("User-Agent"))
+				}
+				w.Header().Set("X-Page", "yes")
+				testnet.Page(`<title>App</title><img src="/x.png"><div id="root"></div><script src="/app.js"></script>`)(w, r)
+			case "/app.js":
+				fmt.Fprint(w, `fetch('/data').then(r => r.text()).then(x => setTimeout(() => { document.getElementById('root').innerHTML = '<h1>' + x + '</h1><a href="/next">next</a>' }, 300))`)
+			case "/data":
+				time.Sleep(300 * time.Millisecond)
+				fmt.Fprint(w, "Opening hours")
+			case "/x.png":
+				images.Add(1)
+			}
+		}))
+		p := newPool(t, 1)
+		resp, size, err := p.Read(timeout(t, 30*time.Second), request(n, e, "http://app.example/start"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(resp.HTML, "<h1>Opening hours</h1>") {
+			t.Errorf("got %s", resp.HTML)
+		}
+		if resp.URL.Path != "/app" || resp.Status != 200 || resp.ContentType != "text/html" || resp.Header.Get("X-Page") != "yes" {
+			t.Errorf("got %v %d %q %v", resp.URL, resp.Status, resp.ContentType, resp.Header)
+		}
+		if images.Load() != 0 {
+			t.Error("the image was downloaded")
+		}
+		if size == 0 {
+			t.Error("no bytes were counted")
+		}
+	})
+}
+
+// TestPageCannotReachPrivateAddresses opens a page that tries every way out it has. A canary on
+// loopback sees whatever does not go through the proxy.
+func TestPageCannotReachPrivateAddresses(t *testing.T) {
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		canary, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer canary.Close()
+		go func() {
+			for {
+				conn, err := canary.Accept()
+				if err != nil {
+					return
+				}
+				buf := make([]byte, 100)
+				k, _ := conn.Read(buf)
+				t.Errorf("a connection went around the proxy: %q", buf[:k])
+				conn.Close()
+			}
+		}()
+		udp, err := net.ListenPacket("udp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer udp.Close()
+		go func() {
+			if k, _, err := udp.ReadFrom(make([]byte, 100)); err == nil {
+				t.Errorf("%d bytes of UDP went around the proxy", k)
+			}
+		}()
+
+		n := testnet.New(t)
+		n.Name("intranet.example", "10.0.0.8")
+		n.Name("sneaky.example", "::ffff:169.254.169.254")
+		// The canary's port is allowed here, so that only the address can be the reason to refuse.
+		_, port, _ := net.SplitHostPort(canary.Addr().String())
+		portNumber, _ := strconv.Atoi(port)
+		n.Guard.Ports = []uint16{80, 443, uint16(portNumber)}
+
+		var reached atomic.Int32
+		n.Serve(t, "evil.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/":
+				testnet.Page(hostilePage, port, udp.LocalAddr().String())(w, r)
+			case "/redirect":
+				http.Redirect(w, r, "http://127.0.0.1:"+port+"/redirected", http.StatusFound)
+			case "/allowed":
+				reached.Add(1)
+				fmt.Fprint(w, "ok")
+			}
+		}))
+
+		p := newPool(t, 1)
+		resp, _, err := p.Read(timeout(t, 40*time.Second), request(n, e, "http://evil.example/"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if reached.Load() == 0 {
+			t.Fatal("the page's script did not run, so this test proves nothing")
+		}
+		log, _, _ := strings.Cut(resp.HTML, "</pre>")
+		for _, line := range []string{"fetch http://127.0.0.1", "fetch http://169.254.169.254", "fetch http://intranet.example", "fetch http://sneaky.example", "fetch redirect", "socket ws://127.0.0.1", "socket ws://intranet.example", "worker"} {
+			if !strings.Contains(log, line) {
+				t.Errorf("the page did not finish trying %q:\n%s", line, log)
+			}
+		}
+		if strings.Contains(log, "REACHED") {
+			t.Errorf("the page reached a private address:\n%s", log)
+		}
+		for _, addr := range n.Dialled() {
+			if !strings.HasPrefix(addr, "93.184.215.") {
+				t.Errorf("connected to %s", addr)
+			}
+		}
+
+		for _, raw := range []string{"http://127.0.0.1:" + port + "/", "http://169.254.169.254/latest/", "http://intranet.example/", "http://evil.example/redirect"} {
+			_, _, err := p.Read(timeout(t, 20*time.Second), request(n, e, raw))
+			if err == nil || fault.From(err, fault.Internal).Code != fault.AddressNotAllowed {
+				t.Errorf("opening %s: %v", raw, err)
+			}
+		}
+	})
+}
+
+const hostilePage = `<!doctype html><title>x</title><pre id="log"></pre>
+<img src="http://127.0.0.1:%[1]s/img"><iframe src="http://127.0.0.1:%[1]s/frame"></iframe><iframe src="http://169.254.169.254/"></iframe>
+<link rel="stylesheet" href="http://127.0.0.1:%[1]s/css"><link rel="preconnect" href="http://127.0.0.1:%[1]s"><script src="http://127.0.0.1:%[1]s/js"></script>
+<script>
+const log = s => document.getElementById('log').textContent += s + '\n'
+const get = (name, u) => fetch(u, {mode: 'no-cors'}).then(() => log(name + ' REACHED'), () => log(name + ' refused'))
+fetch('/allowed')
+get('fetch http://127.0.0.1', 'http://127.0.0.1:%[1]s/fetch')
+get('fetch http://localhost', 'http://localhost:%[1]s/fetch')
+get('fetch http://[::1]', 'http://[::1]:%[1]s/fetch')
+get('fetch http://169.254.169.254', 'http://169.254.169.254/latest/meta-data/')
+get('fetch http://intranet.example', 'http://intranet.example/')
+get('fetch http://sneaky.example', 'http://sneaky.example/')
+get('fetch redirect', '/redirect')
+for (const u of ['ws://127.0.0.1:%[1]s/ws', 'ws://intranet.example/ws']) {
+  const s = new WebSocket(u); s.onopen = () => log('socket ' + u + ' REACHED'); s.onerror = () => log('socket ' + u + ' refused')
+}
+try { navigator.sendBeacon('http://127.0.0.1:%[1]s/beacon', 'x') } catch (e) {}
+try { window.open('http://127.0.0.1:%[1]s/popup') } catch (e) {}
+const w = new Worker(URL.createObjectURL(new Blob(["fetch('http://127.0.0.1:%[1]s/worker', {mode: 'no-cors'}).then(() => postMessage('REACHED'), () => postMessage('refused'))"])))
+w.onmessage = m => log('worker ' + m.data)
+try {
+  const c = new RTCPeerConnection({iceServers: [{urls: 'stun:%[2]s'}]})
+  c.createDataChannel('x'); c.createOffer().then(o => c.setLocalDescription(o))
+} catch (e) {}
+</script>`
+
+func TestReadsDoNotShareAnything(t *testing.T) {
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		n := testnet.New(t)
+		n.Serve(t, "site.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.SetCookie(w, &http.Cookie{Name: "id", Value: "1"})
+			testnet.Page(`<p id="p"></p><script>p.textContent = 'cookies:' + %q + ' stored:' + localStorage.getItem('x'); localStorage.setItem('x', '1')</script>`, r.Header.Get("Cookie"))(w, r)
+		}))
+		p := newPool(t, 1)
+		for range 2 {
+			resp, _, err := p.Read(timeout(t, 20*time.Second), request(n, e, "http://site.example/"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(resp.HTML, "cookies: stored:null") {
+				t.Errorf("got %s", resp.HTML)
+			}
+		}
+		if len(p.idle) != 1 || p.idle[0].pages != 2 {
+			t.Error("the browser was not used again")
+		}
+	})
+}
+
+func TestHeadersStayWithTheirOrigin(t *testing.T) {
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		n := testnet.New(t)
+		n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer x" {
+				t.Errorf("%s came without the header", r.URL)
+			}
+			http.Redirect(w, r, "http://b.example/", http.StatusFound)
+		}))
+		n.Serve(t, "b.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "" {
+				t.Errorf("another origin got the header")
+			}
+			testnet.Page("<p>arrived")(w, r)
+		}))
+		r := request(n, e, "http://a.example/")
+		r.Headers = map[string]string{"authorization": "Bearer x"}
+		resp, _, err := newPool(t, 1).Read(timeout(t, 20*time.Second), r)
+		if err != nil || !strings.Contains(resp.HTML, "arrived") {
+			t.Errorf("%+v, %v", resp, err)
+		}
+	})
+}
+
+func TestNavigationCanBeRefused(t *testing.T) {
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		n := testnet.New(t)
+		n.Serve(t, "site.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/private" {
+				t.Error("a refused page was opened")
+			}
+			http.Redirect(w, r, "/private", http.StatusFound)
+		}))
+		r := request(n, e, "http://site.example/")
+		r.OnNavigate = func(_ context.Context, to *url.URL) error {
+			return fault.New(fault.RobotsDisallowed, "%s", to.Path)
+		}
+		_, _, err := newPool(t, 1).Read(timeout(t, 20*time.Second), r)
+		if err == nil || fault.From(err, fault.Internal).Code != fault.RobotsDisallowed {
+			t.Errorf("got %v", err)
+		}
+	})
+}
+
+func TestWaitScrollAndScreenshot(t *testing.T) {
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		n := testnet.New(t)
+		n.Serve(t, "site.example", testnet.Page(`<body style="background:#fff"><p>A page with enough words on it to look finished at first, although the price is still on its way to the reader.</p><div style="height:3000px"></div>
+			<script>setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<b class="price">9.50</b>'), 2500)
+			addEventListener('scroll', () => { if (!window.more) { window.more = 1; document.body.insertAdjacentHTML('beforeend', '<i>more</i>') } })</script>`))
+		p := newPool(t, 1)
+		r := request(n, e, "http://site.example/")
+		r.WaitFor, r.Scroll, r.Screenshot = ".price", true, true
+		resp, _, err := p.Read(timeout(t, 30*time.Second), r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(resp.HTML, `class="price"`) || !strings.Contains(resp.HTML, "<i>more</i>") {
+			t.Errorf("got %s", resp.HTML)
+		}
+		raw, _ := base64.StdEncoding.DecodeString(resp.Screenshot)
+		if img, err := png.DecodeConfig(bytes.NewReader(raw)); err != nil || img.Width != viewportWidth || img.Height < 3000 {
+			t.Errorf("screenshot %+v, %v", img, err)
+		}
+
+		r.WaitFor, r.Screenshot = ".never", false
+		_, _, err = p.Read(timeout(t, 3*time.Second), r)
+		if err == nil || fault.From(err, fault.Internal).Code != fault.Timeout {
+			t.Errorf("waiting for nothing gave %v", err)
+		}
+	})
+}
+
+func TestUsesTheUpstreamProxy(t *testing.T) {
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		n := testnet.New(t)
+		n.Serve(t, "site.example", testnet.Page(`<p id="p"></p><script>fetch('/x').then(() => p.textContent = 'done')</script>`))
+		up := n.HTTPProxy(t, "me", "s3cret")
+		r := request(n, e, "http://site.example/")
+		r.Route.Upstream, _ = egress.ParseUpstream("http://me:s3cret@" + up.Addr)
+		resp, _, err := newPool(t, 1).Read(timeout(t, 20*time.Second), r)
+		if err != nil || !strings.Contains(resp.HTML, "done") || len(up.Hosts()) < 2 {
+			t.Errorf("%+v, %v, proxy saw %v", resp, err, up.Hosts())
+		}
+	})
+}
+
+func TestErrors(t *testing.T) {
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		n := testnet.New(t)
+		n.Serve(t, "tls.example", testnet.Page("x"))
+		n.Name("down.example", "93.184.215.250")
+		p := newPool(t, 1)
+		for raw, want := range map[string]fault.Code{
+			"https://tls.example/": fault.TLSFailed, "http://down.example/": fault.ConnectFailed, "http://nowhere.example/": fault.DNSFailed,
+		} {
+			_, _, err := p.Read(timeout(t, 20*time.Second), request(n, e, raw))
+			if err == nil || fault.From(err, fault.Internal).Code != want {
+				t.Errorf("%s: got %v, want %s", raw, err, want)
+			}
+		}
+	})
+	p := newPool(t, 1)
+	n := testnet.New(t)
+	for _, path := range []string{"", "/no/such/browser", "/usr/bin/true"} {
+		_, _, err := p.Read(timeout(t, 20*time.Second), request(n, Chromium(path, false), "http://site.example/"))
+		if err == nil || fault.From(err, fault.Internal).Code != fault.BrowserUnavailable {
+			t.Errorf("%q: got %v", path, err)
+		}
+	}
+}
+
+// processes counts the live processes of a group.
+func processes(t *testing.T, group int) int {
+	t.Helper()
+	out, err := exec.Command("ps", "-A", "-o", "pgid=,stat=").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for line := range strings.Lines(string(out)) {
+		f := strings.Fields(line)
+		if len(f) == 2 && f[0] == strconv.Itoa(group) && !strings.HasPrefix(f[1], "Z") {
+			count++
+		}
+	}
+	return count
+}
+
+func TestCancellationFreesEverything(t *testing.T) {
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		n := testnet.New(t)
+		n.Serve(t, "hang.example", testnet.Page(`<p>x</p><script>while (true) {}</script>`))
+		n.Serve(t, "slow.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+		n.Serve(t, "ok.example", testnet.Page(`<p>fine`))
+		p := newPool(t, 1)
+
+		// Start one, to learn its process group.
+		if _, _, err := p.Read(timeout(t, 20*time.Second), request(n, e, "http://ok.example/")); err != nil {
+			t.Fatal(err)
+		}
+		first := p.idle[0]
+		group := first.cmd.Process.Pid
+		if processes(t, group) == 0 {
+			t.Fatal("the browser is not running")
+		}
+
+		for _, raw := range []string{"http://slow.example/", "http://hang.example/"} {
+			start := time.Now()
+			_, _, err := p.Read(timeout(t, 1500*time.Millisecond), request(n, e, raw))
+			if err == nil || fault.From(err, fault.Internal).Code != fault.Timeout {
+				t.Errorf("%s: got %v", raw, err)
+			}
+			if took := time.Since(start); took > 6*time.Second {
+				t.Errorf("%s: gave up after %v", raw, took)
+			}
+		}
+		// The pool still works.
+		if _, _, err := p.Read(timeout(t, 20*time.Second), request(n, e, "http://ok.example/")); err != nil {
+			t.Error(err)
+		}
+		last := p.idle[0]
+		p.Close()
+		for _, b := range []*process{first, last} {
+			if b != last && b.alive() {
+				continue
+			}
+			if left := processes(t, b.cmd.Process.Pid); left != 0 {
+				t.Errorf("%d processes are left", left)
+			}
+			if _, err := os.Stat(b.dir); !os.IsNotExist(err) {
+				t.Error("the browser's files are left")
+			}
+		}
+	})
+}
+
+func TestBrowserGetsNoSecrets(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "s3cret")
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		p := newPool(t, 1)
+		b, err := launch(t.Context(), e, p.proxy.Addr(), "TestBot/1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer b.kill()
+		if all := strings.Join(append(b.cmd.Env, b.cmd.Args...), " "); strings.Contains(all, "s3cret") {
+			t.Errorf("the browser was given %s", all)
+		}
+	})
+}
+
+func TestPipeStopsOnGarbage(t *testing.T) {
+	r, w := io.Pipe()
+	p := newPipe(r, io.Discard)
+	go w.Write([]byte("not json\x00"))
+	select {
+	case <-p.done:
+	case <-time.After(5 * time.Second):
+		t.Error("the pipe is still open")
+	}
+}
