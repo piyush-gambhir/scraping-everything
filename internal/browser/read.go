@@ -107,6 +107,7 @@ type tab struct {
 	crash   context.CancelCauseFunc
 
 	contextID, targetID, session string
+	frames                       int // how many were taken
 
 	mu sync.Mutex
 	// world is a place in the page for our own scripts, which the page's scripts cannot reach.

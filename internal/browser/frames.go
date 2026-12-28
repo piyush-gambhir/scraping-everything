@@ -15,6 +15,9 @@ import (
 // Frames are part of the page that a visitor sees, unless they come from someone else and are there for
 // something else: adverts, chats, videos, maps, consent and CAPTCHAs. Those are not even loaded.
 
+// maxFrames is how many frames of one page are taken. Every one costs a few milliseconds.
+const maxFrames = 50
+
 // others finds such frames by their address, or by their name if they have none.
 var others = regexp.MustCompile(`(?i)doubleclick|googlesyndication|google_ads|googleads|adservice|amazon-adsystem|adnxs|criteo|taboola|outbrain|rubiconproject|pubmatic|openx\.net|teads|/ads?/` +
 	`|googletagmanager|analytics|pixel|facebook\.com/(tr|plugins)|platform\.twitter|syndication\.twitter|platform\.linkedin|addthis|sharethis` +
@@ -115,6 +118,10 @@ func (t *tab) fillFrames(d *document, mark, session, frame string, world, depth 
 			i := t.number(session, c.id, world)
 			if err != nil || at == nil || i < 0 || i >= len(d.Frames) || !ours(at, u, d.Frames[i]) {
 				continue
+			}
+			if t.frames++; t.frames > maxFrames {
+				d.Truncated = true
+				break
 			}
 			inner, err := t.snapshot(c.session, c.id, depth+1)
 			if err != nil {

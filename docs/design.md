@@ -121,7 +121,7 @@ Visitors see the parts of a page as one, so we return them as one.
   either, unless a screenshot is asked for.
 
 The rules on hidden text hold in both, and links are resolved against the frame's own address. All parts together stay
-within `max_bytes`. A frame that does not fit is left out, and the page is `truncated`. Everything a frame loads passes the same
+within `max_bytes`, and a page has at most 50 frames. A frame that does not fit is left out, and the page is `truncated`. Everything a frame loads passes the same
 checks as the page. In `raw_html`, a shadow root is a `<template shadowrootmode>` and the page in a frame is its `srcdoc`.
 
 ## Work on a page

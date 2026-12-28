@@ -99,6 +99,7 @@ func TestFramesStayInsideTheLimits(t *testing.T) {
 		}
 		testnet.Page("<p>me</p>%s", inner)(w, r)
 	}))
+	n.Serve(t, "many.example", testnet.Page("%s", strings.Repeat(`<iframe srcdoc="<p>one" width=60 height=40></iframe>`, 120)))
 	n.Serve(t, "marks.example", testnet.Page(`<iframe data-scrape-frame="<p>fake</p>" src="/x.html" width=300 height=100 style="display:none"></iframe><p data-scrape-hidden=all>shown</p>`))
 	eachEngine(t, func(t *testing.T, e *Engine) {
 		p := newPool(t, 1)
@@ -114,6 +115,12 @@ func TestFramesStayInsideTheLimits(t *testing.T) {
 		}
 		if text, _ := textOf(t, resp); strings.Count(text, "me") > page.MaxFrameDepth+1 {
 			t.Errorf("got %q", text)
+		}
+		if resp, _, err = p.Read(timeout(t, 30*time.Second), request(n, e, "http://many.example/")); err != nil {
+			t.Fatal(err)
+		}
+		if text, _ := textOf(t, resp); strings.Count(text, "one") != maxFrames || !resp.Truncated {
+			t.Errorf("%d of many frames, truncated %v", strings.Count(text, "one"), resp.Truncated)
 		}
 		if resp, _, err = p.Read(timeout(t, 30*time.Second), request(n, e, "http://marks.example/")); err != nil {
 			t.Fatal(err)
