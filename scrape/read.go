@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -135,6 +136,12 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 // run waits for a place and reads the page. release gives the place back.
 func (r *reading) run(ctx context.Context) (release func(), err error) {
 	release = func() {}
+	defer func() {
+		// The decoders meet pages that nobody has tried them on.
+		if p := recover(); p != nil {
+			err = fmt.Errorf("panic: %v", p)
+		}
+	}()
 	u, err := parseURL(r.req.URL)
 	if err != nil {
 		return release, fault.New(fault.InvalidURL, "the address cannot be read")
@@ -166,14 +173,10 @@ func (r *reading) run(ctx context.Context) (release func(), err error) {
 		delay = rules.CrawlDelay
 	}
 	r.mu.Unlock()
-	leave, waitErr := r.turn(wait, delay)
+	// With an error, only the proxy is left to try. That does not wait for a pause, neither here nor when
+	// the page itself is refused.
+	leave, waitErr := r.turn(wait, delay, err != nil)
 	if waitErr != nil {
-		if later, ok := errors.AsType[*pace.Later](waitErr); ok {
-			return release, tooSoon(later.In)
-		}
-		if errors.Is(waitErr, context.DeadlineExceeded) {
-			return release, fault.New(fault.RateLimited, "other reads of this site are still waiting for their turn")
-		}
 		return release, waitErr
 	}
 	release = leave
@@ -230,10 +233,16 @@ func retryAfter(value string, now time.Time) time.Duration {
 
 // turn waits for the site, for room among the results that the caller has not taken yet, and for a
 // place among all reads.
-func (r *reading) turn(ctx context.Context, delay time.Duration) (leave func(), err error) {
+func (r *reading) turn(ctx context.Context, delay time.Duration, evenPaused bool) (leave func(), err error) {
 	host := r.url.Hostname()
 	for {
-		done, err := r.s.pacer.Wait(ctx, host, delay)
+		done, err := r.s.pacer.Wait(ctx, host, delay, evenPaused)
+		if later, ok := errors.AsType[*pace.Later](err); ok {
+			return nil, tooSoon(later.In)
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, fault.New(fault.RateLimited, "other reads of this site are still waiting for their turn")
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -257,7 +266,7 @@ func (r *reading) turn(ctx context.Context, delay time.Duration) (leave func(), 
 			done()
 			return nil, err
 		}
-		if r.s.pacer.Paused(host) == 0 {
+		if evenPaused || r.s.pacer.Paused(host) == 0 {
 			return func() { free(); done() }, nil
 		}
 		// The site asked for a pause while we waited for the place.

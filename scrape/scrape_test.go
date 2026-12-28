@@ -308,6 +308,7 @@ func TestProxyLadder(t *testing.T) {
 	}{
 		"403":       {status(403, "Forbidden"), nil, "http:blocked http+proxy:ok"},
 		"429":       {status(429, ""), nil, "http:rate_limited http+proxy:ok"},
+		"429, wait": {func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Retry-After", "60"); w.WriteHeader(429) }, nil, "http:rate_limited http+proxy:ok"},
 		"dropped":   {func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, nil, "http:connect_failed http+proxy:ok"},
 		"never":     {status(403, ""), func(r *Request) { r.Proxy = Never }, "http:blocked"},
 		"always":    {status(403, ""), func(r *Request) { r.Proxy = Always }, "http+proxy:ok"},
@@ -341,6 +342,7 @@ func TestRobotsRefusedByAddressGoesThroughTheProxy(t *testing.T) {
 	up := n.HTTPProxy(t, "me", "s3cret")
 	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if len(up.Hosts()) == 0 {
+			w.Header().Set("Retry-After", "60")
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
@@ -961,6 +963,19 @@ func TestSlowRobotsHoldUpNobody(t *testing.T) {
 		t.Errorf("got %v after %v", r.Error, time.Since(start))
 	}
 	cancel()
+}
+
+func TestBusyEngineIsNotTheSitesFault(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page(words))
+	s := newScraper(t, n, Config{Concurrency: 1})
+	s.slots <- struct{}{}
+	req := NewRequest("http://a.example/")
+	req.TimeoutMS = 1000
+	if r := get(t, s, req); code(r) != fault.Timeout {
+		t.Errorf("got %v", r.Error)
+	}
+	<-s.slots
 }
 
 func TestTimeoutAndCancel(t *testing.T) {

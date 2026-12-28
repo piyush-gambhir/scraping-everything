@@ -40,8 +40,8 @@ func (l *Later) Error() string {
 }
 
 // Wait blocks until a read of the host may start. The error is a *Later when that is too far away for
-// us or for the context. Call done when the read is over.
-func (p *Pacer) Wait(ctx context.Context, name string, crawlDelay time.Duration) (done func(), err error) {
+// us or for the context. A pause does not count with evenPaused. Call done when the read is over.
+func (p *Pacer) Wait(ctx context.Context, name string, crawlDelay time.Duration, evenPaused bool) (done func(), err error) {
 	name = strings.ToLower(name)
 	h := p.enter(name)
 	select {
@@ -54,14 +54,14 @@ func (p *Pacer) Wait(ctx context.Context, name string, crawlDelay time.Duration)
 		<-h.slots
 		p.leave(name, h)
 	}
-	if err := p.wait(ctx, h, max(p.Gap, crawlDelay)); err != nil {
+	if err := p.wait(ctx, h, max(p.Gap, crawlDelay), evenPaused); err != nil {
 		done()
 		return nil, err
 	}
 	return done, nil
 }
 
-func (p *Pacer) wait(ctx context.Context, h *host, gap time.Duration) error {
+func (p *Pacer) wait(ctx context.Context, h *host, gap time.Duration, evenPaused bool) error {
 	select {
 	case h.turn <- struct{}{}:
 		defer func() { <-h.turn }()
@@ -71,7 +71,10 @@ func (p *Pacer) wait(ctx context.Context, h *host, gap time.Duration) error {
 	for {
 		p.mu.Lock()
 		now := time.Now()
-		left := max(h.next.Sub(now), h.paused.Sub(now))
+		left := h.next.Sub(now)
+		if !evenPaused {
+			left = max(left, h.paused.Sub(now))
+		}
 		if left <= 0 {
 			h.next = now.Add(gap)
 		}

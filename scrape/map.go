@@ -75,7 +75,7 @@ func (s *Scraper) Map(ctx context.Context, req MapRequest) (*MapResult, error) {
 		return fail(err)
 	}
 	sitemap.Walk(ctx, sitemaps, func(ctx context.Context, u *url.URL) []byte {
-		leave, err := s.pacer.Wait(ctx, u.Hostname(), rules.CrawlDelay)
+		leave, err := s.pacer.Wait(ctx, u.Hostname(), rules.CrawlDelay, false)
 		if err != nil {
 			return nil
 		}
