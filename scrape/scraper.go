@@ -133,7 +133,7 @@ func New(c Config) (*Scraper, error) {
 		config: c,
 		guard:  &netguard.Guard{AllowPrivate: c.AllowPrivateNetworks, Ports: append([]uint16{80, 443}, c.AllowedPorts...)},
 		robots: robots.New(c.UserAgent),
-		pacer:  &pace.Pacer{Gap: 250 * time.Millisecond, MaxGap: 10 * time.Second, PerHost: 2},
+		pacer:  &pace.Pacer{Gap: 250 * time.Millisecond, MaxWait: 30 * time.Second, PerHost: 2},
 		cache:  newCache(c.CacheBytes),
 
 		slots:   make(chan struct{}, c.Concurrency),

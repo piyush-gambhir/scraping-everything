@@ -12,8 +12,9 @@ import (
 type Pacer struct {
 	// Gap is the shortest time between the start of two reads of one host.
 	Gap time.Duration
-	// MaxGap caps what a site can ask for with Crawl-delay.
-	MaxGap time.Duration
+	// MaxWait is the longest that a read waits for a site which asked for time. A longer wait is an
+	// error, so that nobody reads faster than the site wants and nobody waits for hours.
+	MaxWait time.Duration
 	// PerHost is how many reads of one host may run at once.
 	PerHost int
 
@@ -27,9 +28,19 @@ type host struct {
 	turn  chan struct{}
 	users int
 	next  time.Time
+	// paused is until when the site wants no reads at all.
+	paused time.Time
 }
 
-// Wait blocks until a read of the host may start. Call done when the read is over.
+// Later says that a site wants no read before some time has passed.
+type Later struct{ In time.Duration }
+
+func (l *Later) Error() string {
+	return "the site wants no read before " + l.In.String() + " have passed"
+}
+
+// Wait blocks until a read of the host may start. The error is a *Later when that is too far away for
+// us or for the context. Call done when the read is over.
 func (p *Pacer) Wait(ctx context.Context, name string, crawlDelay time.Duration) (done func(), err error) {
 	name = strings.ToLower(name)
 	h := p.enter(name)
@@ -43,7 +54,7 @@ func (p *Pacer) Wait(ctx context.Context, name string, crawlDelay time.Duration)
 		<-h.slots
 		p.leave(name, h)
 	}
-	if err := p.wait(ctx, h, max(p.Gap, min(crawlDelay, p.MaxGap))); err != nil {
+	if err := p.wait(ctx, h, max(p.Gap, crawlDelay)); err != nil {
 		done()
 		return nil, err
 	}
@@ -60,7 +71,7 @@ func (p *Pacer) wait(ctx context.Context, h *host, gap time.Duration) error {
 	for {
 		p.mu.Lock()
 		now := time.Now()
-		left := h.next.Sub(now)
+		left := max(h.next.Sub(now), h.paused.Sub(now))
 		if left <= 0 {
 			h.next = now.Add(gap)
 		}
@@ -68,12 +79,38 @@ func (p *Pacer) wait(ctx context.Context, h *host, gap time.Duration) error {
 		if left <= 0 {
 			return nil
 		}
+		if deadline, ok := ctx.Deadline(); left > p.MaxWait || ok && now.Add(left).After(deadline) {
+			return &Later{In: left}
+		}
 		select {
 		case <-time.After(left):
 		case <-ctx.Done():
 			return ctx.Err()
 		}
 	}
+}
+
+// Pause stops every read of a host for some time. A shorter pause does not end a longer one.
+func (p *Pacer) Pause(name string, d time.Duration) {
+	name = strings.ToLower(name)
+	h := p.enter(name)
+	p.mu.Lock()
+	if until := time.Now().Add(d); until.After(h.paused) {
+		h.paused = until
+	}
+	p.mu.Unlock()
+	p.leave(name, h)
+}
+
+// Paused is how much longer a host is paused.
+func (p *Pacer) Paused(name string) time.Duration {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	h := p.hosts[strings.ToLower(name)]
+	if h == nil {
+		return 0
+	}
+	return max(0, time.Until(h.paused))
 }
 
 func (p *Pacer) enter(name string) *host {
@@ -101,7 +138,7 @@ func (p *Pacer) leave(name string, h *host) {
 	}
 	now := time.Now()
 	for n, other := range p.hosts {
-		if other.users == 0 && other.next.Before(now) {
+		if other.users == 0 && other.next.Before(now) && other.paused.Before(now) {
 			delete(p.hosts, n)
 		}
 	}

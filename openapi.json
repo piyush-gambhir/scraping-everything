@@ -486,6 +486,10 @@
               "retryable": {
                 "type": "boolean",
                 "description": "True when the same request may work later"
+              },
+              "retry_after_ms": {
+                "type": "integer",
+                "description": "How long to wait before the next try, when the site has said so"
               }
             },
             "required": [
@@ -994,6 +998,10 @@
               "retryable": {
                 "type": "boolean",
                 "description": "True when the same request may work later"
+              },
+              "retry_after_ms": {
+                "type": "integer",
+                "description": "How long to wait before the next try, when the site has said so"
               }
             },
             "required": [
@@ -1522,6 +1530,10 @@
                   "retryable": {
                     "type": "boolean",
                     "description": "True when the same request may work later"
+                  },
+                  "retry_after_ms": {
+                    "type": "integer",
+                    "description": "How long to wait before the next try, when the site has said so"
                   }
                 },
                 "required": [
@@ -1610,6 +1622,10 @@
               "retryable": {
                 "type": "boolean",
                 "description": "True when the same request may work later"
+              },
+              "retry_after_ms": {
+                "type": "integer",
+                "description": "How long to wait before the next try, when the site has said so"
               }
             },
             "required": [
@@ -1698,6 +1714,10 @@
               "retryable": {
                 "type": "boolean",
                 "description": "True when the same request may work later"
+              },
+              "retry_after_ms": {
+                "type": "integer",
+                "description": "How long to wait before the next try, when the site has said so"
               }
             },
             "required": [
@@ -2219,6 +2239,10 @@
               "retryable": {
                 "type": "boolean",
                 "description": "True when the same request may work later"
+              },
+              "retry_after_ms": {
+                "type": "integer",
+                "description": "How long to wait before the next try, when the site has said so"
               }
             },
             "required": [

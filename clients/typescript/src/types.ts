@@ -104,6 +104,8 @@ export interface PageError {
   message: string;
   /** The same request may work later. */
   retryable: boolean;
+  /** How long to wait before the next try, when the site has said so. */
+  retry_after_ms?: number;
 }
 
 interface ResultBase {

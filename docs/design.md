@@ -57,6 +57,11 @@ The best complete read wins. If a browser adds nothing, the plain read is kept. 
 shell, the plain read is kept when it has something to say, and the read fails when it has not. Every
 attempt is reported, with its engine, time, bytes and outcome.
 
+Reads of one host start at least 250 ms apart, two at a time, or as far apart as its Crawl-delay says. A
+`Retry-After` on a 429 or 503, up to a day, stops all reads of the host until then. A read waits up to 30
+seconds for its turn. If the site wants a longer pause, or the read has less time, the answer is
+`rate_limited` with `retry_after_ms`, and the site is not asked.
+
 We identify ourselves with an honest default user agent. There is no fingerprint spoofing, CAPTCHA
 solving or stealth. A site that says no gets `blocked`.
 
@@ -154,7 +159,7 @@ images do. They pin its version with a SHA-256, and the program works without it
     }
 
 A page that cannot be read is still HTTP 200 with `ok: false` and
-`error: {code, message, retryable}`. A bad request is 400, no or wrong token 401, too busy 429 with
+`error: {code, message, retryable, retry_after_ms}`, the last only if the site named a time. A bad request is 400, no or wrong token 401, too busy 429 with
 Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `invalid_request`,
 `unauthorized`, `forbidden` (a server without a token was called by a name that is not loopback),
 `not_found`, `too_busy`, `too_large`.

@@ -53,6 +53,8 @@ Each page has a `depth`: how many links away from the first page it is. Links to
 
 If you send `headers`, only pages with the same scheme, host and port as the first page get them. A subdomain does not, and neither does the `https` version of a site that you started with `http`.
 
+A site can ask for time between reads, with `Crawl-delay` in its `robots.txt` or with `Retry-After`. The crawl keeps to that. If the site wants more than 30 seconds, the pages that are left come back as `rate_limited`.
+
 ## Send a list
 
 `/v1/batch` reads up to 1000 addresses with the same options.

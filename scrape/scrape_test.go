@@ -712,6 +712,89 @@ func TestSlowReaderHoldsUpNobody(t *testing.T) {
 	both.Wait()
 }
 
+func TestRetryAfter(t *testing.T) {
+	now := time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)
+	for value, want := range map[string]time.Duration{
+		"5": 5 * time.Second, " 7 ": 7 * time.Second, "Tue, 29 Dec 2026 10:01:00 GMT": time.Minute, "Tue, 29 Dec 2026 09:00:00 GMT": 0,
+		"": 0, "-5": 0, "soon": 0, "4000000000": maxRetryAfter, "99999999999999999999": 0,
+	} {
+		if got := retryAfter(value, now); got != want {
+			t.Errorf("%q: got %v, want %v", value, got, want)
+		}
+	}
+
+	n := testnet.New(t)
+	var mu sync.Mutex
+	var busy time.Time
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.URL.Path == "/robots.txt":
+			http.NotFound(w, r)
+		case r.URL.Path == "/busy":
+			busy = time.Now()
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+		default:
+			if since := time.Since(busy); since < 900*time.Millisecond {
+				t.Errorf("%s was read %v after the site asked for a second", r.URL.Path, since)
+			}
+			testnet.Page(words)(w, r)
+		}
+	}))
+	n.Serve(t, "b.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			http.NotFound(w, r)
+			return
+		}
+		http.Redirect(w, r, "http://a.example/x", http.StatusFound)
+	}))
+	s := newScraper(t, n, Config{})
+	r := get(t, s, NewRequest("http://a.example/busy"))
+	if code(r) != fault.RateLimited || r.Error.RetryAfterMS != 1000 {
+		t.Errorf("got %+v", r.Error)
+	}
+	if r := get(t, s, NewRequest("http://b.example/")); code(r) != fault.RateLimited || r.Error.RetryAfterMS == 0 {
+		t.Errorf("a redirect into the pause gave %+v", r.Error)
+	}
+	batch := BatchRequest{Options: DefaultOptions(), URLs: []string{"http://a.example/1", "http://a.example/2", "http://a.example/3"}}
+	if err := s.Batch(t.Context(), batch, func(r BatchResult) error {
+		if !r.OK {
+			t.Errorf("got %v", r.Error)
+		}
+		return nil
+	}); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestLongCrawlDelay reads a site that wants a minute between two reads.
+func TestLongCrawlDelay(t *testing.T) {
+	n := testnet.New(t)
+	var pages atomic.Int32
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			io.WriteString(w, "User-agent: *\nCrawl-delay: 60")
+			return
+		}
+		pages.Add(1)
+		testnet.Page(words+`<a href="/a">a</a><a href="/b">b</a>`)(w, r)
+	}))
+	s := newScraper(t, n, Config{})
+	var got []string
+	sum, err := s.Crawl(t.Context(), NewCrawlRequest("http://a.example/"), func(r CrawlResult) error {
+		got = append(got, string(code(&r.Result)))
+		if !r.OK && (r.Error.RetryAfterMS < 50_000 || r.Error.RetryAfterMS > 60_000) {
+			t.Errorf("got %+v", r.Error)
+		}
+		return nil
+	})
+	if err != nil || !slices.Equal(got, []string{"", "rate_limited", "rate_limited"}) || pages.Load() != 1 || sum.Failed != 2 {
+		t.Errorf("got %q, %d pages, %+v, %v", got, pages.Load(), sum, err)
+	}
+}
+
 func TestCrawl(t *testing.T) {
 	n := testnet.New(t)
 	n.Serve(t, "a.example", http.HandlerFunc(site))

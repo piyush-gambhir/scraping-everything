@@ -53,7 +53,9 @@ type Error struct {
 	Code      Code   `json:"code" jsonschema:"Why the page could not be read"`
 	Message   string `json:"message" jsonschema:"The same in words"`
 	Retryable bool   `json:"retryable" jsonschema:"True when the same request may work later"`
-	cause     error
+	// RetryAfterMS is how long the site asked us to wait.
+	RetryAfterMS int64 `json:"retry_after_ms,omitempty" jsonschema:"How long to wait before the next try, when the site has said so"`
+	cause        error
 }
 
 func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }

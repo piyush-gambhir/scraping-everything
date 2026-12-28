@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -19,6 +20,7 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/fetch"
 	"github.com/piyush-gambhir/scraping-everything/internal/llm"
+	"github.com/piyush-gambhir/scraping-everything/internal/pace"
 	"github.com/piyush-gambhir/scraping-everything/internal/robots"
 	"github.com/piyush-gambhir/scraping-everything/internal/worker"
 )
@@ -166,17 +168,15 @@ func (r *reading) run(ctx context.Context) (release func(), err error) {
 	r.mu.Unlock()
 	leave, waitErr := r.turn(wait, delay)
 	if waitErr != nil {
+		if later, ok := errors.AsType[*pace.Later](waitErr); ok {
+			return release, tooSoon(later.In)
+		}
 		if errors.Is(waitErr, context.DeadlineExceeded) {
 			return release, fault.New(fault.RateLimited, "other reads of this site are still waiting for their turn")
 		}
 		return release, waitErr
 	}
 	release = leave
-	free, waitErr := enter(wait, r.s.slots)
-	if waitErr != nil {
-		return release, waitErr
-	}
-	release = func() { free(); leave() }
 	if r.how.patient {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, r.req.timeout())
@@ -198,26 +198,73 @@ func (r *reading) run(ctx context.Context) (release func(), err error) {
 	return release, r.fill(ctx, doc)
 }
 
-// turn waits for the site, and for room among the results that the caller has not taken yet.
+// tooSoon is the error for a site that wants no read yet.
+func tooSoon(in time.Duration) *fault.Error {
+	e := fault.Wrap(&pace.Later{In: in}, fault.RateLimited, "the site asks for a longer pause between two reads")
+	e.RetryAfterMS = in.Milliseconds()
+	return e
+}
+
+// obey keeps to a Retry-After, for every read of the host. It returns the wait in the header.
+func (s *Scraper) obey(host string, header http.Header) time.Duration {
+	wait := retryAfter(header.Get("Retry-After"), time.Now())
+	if wait > 0 {
+		s.pacer.Pause(host, wait)
+	}
+	return wait
+}
+
+// maxRetryAfter keeps a nonsense date from blocking a site for good.
+const maxRetryAfter = 24 * time.Hour
+
+// retryAfter reads both forms of the header: a number of seconds and a date.
+func retryAfter(value string, now time.Time) time.Duration {
+	var wait time.Duration
+	if seconds, err := strconv.ParseUint(strings.TrimSpace(value), 10, 32); err == nil {
+		wait = time.Duration(seconds) * time.Second
+	} else if at, err := http.ParseTime(value); err == nil {
+		wait = at.Sub(now)
+	}
+	return min(max(wait, 0), maxRetryAfter)
+}
+
+// turn waits for the site, for room among the results that the caller has not taken yet, and for a
+// place among all reads.
 func (r *reading) turn(ctx context.Context, delay time.Duration) (leave func(), err error) {
+	host := r.url.Hostname()
 	for {
-		leave, err := r.s.pacer.Wait(ctx, r.url.Hostname(), delay)
-		if err != nil || r.how.undelivered == nil {
-			return leave, err
-		}
-		select {
-		case r.how.undelivered <- struct{}{}:
-			r.deliver = func() { <-r.how.undelivered }
-			return leave, nil
-		default:
-		}
-		// A slow caller must not hold up others who want the same site.
-		leave()
-		back, err := enter(ctx, r.how.undelivered)
+		done, err := r.s.pacer.Wait(ctx, host, delay)
 		if err != nil {
 			return nil, err
 		}
-		back()
+		if r.how.undelivered != nil {
+			select {
+			case r.how.undelivered <- struct{}{}:
+				r.deliver = func() { <-r.how.undelivered }
+			default:
+				// A slow caller must not hold up others who want the same site.
+				done()
+				back, err := enter(ctx, r.how.undelivered)
+				if err != nil {
+					return nil, err
+				}
+				back()
+				continue
+			}
+		}
+		free, err := enter(ctx, r.s.slots)
+		if err != nil {
+			done()
+			return nil, err
+		}
+		if r.s.pacer.Paused(host) == 0 {
+			return func() { free(); done() }, nil
+		}
+		// The site asked for a pause while we waited for the place.
+		free()
+		done()
+		r.deliver()
+		r.deliver = func() {}
 	}
 }
 
@@ -284,6 +331,9 @@ func (s *Scraper) rules(ctx context.Context, u *url.URL, route egress.Route) (*r
 		if err != nil {
 			return 0, nil, err
 		}
+		if resp.Status == http.StatusTooManyRequests || resp.Status == http.StatusServiceUnavailable {
+			s.obey(u.Hostname(), resp.Header)
+		}
 		return resp.Status, resp.Body, nil
 	})
 }
@@ -298,6 +348,9 @@ func (s *Scraper) get(ctx context.Context, r fetch.Request) (*fetch.Response, er
 
 // refusedByAddress reports whether another address might be let in.
 func refusedByAddress(e *fault.Error) bool {
+	if _, ok := errors.AsType[*pace.Later](e); ok {
+		return false // the site was not even asked
+	}
 	return e.Code == fault.RateLimited || errors.Is(e, robots.ErrBusy) || errors.Is(e, fetch.ErrCutOff)
 }
 
@@ -420,6 +473,9 @@ func (r *reading) try(ctx context.Context, engine Engine, route egress.Route, mo
 	switch {
 	case err != nil:
 		f := fault.From(err, fault.Internal)
+		if doc != nil && (doc.status == http.StatusTooManyRequests || doc.status == http.StatusServiceUnavailable) {
+			f.RetryAfterMS = r.s.obey(doc.url.Hostname(), doc.header).Milliseconds()
+		}
 		err = f
 		attempt.Outcome = string(f.Code)
 		if !attempt.Proxied {
@@ -517,6 +573,9 @@ func (r *reading) open(ctx context.Context, engine Engine, route egress.Route) (
 func (r *reading) follow(ctx context.Context, to *url.URL, route egress.Route) error {
 	if err := r.s.guard.CheckURL(to); err != nil {
 		return err
+	}
+	if wait := r.s.pacer.Paused(to.Hostname()); wait > 0 && route.Upstream == nil {
+		return tooSoon(wait)
 	}
 	return r.permit(ctx, to, route)
 }
