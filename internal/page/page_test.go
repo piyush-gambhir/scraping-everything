@@ -1,6 +1,7 @@
 package page
 
 import (
+	"encoding/json"
 	"flag"
 	"net/url"
 	"os"
@@ -146,6 +147,10 @@ func TestStructuredData(t *testing.T) {
 	address := restaurant["address"].(map[string]any)
 	if restaurant["@type"] != "Restaurant" || restaurant["telephone"] != "+441134960199" || address["postalCode"] != "LS1 4AB" {
 		t.Errorf("got %v", restaurant)
+	}
+	raw, _ := json.Marshal(parse(t, `<script type="application/ld+json">{"sku":1234567890123456789,"price":89.00}</script>`).StructuredData())
+	if string(raw) != `[{"price":89.00,"sku":1234567890123456789}]` {
+		t.Errorf("numbers changed: %s", raw)
 	}
 	if got := parse(t, `<script type="application/ld+json">{broken</script>`).StructuredData(); len(got) != 0 {
 		t.Errorf("broken JSON-LD gave %v", got)

@@ -113,6 +113,7 @@ type MapResult struct {
 }
 
 // ExtractResult is the data that a model took from a page. Data is null unless it matches the schema.
+// Its numbers are of type json.Number, which keeps every digit.
 type ExtractResult struct {
 	OK       bool         `json:"ok" jsonschema:"Whether the page was read and the model answered"`
 	Data     any          `json:"data" jsonschema:"Null unless it matches the schema"`

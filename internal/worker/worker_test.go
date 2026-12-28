@@ -70,7 +70,7 @@ func job(formats ...string) *Job {
 }
 
 const plain = `<title>T</title><h1>Bakery</h1><p>Fresh bread <a href="/x">every morning</a>.</p>
-	<script type="application/ld+json">{"@type":"Thing","n":"1"}</script>`
+	<script type="application/ld+json">{"@type":"Thing","n":1234567890123456789}</script>`
 
 func TestAnswersAreTheSameInAProcess(t *testing.T) {
 	there, here := newPool(t), &Pool{}

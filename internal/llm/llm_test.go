@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 )
@@ -69,7 +70,7 @@ func TestAnthropic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(a.Data, map[string]any{"price": 9.5}) || a.InputTokens != 100 || a.OutputTokens != 7 || a.Model != "claude-haiku-5-5" {
+	if !reflect.DeepEqual(a.Data, map[string]any{"price": json.Number("9.5")}) || a.InputTokens != 100 || a.OutputTokens != 7 || a.Model != "claude-haiku-5-5" {
 		t.Errorf("got %+v", a)
 	}
 	if f.header.Get("Authorization") != "Bearer sk-s3cret" || f.seen["model"] != "claude-haiku-5-5" || f.seen["tools"] != nil {
@@ -122,7 +123,7 @@ func TestOpenAICompatible(t *testing.T) {
 	defer server.Close()
 	c := Config{OpenAIAPIKey: "sk-other", BaseURL: server.URL + "/v1", APIKey: "sk-local", Model: "local-1"}
 	a, err := Extract(t.Context(), c, Request{Provider: OpenAICompatible, Schema: schema(t, priceSchema), Page: "3"})
-	if err != nil || !reflect.DeepEqual(a.Data, map[string]any{"price": 3.0}) || a.InputTokens != 90 || a.OutputTokens != 5 {
+	if err != nil || !reflect.DeepEqual(a.Data, map[string]any{"price": json.Number("3")}) || a.InputTokens != 90 || a.OutputTokens != 5 {
 		t.Fatalf("got %+v, %v", a, err)
 	}
 	if f.path != "/v1/chat/completions" || f.header.Get("Authorization") != "Bearer sk-local" || f.seen["model"] != "local-1" {
@@ -179,4 +180,70 @@ func TestParseSchemaLoadsNothing(t *testing.T) {
 	if s := schema(t, `{"$defs":{"a":{"type":"string"}},"$ref":"#/$defs/a"}`); s.resolved.Validate("x") != nil {
 		t.Error("a local reference does not work")
 	}
+}
+
+// TestHugeNumbers gives numbers that take gigabytes when they are written out.
+func TestHugeNumbers(t *testing.T) {
+	s := schema(t, `{"properties":{"n":{"type":"number","maximum":5}}}`)
+	for _, text := range []string{`{"n":1e999999999}`, `{"n":1e-999999999}`, `[{"n":-1E400000000}]`} {
+		a := &Answer{}
+		start := time.Now()
+		a.accept(text, "end", "end")
+		s.check(a)
+		if a.Data != nil || time.Since(start) > time.Second {
+			t.Errorf("%s gave %v after %v", text, a.Data, time.Since(start))
+		}
+	}
+}
+
+func TestNumbersStayAsTheyAre(t *testing.T) {
+	schema, err := ParseSchema(map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"id":    map[string]any{"type": "integer", "minimum": 5},
+			"price": map[string]any{"type": "number", "maximum": 100, "multipleOf": 0.5},
+			"kind":  map[string]any{"enum": []any{1, 2}},
+			"next":  map[string]any{"const": 3},
+			"list":  map[string]any{"type": "array", "uniqueItems": true},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range map[string]string{
+		`{"id":1234567890123456789,"price":10.50,"kind":2,"next":3,"list":[1,2]}`: "",
+		`{"id":1234567890123456789012345678901234567890}`:                         "",
+		`{"id":7.0}`:      "",
+		`{"id":7.5}`:      "integer",
+		`{"id":4}`:        "minimum",
+		`{"price":100.5}`: "maximum",
+		`{"price":"10"}`:  "number",
+		`{"kind":3}`:      "enum",
+		`{"next":4}`:      "const",
+	} {
+		a := &Answer{}
+		if err := a.accept(text, "end", "end"); err != nil {
+			t.Fatal(err)
+		}
+		schema.check(a)
+		problems := strings.Join(a.Problems, " ")
+		if want == "" {
+			if got, _ := json.Marshal(a.Data); problems != "" || !sameJSON(string(got), text) {
+				t.Errorf("%s came back as %s, %s", text, got, problems)
+			}
+		} else if a.Data != nil || problems == "" {
+			t.Errorf("%s was accepted, though %s is wrong", text, want)
+		}
+	}
+}
+
+// sameJSON compares two objects without looking at the order of their fields.
+func sameJSON(a, b string) bool {
+	sorted := func(s string) string {
+		var v map[string]json.RawMessage
+		json.Unmarshal([]byte(s), &v)
+		raw, _ := json.Marshal(v)
+		return string(raw)
+	}
+	return sorted(a) == sorted(b)
 }

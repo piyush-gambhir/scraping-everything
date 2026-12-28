@@ -3,10 +3,10 @@
 package llm
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -216,12 +216,33 @@ func (a *Answer) accept(text, stopped, normal string) error {
 		_, rest, _ = strings.Cut(rest, "\n")
 		text = strings.TrimSuffix(strings.TrimSpace(rest), "```")
 	}
-	d := json.NewDecoder(bytes.NewReader([]byte(text)))
-	if err := d.Decode(&a.Data); err != nil || d.More() {
+	d := json.NewDecoder(strings.NewReader(text))
+	d.UseNumber() // an article number can have more digits than a float64
+	if err := d.Decode(&a.Data); err != nil || d.More() || !sensible(a.Data) {
 		a.Data = nil
 		a.Problems = []string{"the model's answer is not JSON"}
 	}
 	return nil
+}
+
+// sensible reports whether every number is one that the schema can be checked against. A short number
+// such as 1e999999999 takes gigabytes when it is calculated exactly.
+func sensible(value any) bool {
+	switch v := value.(type) {
+	case json.Number:
+		_, err := v.Float64()
+		_, exponent, _ := strings.Cut(strings.ToLower(v.String()), "e")
+		return err == nil && len(exponent) <= 4
+	case []any:
+		return !slices.ContainsFunc(v, func(item any) bool { return !sensible(item) })
+	case map[string]any:
+		for _, item := range v {
+			if !sensible(item) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // check removes data that does not match the schema.

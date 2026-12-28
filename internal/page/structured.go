@@ -2,6 +2,8 @@ package page
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"slices"
 	"strings"
 
@@ -32,7 +34,7 @@ func parseJSONLD(text string) []any {
 	}
 	text = strings.TrimSuffix(text, ";")
 	var value any
-	if json.Unmarshal([]byte(text), &value) != nil {
+	if decode(text, &value) != nil {
 		// Many sites leave raw line breaks inside strings, which JSON does not allow.
 		clean := strings.Map(func(r rune) rune {
 			if r < ' ' {
@@ -40,11 +42,25 @@ func parseJSONLD(text string) []any {
 			}
 			return r
 		}, text)
-		if json.Unmarshal([]byte(clean), &value) != nil {
+		if decode(clean, &value) != nil {
 			return nil
 		}
 	}
 	return flatten(value)
+}
+
+// decode is json.Unmarshal, but numbers stay as they are written. An article number can have more
+// digits than a float64.
+func decode(text string, value *any) error {
+	d := json.NewDecoder(strings.NewReader(text))
+	d.UseNumber()
+	if err := d.Decode(value); err != nil {
+		return err
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return errors.New("there is something after the JSON value")
+	}
+	return nil
 }
 
 func flatten(value any) []any {
