@@ -99,7 +99,7 @@ solving or stealth. A site that says no gets `blocked`.
 ## When a page in a browser is done
 
 There is no sign for it, so we look every 200 ms. A page is done when it has loaded, no request is running and its text and
-links have stayed the same for 600 ms, or for 2 seconds if there is hardly any text. A clock or a text that types itself does not
+links have stayed the same for 600 ms, and 200 ms more for every 2 seconds that it has taken so far, up to 1.6 seconds. With hardly any text it is 2 seconds. A clock or a text that types itself does not
 count as a change, and a request that stays open for more than 1.5 seconds is not waited for. After 15 seconds, or three quarters
 of the time that is left, we take the page as it is.
 

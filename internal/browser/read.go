@@ -621,7 +621,8 @@ func (t *tab) settle() error {
 				steady = 0
 			}
 			// A page with next to nothing on it gets longer, because it is probably still working.
-			enough := 3
+			// Pages that load slowly also make longer pauses.
+			enough := 3 + min(int(waited/(2*time.Second)), 5)
 			if last.Text < 200 {
 				enough = 10
 			}

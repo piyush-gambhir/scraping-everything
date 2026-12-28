@@ -28,11 +28,18 @@ func TestWaitsForWhatComesLate(t *testing.T) {
 			new IntersectionObserver(e => { if (e.some(i => i.isIntersecting)) x.style.opacity = 1 }).observe(x)</script>`,
 		// One answer leads to the next question, with a pause between them.
 		"chain": plenty + `<div id=x></div><script>fetch('/data').then(() => setTimeout(() => fetch('/data').then(r => r.text()).then(t => x.textContent = t), 400))</script>`,
+		// All of it takes longer on a slow site, the pauses too.
+		"slow": plenty + `<div id=x></div><script src="/slow.js"></script>`,
 	} {
 		n.Serve(t, name+".example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/data" {
 				time.Sleep(100 * time.Millisecond)
 				fmt.Fprint(w, "the late part")
+				return
+			}
+			if r.URL.Path == "/slow.js" {
+				time.Sleep(4 * time.Second)
+				fmt.Fprint(w, "setTimeout(() => x.textContent = 'the late part', 850)")
 				return
 			}
 			testnet.Page("%s", page)(w, r)
@@ -41,7 +48,7 @@ func TestWaitsForWhatComesLate(t *testing.T) {
 	n.Serve(t, "clock.example", testnet.Page(`%s<b id=x></b><script>setInterval(() => x.textContent = '.'.repeat(Date.now() / 100 %% 4), 90)</script>`, plenty))
 	eachEngine(t, func(t *testing.T, e *Engine) {
 		p := newPool(t, 1)
-		for _, name := range []string{"lazy", "scroll", "fade", "chain"} {
+		for _, name := range []string{"lazy", "scroll", "fade", "chain", "slow"} {
 			resp, _, err := p.Read(timeout(t, 30*time.Second), request(n, e, "http://"+name+".example/"))
 			if err != nil {
 				t.Fatal(err)
