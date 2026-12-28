@@ -1,60 +1,22 @@
-# Dependencies
+# Dependencies and build output
 node_modules/
-
-# Build output
 dist/
-.next/
-out/
-build/
-*.egg-info/
+/bin/
+/build/
+*.test
+*.out
+*.tsbuildinfo
 
-# Python
-__pycache__/
-*.py[cod]
-.Python
-env/
-venv/
-ENV/
-
-# Logs + local env
-*.log
+# Local settings and logs
 .env
 .env.*
 !.env.example
-!.env.deploy.example
+*.log
 
-# Data / media (api)
-*.csv
-*.xlsx
-*.xls
-*.html
-*.png
-*.jpg
-*.jpeg
-*.gif
-*.svg
-*.mp4
-*.webm
-*.mov
-*.avi
-
-# Website images are part of the site
-!apps/web/public/**
-
-# OS / editor
+# OS and editor
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
 *.swp
-*.swo
 *~
-
-# Deploy / hosting
-.vercel
-temp/
-tmp/
-
-# Local bundle graph exports
-/.bundle-analysis/
-.turbo/
