@@ -25,10 +25,7 @@ def get_timestamp_ms() -> int:
     return int(datetime.now(timezone.utc).timestamp() * 1000)
 
 
-def get_current_timestamp():
-    from datetime import datetime
-
-    return datetime.now()
+get_current_timestamp = get_local_datetime
 
 
 def format_datetime(dt: datetime, fmt: str = "%Y-%m-%d %H:%M:%S") -> str:

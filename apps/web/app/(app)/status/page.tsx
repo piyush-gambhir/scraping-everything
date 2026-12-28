@@ -18,7 +18,7 @@ export default function StatusPage() {
         title="Status"
         description={
           <>
-            For live values, call{" "}
+            To check API availability, call{" "}
             <code className="font-mono text-sm">
               GET /api/v1/platform/health
             </code>

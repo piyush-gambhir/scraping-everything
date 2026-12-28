@@ -37,7 +37,8 @@ class CacheManager:
         """Generate cache key from URL and schema"""
         content = f"{url}:{json.dumps(schema, sort_keys=True)}"
         hash_object = hashlib.sha256(content.encode())
-        return f"{self.cache_prefix}:{hash_object.hexdigest()}"
+        url_hash = hashlib.sha256(url.encode()).hexdigest()
+        return f"{self.cache_prefix}:{url_hash}:{hash_object.hexdigest()}"
 
     async def get(self, url: str, schema: Dict[str, Any]) -> Optional[ExtractionResult]:
         """Get cached extraction result"""
@@ -112,13 +113,9 @@ class CacheManager:
         await self._initialize()
 
         try:
-            url_hash = hashlib.sha256(url.encode()).hexdigest()[:16]
-            pattern = f"{self.cache_prefix}:*{url_hash}*"
-
-            keys = await self.redis.keys(pattern)
-            if keys:
+            url_hash = hashlib.sha256(url.encode()).hexdigest()
+            async for keys in self._iter_cache_batches(f"{self.cache_prefix}:{url_hash}:*"):
                 await self.redis.delete(*keys)
-                logger.info("URL cache invalidated", url=url, keys_count=len(keys))
 
         except Exception as e:
             logger.error("URL cache invalidation failed", url=url, error=str(e))

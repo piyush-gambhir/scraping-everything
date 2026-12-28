@@ -203,12 +203,6 @@
     background: color-mix(in oklab, var(--foreground) 16%, transparent);
   }
 
-  .lede {
-    font-size: 1.125rem;
-    line-height: 1.55;
-    color: var(--muted-foreground);
-    text-wrap: pretty;
-  }
 
   #nd-sidebar {
     background: var(--surface-1);
@@ -257,7 +251,6 @@
     font-weight: 550;
   }
 
-  /* Every other row is a shade darker. */
   .rows > :nth-child(odd),
   .data-table tbody tr:nth-child(odd) {
     background: color-mix(in oklab, var(--surface-1) 60%, transparent);

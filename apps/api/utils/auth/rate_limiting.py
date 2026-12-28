@@ -213,13 +213,3 @@ class RateLimiter:
 
 
 rate_limiter = RateLimiter()
-
-
-async def apply_rate_limit(
-    request: Request,
-    api_key_name: Optional[str] = None,
-    endpoint_type: str = "default"
-):
-    """Middleware function to apply rate limiting"""
-    await rate_limiter.check_rate_limit(request, api_key_name, endpoint_type)
-    return True

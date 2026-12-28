@@ -136,25 +136,7 @@ class ExtractionEngine:
                         }
                     )
 
-            scraper = await self._get_scraper(request)
-            options: Dict[str, Any] = {}
-            if request.handle_infinite_scroll:
-                options["infinite_scroll"] = True
-                options["scroll_limit"] = request.scroll_limit
-            if request.handle_pagination:
-                options["handle_pagination"] = True
-                options["max_pages"] = request.max_pages
-            if request.dropdown_selectors:
-                options["dropdown_selectors"] = request.dropdown_selectors
-            options["close_modals"] = request.close_modals
-
-            scraping_result = await scraper.scrape(
-                url,
-                mode=ScrapingMode.DYNAMIC
-                if request.handle_javascript
-                else ScrapingMode.STATIC,
-                **options,
-            )
+            scraping_result = await self._scrape(url, request)
 
             if not scraping_result.success:
                 return ExtractionResult(
@@ -184,19 +166,11 @@ class ExtractionEngine:
                 ),
             )
 
-            llm_request = LLMRequest(
-                prompt=llm_prompt,
-                system_prompt="You are an expert data extraction assistant. Extract structured data from web content according to the provided schema. Return only valid JSON.",
-                max_tokens=4000,
-                temperature=0.1,
-                json_mode=True,
-            )
-
-            provider_strategy = self._get_provider_strategy(request)
+            llm_request = self._extraction_request(llm_prompt)
             llm_response = await self.provider_manager.generate_with_failover(
                 llm_request,
                 preferred_provider=request.preferred_provider,
-                strategy=provider_strategy,
+                strategy=ProviderStrategy.COST_OPTIMIZED,
             )
 
             if not llm_response.success:
@@ -238,49 +212,7 @@ class ExtractionEngine:
                     ),
                 )
 
-                if result.status == ExtractionStatus.COMPLETED:
-                    try:
-                        if request.summarize:
-                            summary_req = LLMRequest(
-                                prompt=f"Summarize the following content in 3-5 bullet points.\n\n{scraping_result.content[:5000]}",
-                                system_prompt="You are a world-class summarization assistant.",
-                                max_tokens=256,
-                                temperature=0.2,
-                                json_mode=False,
-                            )
-                            summary_resp = await self.provider_manager.generate(
-                                summary_req
-                            )
-                            if summary_resp.success:
-                                result.summary = summary_resp.content
-                        if request.extract_entities:
-                            entities_req = LLMRequest(
-                                prompt=(
-                                    "Extract the unique named entities (people, organizations, places)\n"
-                                    'from the following content. Return only JSON: {"entities": ["name", ...]}\n\n'
-                                    f"{scraping_result.content[:4000]}"
-                                ),
-                                system_prompt="You are an expert NER assistant.",
-                                max_tokens=200,
-                                temperature=0.0,
-                                json_mode=True,
-                            )
-                            entities_resp = await self.provider_manager.generate(
-                                entities_req
-                            )
-                            if entities_resp.success:
-                                try:
-                                    # JSON mode only allows objects, other models may send a list.
-                                    entities = parse_llm_json(entities_resp.content)
-                                    if isinstance(entities, dict):
-                                        entities = entities["entities"]
-                                    result.entities = [
-                                        e for e in entities if isinstance(e, str)
-                                    ]
-                                except Exception:
-                                    pass
-                    except Exception:
-                        pass
+                await self._enrich(result, request, scraping_result)
 
                 if use_cache and result.status == ExtractionStatus.COMPLETED:
                     await self.cache_manager.set(url, request.schema, result)
@@ -400,9 +332,83 @@ class ExtractionEngine:
         chunks.append(content[start:])
         return chunks
 
-    def _get_provider_strategy(self, request: ExtractionRequest) -> ProviderStrategy:
-        """Determine provider selection strategy"""
-        return ProviderStrategy.COST_OPTIMIZED
+    async def _scrape(self, url: str, request: ExtractionRequest) -> ScrapingResult:
+        scraper = await self._get_scraper(request)
+        options: Dict[str, Any] = {}
+        if request.handle_infinite_scroll:
+            options["infinite_scroll"] = True
+            options["scroll_limit"] = request.scroll_limit
+        if request.handle_pagination:
+            options["handle_pagination"] = True
+            options["max_pages"] = request.max_pages
+        if request.dropdown_selectors:
+            options["dropdown_selectors"] = request.dropdown_selectors
+        options["close_modals"] = request.close_modals
+
+        if request.handle_pagination or request.dropdown_selectors:
+            mode = ScrapingMode.INTERACTIVE
+        elif request.handle_javascript or request.handle_infinite_scroll:
+            mode = ScrapingMode.DYNAMIC
+        else:
+            mode = ScrapingMode.STATIC
+        return await scraper.scrape(url, mode=mode, **options)
+
+    @staticmethod
+    def _extraction_request(llm_prompt: str) -> LLMRequest:
+        return LLMRequest(
+            prompt=llm_prompt,
+            system_prompt="You are an expert data extraction assistant. Extract structured data from web content according to the provided schema. Return only valid JSON.",
+            max_tokens=4000,
+            temperature=0.1,
+            json_mode=True,
+        )
+
+    async def _enrich(
+        self, result: ExtractionResult, request: ExtractionRequest, scraping_result: ScrapingResult
+    ) -> None:
+        if result.status == ExtractionStatus.COMPLETED:
+            try:
+                if request.summarize:
+                    summary_req = LLMRequest(
+                        prompt=f"Summarize the following content in 3-5 bullet points.\n\n{scraping_result.content[:5000]}",
+                        system_prompt="You are a world-class summarization assistant.",
+                        max_tokens=256,
+                        temperature=0.2,
+                        json_mode=False,
+                    )
+                    summary_resp = await self.provider_manager.generate(
+                        summary_req, preferred_provider=request.preferred_provider
+                    )
+                    if summary_resp.success:
+                        result.summary = summary_resp.content
+                if request.extract_entities:
+                    entities_req = LLMRequest(
+                        prompt=(
+                            "Extract the unique named entities (people, organizations, places)\n"
+                            'from the following content. Return only JSON: {"entities": ["name", ...]}\n\n'
+                            f"{scraping_result.content[:4000]}"
+                        ),
+                        system_prompt="You are an expert NER assistant.",
+                        max_tokens=200,
+                        temperature=0.0,
+                        json_mode=True,
+                    )
+                    entities_resp = await self.provider_manager.generate(
+                        entities_req, preferred_provider=request.preferred_provider
+                    )
+                    if entities_resp.success:
+                        try:
+                            # JSON mode only allows objects, other models may send a list.
+                            entities = parse_llm_json(entities_resp.content)
+                            if isinstance(entities, dict):
+                                entities = entities["entities"]
+                            result.entities = [
+                                e for e in entities if isinstance(e, str)
+                            ]
+                        except Exception:
+                            pass
+            except Exception:
+                pass
 
     # The cache key is only the URL and the schema, and callers share the cache. A request
     # that sets any field not listed here (cookies, summarize, ...) does not use the cache.
@@ -464,14 +470,7 @@ class ExtractionEngine:
 
         async def scrape_only(url: str) -> tuple[str, ScrapingResult]:
             async with semaphore:
-                scraper = await self._get_scraper(request)
-                sr = await scraper.scrape(
-                    url,
-                    mode=ScrapingMode.DYNAMIC
-                    if request.handle_javascript
-                    else ScrapingMode.STATIC,
-                )
-                return url, sr
+                return url, await self._scrape(url, request)
 
         scraped = await asyncio.gather(*[scrape_only(u) for u in request.urls])
 
@@ -512,24 +511,19 @@ class ExtractionEngine:
                 self._content_for_llm(schema, url, page.content, page.metadata, request),
             )
 
-            llm_requests.append(
-                LLMRequest(
-                    prompt=prompt,
-                    system_prompt="You are an expert data extraction assistant. Extract structured data from web content according to the provided schema. Return only valid JSON.",
-                    max_tokens=4000,
-                    temperature=0.1,
-                    json_mode=True,
-                )
-            )
+            llm_requests.append(self._extraction_request(prompt))
 
         if not llm_requests:
             return results
 
         provider = self.provider_manager
-        provider_strategy = self._get_provider_strategy(request)
-        selected_provider = provider._select_provider(
-            llm_requests[0], provider_strategy
-        )
+        preferred = request.preferred_provider
+        if preferred and provider.provider_health.get(preferred):
+            selected_provider = provider.providers[preferred]
+        else:
+            selected_provider = provider._select_provider(
+                llm_requests[0], ProviderStrategy.COST_OPTIMIZED
+            )
         if selected_provider is None:
             return await self.extract_batch(
                 ExtractionRequest(**{**request.dict(), "use_provider_bulk": False})
@@ -563,12 +557,16 @@ class ExtractionEngine:
                     if validation_result["valid"]
                     else ExtractionStatus.FAILED,
                     data=validation_result["data"],
+                    raw_content=scraped[i][1].content if request.include_raw_content else None,
+                    metadata=scraped[i][1].metadata if request.include_metadata else None,
+                    confidence_score=self._calculate_confidence_score(validation_result),
                     validation_errors=validation_result["errors"],
                     provider_used=resp.provider,
                     model_used=resp.model,
                     tokens_used=resp.tokens_used,
                     cost_estimate=resp.cost_estimate,
                 )
+                await self._enrich(results[i], request, scraped[i][1])
             except Exception as e:
                 results[i] = ExtractionResult(
                     id=rid,
@@ -597,12 +595,12 @@ class ExtractionEngine:
             1 for value in data.values() if value is not None and value != ""
         )
 
-        if total_fields == 0:
-            return 0.0
-
         return min(populated_fields / total_fields, 1.0)
 
     async def cleanup(self):
         """Clean up resources"""
-        for browser in self._browsers.values():
-            await browser.close()
+        try:
+            for browser in self._browsers.values():
+                await browser.close()
+        finally:
+            await self.cache_manager.cleanup()

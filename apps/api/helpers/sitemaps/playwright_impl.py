@@ -3,7 +3,7 @@ from __future__ import annotations
 from bs4 import BeautifulSoup
 from lxml import etree
 from collections import deque
-from urllib.parse import urlparse
+from .common import is_excluded, EXCLUDED_DOMAINS
 import re
 
 from utils.logger import setup_logger
@@ -11,31 +11,6 @@ from utils.playwright._sync.navigation import navigate_to_url
 from helpers.sitemaps.types import identify_sitemap_type
 
 logger = setup_logger(__name__)
-
-EXCLUDED_DOMAINS = {
-    "sitemaps.org",
-    "facebook.com",
-    "youtube.com",
-    "wordpress.org",
-    "google.com",
-    "google.ca",
-    "google.com.au",
-    "google.co.uk",
-}
-
-
-def is_excluded(url: str, excluded_domains: set[str]) -> bool:
-    try:
-        parsed_url = urlparse(url)
-        domain = (parsed_url.hostname or "").lower()
-        return any(
-            domain == excluded_domain or domain.endswith(f".{excluded_domain}")
-            for excluded_domain in excluded_domains
-        )
-    except Exception as exc:  # noqa: BLE001
-        logger.error("Error parsing URL for exclusion: %s. Error: %s", url, exc)
-        return False
-
 
 def fetch_sitemap_urls_playwright(browser, sitemap_url: str, visited: set[str] | None = None, max_depth: int = 10):
     if visited is None:
@@ -71,10 +46,9 @@ def fetch_sitemap_urls_playwright(browser, sitemap_url: str, visited: set[str] |
             logger.info("Fetching sitemap using Playwright: %s at depth %d", current_sitemap, depth)
 
             context = None
-            page = None
             try:
-                browser_context = browser.new_context()
-                page = browser_context.new_page()
+                context = browser.new_context()
+                page = context.new_page()
                 navigate_to_url(page, current_sitemap)
                 sitemap_content = page.content()
                 if not sitemap_content:
@@ -88,8 +62,6 @@ def fetch_sitemap_urls_playwright(browser, sitemap_url: str, visited: set[str] |
                 )
                 continue
             finally:
-                if page:
-                    page.close()
                 if context:
                     context.close()
             sitemap_accessibility = True

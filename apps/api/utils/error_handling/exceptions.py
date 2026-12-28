@@ -46,15 +46,6 @@ class ValidationError(AppException):
     error_code = ErrorCode.VALIDATION_ERROR
     error_type = ErrorType.VALIDATION_ERROR
 
-    def __init__(
-        self,
-        message: str,
-        code: Optional[ErrorCode] = None,
-        type: Optional[ErrorType] = None,
-        param: Optional[str] = None,
-    ):
-        super().__init__(message, code, type, param)
-
 
 class UnauthorizedError(AppException):
     status_code = 401

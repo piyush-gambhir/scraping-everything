@@ -83,6 +83,13 @@ def short_limit(monkeypatch):
     monkeypatch.setattr(base.asyncio, "wait_for", wait_for)
 
 
+@pytest.mark.asyncio
+async def test_latency_uses_only_completed_requests(make):
+    manager = make(["gave_up", "ok"])
+    await asyncio.gather(manager.generate(REQUEST), manager.generate(REQUEST))
+    assert manager.provider_stats["p0"]["avg_response_time"] == 300.5
+
+
 def _calls(manager):
     return [p.calls for p in manager.providers.values()]
 

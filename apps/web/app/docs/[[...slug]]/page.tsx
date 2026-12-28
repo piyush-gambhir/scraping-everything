@@ -5,7 +5,7 @@ import {
   DocsPage,
   DocsTitle,
 } from "fumadocs-ui/layouts/docs/page";
-import { getMDXComponents } from "@/lib/mdx-components";
+import defaultMdxComponents from "fumadocs-ui/mdx";
 import { source } from "@/lib/source";
 
 export default async function Page(props: {
@@ -24,7 +24,7 @@ export default async function Page(props: {
         <DocsDescription>{page.data.description}</DocsDescription>
       </header>
       <DocsBody>
-        <MDX components={getMDXComponents()} />
+        <MDX components={defaultMdxComponents} />
       </DocsBody>
     </DocsPage>
   );

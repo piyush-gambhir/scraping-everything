@@ -316,6 +316,31 @@ def test_broken_rule_is_reported_with_the_data(client, llm, change, reason):
     assert result["data"]["tags"]
 
 
+def test_bulk_honors_options_and_preferred_provider(client, llm, monkeypatch):
+    llm.answers = [ANSWER, "- a pan", {"entities": ["Ada"]}]
+    request = ExtractionRequest(
+        urls=[URL], schema=SCHEMA, preferred_provider="openai",
+        use_provider_bulk=True, bulk_min_urls=1, handle_pagination=True,
+        dropdown_selectors=["#brand"], include_metadata=True,
+        include_raw_content=True, summarize=True, extract_entities=True,
+    )
+    engine = engine_module.ExtractionEngine()
+    scrape = FakeScraper.scrape
+    seen = []
+
+    async def capture(self, url, **options):
+        seen.append(options)
+        return await scrape(self, url, **options)
+
+    monkeypatch.setattr(FakeScraper, "scrape", capture)
+    monkeypatch.setattr(engine.provider_manager, "_select_provider", lambda *_: pytest.fail("ignored preference"))
+    [result] = asyncio.run(engine.extract_batch(request))
+    assert seen[0]["mode"] == engine_module.ScrapingMode.INTERACTIVE
+    assert seen[0]["handle_pagination"] and seen[0]["dropdown_selectors"] == ["#brand"]
+    assert result.raw_content == PAGE and result.metadata == METADATA
+    assert (result.summary, result.entities) == ("- a pan", ["Ada"])
+
+
 def test_summary_and_entities(client, llm):
     llm.answers = [ANSWER, "- a pan", {"entities": ["Ada", 7]}]
     result = _extract(client, summarize=True, extract_entities=True).json()

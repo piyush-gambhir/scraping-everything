@@ -34,11 +34,15 @@ export function CopyButton({
       area.value = text;
       area.style.position = "fixed";
       area.style.opacity = "0";
-      document.body.append(area);
-      area.select();
-      const copied = document.execCommand("copy");
-      area.remove();
-      setState(copied ? "copied" : "failed");
+      try {
+        document.body.append(area);
+        area.select();
+        setState(document.execCommand("copy") ? "copied" : "failed");
+      } catch {
+        setState("failed");
+      } finally {
+        area.remove();
+      }
     }
   };
 

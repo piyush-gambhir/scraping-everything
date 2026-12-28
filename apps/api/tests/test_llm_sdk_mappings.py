@@ -175,17 +175,7 @@ async def test_google_batch_maps_inlined_responses(monkeypatch):
         state=gtypes.JobState.JOB_STATE_SUCCEEDED,
         dest=gtypes.BatchJobDestination(
             inlined_responses=[
-                gtypes.InlinedResponse(
-                    response=gtypes.GenerateContentResponse(
-                        candidates=[
-                            gtypes.Candidate(
-                                content=gtypes.Content(
-                                    role="model", parts=[gtypes.Part(text="out")]
-                                )
-                            )
-                        ]
-                    )
-                ),
+                _ok_response("out"),
                 gtypes.InlinedResponse(error=gtypes.JobError(message="bad")),
             ]
         ),
@@ -197,9 +187,10 @@ async def test_google_batch_maps_inlined_responses(monkeypatch):
     provider.generate = AsyncMock(side_effect=AssertionError("no fallback"))
 
     res = await provider.generate_batch(
-        [LLMRequest(prompt="a"), LLMRequest(prompt="b")]
+        [LLMRequest(prompt=p, model="gemini-test") for p in ("a", "b")]
     )
 
+    assert batches.create.await_args.kwargs["model"] == "gemini-test"
     assert [r.content for r in res] == ["out", ""]
     assert [r.success for r in res] == [True, False]
     assert res[1].error_message == "bad"

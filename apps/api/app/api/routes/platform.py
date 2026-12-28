@@ -1,4 +1,5 @@
 import json
+import re
 from typing import List, Dict, Any, Optional
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
@@ -16,7 +17,7 @@ from utils.core.extraction_engine import ExtractionEngine
 from utils.queue.job_manager import JobManager
 from utils.monitoring.metrics import MetricsCollector
 from utils.auth.api_key import optional_api_key, require_api_key
-from utils.auth.rate_limiting import apply_rate_limit
+from utils.auth.rate_limiting import rate_limiter
 
 from utils.platform_error_handling import (
     ValidationError,
@@ -43,6 +44,34 @@ def _to_json(value: Any) -> str:
 def _to_cell(value: Any) -> Any:
     """Lists and objects as JSON, so that CSV and XML exports can be read back"""
     return _to_json(value) if isinstance(value, (list, dict)) else value
+
+
+async def _require_job(manager: JobManager, job_id: str) -> BatchExtractionJob:
+    job = await manager.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
+
+
+def _csv_rows(job: BatchExtractionJob, *, confidence: bool):
+    rows = []
+    for r in job.results:
+        base = {
+            "id": r.id,
+            "url": r.url,
+            "status": r.status.value,
+            "provider": r.provider_used or "",
+            "model": r.model_used or "",
+            "tokens_used": r.tokens_used,
+            "cost_estimate": r.cost_estimate,
+            "processing_time": r.processing_time,
+        }
+        if confidence:
+            base["confidence"] = r.confidence_score if r.confidence_score is not None else ""
+        data = r.data or {}
+        rows.append({**base, **{f"data.{k}": _to_cell(v) for k, v in data.items()}})
+
+    return rows
 
 
 @router.get("/")
@@ -74,7 +103,7 @@ async def extract_single(
     metrics: MetricsCollector = Depends(get_metrics_collector),
     api_key_name: Optional[str] = Depends(optional_api_key),
 ):
-    await apply_rate_limit(request, api_key_name, "extraction")
+    await rate_limiter.check_rate_limit(request, api_key_name, "extraction")
 
     validated_request = validate_extraction_request(extraction_request)
     request_obj = ExtractionRequest(**validated_request)
@@ -139,9 +168,7 @@ async def export_job_results_zip(
     job_id: str, job_manager: JobManager = Depends(get_job_manager)
 ):
     try:
-        job = await job_manager.get_job(job_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
+        job = await _require_job(job_manager, job_id)
 
         import io, csv, zipfile
 
@@ -160,21 +187,7 @@ async def export_job_results_zip(
                 ndjson_buf.write("\n")
             zf.writestr("results.ndjson", ndjson_buf.getvalue().encode("utf-8"))
 
-            rows = []
-            for r in job.results:
-                base = {
-                    "id": r.id,
-                    "url": r.url,
-                    "status": r.status.value,
-                    "provider": r.provider_used or "",
-                    "model": r.model_used or "",
-                    "tokens_used": r.tokens_used,
-                    "cost_estimate": r.cost_estimate,
-                    "processing_time": r.processing_time,
-                }
-                data = r.data or {}
-                rows.append({**base, **{f"data.{k}": _to_cell(v) for k, v in data.items()}})
-
+            rows = _csv_rows(job, confidence=False)
             csv_buf = io.StringIO()
             fieldnames = sorted({k for row in rows for k in row.keys()}) or [
                 "id",
@@ -206,20 +219,8 @@ async def get_job_status(
     job_id: str, job_manager: JobManager = Depends(get_job_manager)
 ):
     try:
-        job = await job_manager.get_job(job_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
-        remaining = max(job.total_urls - (job.completed_urls + job.failed_urls), 0)
-        avg_time = (
-            (job.completed_at.timestamp() - job.started_at.timestamp())
-            / max(job.completed_urls, 1)
-            if job.started_at and job.completed_at and job.completed_urls
-            else None
-        )
-        eta_seconds = int(remaining * avg_time) if avg_time else None
-        job_dict = job.dict()
-        job_dict["eta_seconds"] = eta_seconds
-        return BatchExtractionJob(**job_dict)
+        job = await _require_job(job_manager, job_id)
+        return job
     except HTTPException:
         raise
     except Exception as e:
@@ -231,9 +232,7 @@ async def get_job_results(
     job_id: str, job_manager: JobManager = Depends(get_job_manager)
 ):
     try:
-        job = await job_manager.get_job(job_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
+        job = await _require_job(job_manager, job_id)
         return job.results
     except HTTPException:
         raise
@@ -246,29 +245,9 @@ async def export_job_results_csv(
     job_id: str, job_manager: JobManager = Depends(get_job_manager)
 ):
     try:
-        job = await job_manager.get_job(job_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
+        job = await _require_job(job_manager, job_id)
 
-        rows = []
-        for r in job.results:
-            base = {
-                "id": r.id,
-                "url": r.url,
-                "status": r.status.value,
-                "provider": r.provider_used or "",
-                "model": r.model_used or "",
-                "tokens_used": r.tokens_used,
-                "cost_estimate": r.cost_estimate,
-                "processing_time": r.processing_time,
-                "confidence": r.confidence_score
-                if r.confidence_score is not None
-                else "",
-            }
-            data = r.data or {}
-            flat = {**base, **{f"data.{k}": _to_cell(v) for k, v in data.items()}}
-            rows.append(flat)
-
+        rows = _csv_rows(job, confidence=True)
         import io, csv
 
         output = io.StringIO()
@@ -297,9 +276,7 @@ async def export_job_results_xml(
     job_id: str, job_manager: JobManager = Depends(get_job_manager)
 ):
     try:
-        job = await job_manager.get_job(job_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
+        job = await _require_job(job_manager, job_id)
 
         from xml.etree.ElementTree import Element, SubElement, tostring
 
@@ -312,7 +289,8 @@ async def export_job_results_xml(
             if r.data:
                 data_el = SubElement(item, "data")
                 for k, v in r.data.items():
-                    field = SubElement(data_el, k)
+                    field = (SubElement(data_el, k) if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", k)
+                             else SubElement(data_el, "field", name=k))
                     field.text = str(_to_cell(v))
 
         xml_bytes = tostring(root, encoding="utf-8")
@@ -328,9 +306,7 @@ async def stream_job_results_ndjson(
     job_id: str, job_manager: JobManager = Depends(get_job_manager)
 ):
     try:
-        job = await job_manager.get_job(job_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
+        job = await _require_job(job_manager, job_id)
 
         async def iterator():
             for r in job.results:
@@ -434,7 +410,7 @@ async def optimize_batch(
     extraction_engine: ExtractionEngine = Depends(get_extraction_engine),
     api_key_name: Optional[str] = Depends(optional_api_key),
 ):
-    await apply_rate_limit(request, api_key_name, "optimization")
+    await rate_limiter.check_rate_limit(request, api_key_name, "optimization")
     validated_request = validate_extraction_request(optimization_request)
     optimizer = BatchOptimizer(extraction_engine.provider_manager)
     plan = optimizer.create_processing_plan(
@@ -451,20 +427,14 @@ async def create_api_key(
     api_key_name: str = Depends(require_api_key),
 ):
     from utils.auth.api_key import generate_api_key
-    from utils.mongo._async.mongo_client_manager import MongoClientManager
-    import os
+    from utils.database.connection import get_async_session
+    from utils.database.repositories import ApiKeyRepository
 
     api_key, key_hash = generate_api_key()
-
-    manager = MongoClientManager(os.getenv("MONGO_DB_URI"), os.getenv("MONGO_DB_NAME"))
-    client, db = await manager.get_client_and_db()
-    await db["api_keys"].insert_one(
-        {
-            "name": key_request.get("name", "Generated Key"),
-            "description": key_request.get("description", ""),
-            "key_hash": key_hash,
-        }
-    )
+    async with get_async_session() as session:
+        await ApiKeyRepository(session).create_api_key(
+            key_hash, key_request.get("name", "Generated Key"), key_request.get("description", "")
+        )
 
     return {
         "api_key": api_key,
@@ -484,8 +454,6 @@ async def get_error_statistics(api_key_name: str = Depends(require_api_key)):
 async def get_rate_limit_info(
     request: Request, api_key_name: Optional[str] = Depends(optional_api_key)
 ):
-    from utils.auth.rate_limiting import rate_limiter
-
     return rate_limiter.get_rate_limit_info(request, api_key_name)
 
 

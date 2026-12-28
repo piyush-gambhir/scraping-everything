@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field, field_validator
 from enum import Enum
 import math
 import re
-from jsonschema import validate, ValidationError
+from jsonschema import validate, ValidationError, FormatChecker
 
 
 # str because ExtractionField holds the plain value ("string"), see use_enum_values.
@@ -92,12 +92,9 @@ class ExtractionSchema(BaseModel):
         schema["type"] = type_mapping[field.type]
         schema["description"] = field.description
         
-        if field.type == FieldType.DATE:
-            schema["format"] = "date"
-        elif field.type == FieldType.URL:
-            schema["format"] = "uri"
-        elif field.type == FieldType.EMAIL:
-            schema["format"] = "email"
+        formats = {FieldType.DATE: "date", FieldType.URL: "uri", FieldType.EMAIL: "email"}
+        if field.type in formats:
+            schema["format"] = formats[field.type]
         
         if field.min_length is not None:
             schema["minLength"] = field.min_length
@@ -117,6 +114,8 @@ class ExtractionSchema(BaseModel):
         
         if field.type == FieldType.ARRAY and field.array_item_type:
             schema["items"] = {"type": type_mapping[field.array_item_type]}
+            if field.array_item_type in formats:
+                schema["items"]["format"] = formats[field.array_item_type]
         
         # Nested fields describe the object itself, or each object in an array.
         object_schema = self._object_schema(field, schema)
@@ -221,7 +220,7 @@ class SchemaValidator:
         """Clean extracted data, then check it against the schema"""
         try:
             data = self._clean_object(data, self.schema.fields)
-            validate(instance=data, schema=self.json_schema)
+            validate(instance=data, schema=self.json_schema, format_checker=FormatChecker())
             return {"valid": True, "data": data, "errors": []}
         except ValidationError as e:
             return {"valid": False, "data": data, "errors": [str(e)]}

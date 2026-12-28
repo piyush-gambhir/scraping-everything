@@ -8,16 +8,10 @@ cd "$ROOT_DIR"
 ENV="${1:-production}"
 DEPLOY_ENV_FILE=".env.deploy.${ENV}"
 
-if [[ ! -f "$DEPLOY_ENV_FILE" ]]; then
-  echo "error: ${DEPLOY_ENV_FILE} not found in $(pwd)" >&2
-  echo "       copy .env.deploy.example to ${DEPLOY_ENV_FILE} and fill in your values." >&2
-  exit 1
+if [[ -f "$DEPLOY_ENV_FILE" ]]; then
+  # shellcheck disable=SC1090
+  source "$DEPLOY_ENV_FILE"
 fi
-
-set -a
-# shellcheck disable=SC1090
-source "$DEPLOY_ENV_FILE"
-set +a
 
 : "${DOCKERHUB_USERNAME:?set DOCKERHUB_USERNAME in ${DEPLOY_ENV_FILE}}"
 : "${DOCKERHUB_TOKEN:?set DOCKERHUB_TOKEN in ${DEPLOY_ENV_FILE}}"

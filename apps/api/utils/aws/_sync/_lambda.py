@@ -27,7 +27,7 @@ def invoke_lambda(function_name, payload, invocation_type="RequestResponse"):
 
             logger.debug("Lambda response payload: %s", response_payload)
 
-            if response["StatusCode"] != 200:
+            if response["StatusCode"] != 200 or response.get("FunctionError"):
                 logger.error(
                     "Lambda function %s returned an error: %s",
                     function_name,

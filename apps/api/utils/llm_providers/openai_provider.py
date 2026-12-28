@@ -3,10 +3,8 @@ import tiktoken
 from typing import List, Optional
 from openai import AsyncOpenAI
 from .base import BaseLLMProvider, LLMRequest, LLMResponse, ProviderCapabilities
-from typing import List as _List
 import json
 import asyncio
-import time as _time
 import io
 from app.config import settings
 
@@ -124,7 +122,7 @@ class OpenAIProvider(BaseLLMProvider):
 
         return base_capabilities.get(model, base_capabilities["gpt-4o-mini"])
 
-    async def generate_batch(self, requests: _List[LLMRequest]) -> _List[LLMResponse]:
+    async def generate_batch(self, requests: List[LLMRequest]) -> List[LLMResponse]:
         """Use OpenAI Batch API (file upload -> batch job) when enabled, else fallback.
 
         This implementation creates a temporary in-memory JSONL, uploads it,
@@ -167,7 +165,7 @@ class OpenAIProvider(BaseLLMProvider):
             jsonl_bytes = ("\n".join(lines)).encode("utf-8")
 
             upload = await self.client.files.create(
-                file=("batch.jsonl", io.BytesIO(jsonl_bytes))
+                file=("batch.jsonl", io.BytesIO(jsonl_bytes)), purpose="batch"
             )
 
             batch = await self.client.batches.create(
@@ -176,7 +174,7 @@ class OpenAIProvider(BaseLLMProvider):
                 completion_window="24h",
             )
 
-            start = _time.time()
+            start = time.time()
             poll_interval = max(1, settings.openai_batch_poll_interval)
             timeout = settings.openai_batch_timeout_seconds
             while True:
@@ -190,7 +188,7 @@ class OpenAIProvider(BaseLLMProvider):
                     "cancelled",
                 ):
                     break
-                if _time.time() - start > timeout:
+                if time.time() - start > timeout:
                     raise TimeoutError("OpenAI batch timed out")
                 await asyncio.sleep(poll_interval)
 
@@ -199,7 +197,7 @@ class OpenAIProvider(BaseLLMProvider):
                 raw = file_content.read().decode("utf-8")
                 out_lines = [json.loads(l) for l in raw.splitlines() if l.strip()]
                 by_id = {item.get("custom_id"): item for item in out_lines}
-                results: _List[LLMResponse] = []
+                results: List[LLMResponse] = []
                 for i in range(len(requests)):
                     item = by_id.get(f"req-{i}") or {}
                     item_error = item.get("error")

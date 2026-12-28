@@ -112,7 +112,7 @@ class BatchExtractionJob(BaseModel):
     def update_progress(self):
         """Update job progress based on completed results"""
         if self.total_urls > 0:
-            self.progress = int((self.completed_urls / self.total_urls) * 100)
+            self.progress = int(((self.completed_urls + self.failed_urls) / self.total_urls) * 100)
 
         self.total_cost = sum(result.cost_estimate for result in self.results)
         self.total_tokens = sum(result.tokens_used for result in self.results)

@@ -103,11 +103,16 @@ class FakeRedis:
     def _lrem(self, key, count, value):
         self.data[key] = [v for v in self.data.get(key, []) if v != _bytes(value)]
 
-    def _brpop(self, keys):
-        for key in keys:
-            if self.data.get(key):
-                return key.encode(), self.data[key].pop()
-        self.manager._shutdown = True  # queue is empty: let the worker stop
+    def _blmove(self, key, dest):
+        if self.data.get(key):
+            job_id = self.data[key].pop()
+            self._lpush(dest, job_id)
+            return job_id
+        if not self.data.get(self.manager.old_pending_queue):
+            self.manager._shutdown = True
+
+    def _lmove(self, key, dest, src_side, dest_side):
+        return self._blmove(key, dest)
 
 
 class FakePipeline:
@@ -225,10 +230,7 @@ async def test_saved_job_reads_back_unchanged():
 
     saved = (await manager.get_job(job.id)).dict()
 
-    expected = job.dict()
-    for result in expected["results"]:
-        result["metadata"] = {"seen": "2026-01-02 03:04:05"}
-    assert saved == expected
+    assert saved == _expected(job)
 
 
 OLD_FORMATS = {
@@ -450,3 +452,55 @@ async def test_random_operations_match_saving_the_whole_job(seed):
     await manager.cleanup_old_jobs(days=-1)
     left = {key for key, value in redis.data.items() if value}
     assert left <= {manager.pending_queue, manager.completed_queue}
+
+@pytest.mark.asyncio
+async def test_claim_survives_transient_read_error(monkeypatch):
+    manager = _manager()
+    job = _job(2)
+    await manager.submit_job(job)
+    read = manager.get_job
+
+    async def unavailable(job_id):
+        assert manager.redis.data[manager.processing_queue] == [job_id.encode()]
+        monkeypatch.setattr(manager, "get_job", read)
+        raise RedisConnectionError("offline")
+
+    monkeypatch.setattr(manager, "get_job", unavailable)
+    await manager._worker("w")
+    await _assert_complete(manager, job)
+    assert not manager.redis.data[manager.processing_queue]
+
+
+@pytest.mark.asyncio
+async def test_filter_precedes_job_pagination():
+    manager = _manager()
+    await manager.submit_job(_job())
+    completed = _job(1)
+    completed.completed_urls = 1
+    completed.update_progress()
+    await manager.update_job(completed)
+    page = await manager.list_jobs(status="completed", limit=1)
+    assert [job["id"] for job in page] == [completed.id]
+
+
+@pytest.mark.asyncio
+async def test_final_save_failure_prevents_completion_notification(monkeypatch):
+    manager = _manager()
+    job = _job(1)
+    job.request.webhook_url = "https://example.org/hook"
+    events = []
+
+    async def notify(job, event):
+        events.append(event)
+        if event == "progress":
+            manager.redis.fail_next_save = "before"
+
+    monkeypatch.setattr(manager, "_send_webhook_notification", notify)
+    await manager.submit_job(job)
+    with pytest.raises(RedisConnectionError):
+        await manager._run_job(job.id, "w")
+    assert events == ["progress"]
+    assert not manager.redis.data.get(manager.completed_queue)
+    assert await manager._run_job(job.id, "w")
+    assert events == ["progress", "completed"]
+    await _assert_complete(manager, job)

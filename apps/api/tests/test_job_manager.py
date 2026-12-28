@@ -134,7 +134,10 @@ class _IdleRedis:
         yield from ()
         return self
 
-    async def brpop(self, key, timeout=0):
+    async def lmove(self, *args):
+        return None
+
+    async def blmove(self, key, destination, timeout=0, **kwargs):
         self.waits.append(timeout)
         if len(self.waits) == 3:
             self.manager._shutdown = True

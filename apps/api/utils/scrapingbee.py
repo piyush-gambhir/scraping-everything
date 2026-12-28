@@ -27,7 +27,6 @@ def get_scrapingbee_client(api_key: str = None) -> ScrapingBeeClient:
     return ScrapingBeeClient(api_key=api_key)
 
 
-scrapingbee_client = get_scrapingbee_client()
 
 async def fetch_page_content(url: str) -> bytes:
     """
@@ -43,7 +42,7 @@ async def fetch_page_content(url: str) -> bytes:
         Exception: If the scraping operation fails.
     """
     try:
-        response = scrapingbee_client.get(
+        response = get_scrapingbee_client().get(
             url,
             params={
                 'render_js': 'true',

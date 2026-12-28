@@ -1,7 +1,6 @@
 import time
 from typing import List, Optional
 import asyncio
-import time as _time
 from app.config import settings
 from google import genai
 from google.genai import types
@@ -176,14 +175,9 @@ class GoogleProvider(BaseLLMProvider):
 
         Fallback: concurrent per-request generate.
         """
-        if not getattr(settings, "use_gemini_batch_api", False):
-            semaphore = asyncio.Semaphore(8)
-
-            async def _run(req: LLMRequest) -> LLMResponse:
-                async with semaphore:
-                    return await self.generate(req)
-
-            return await asyncio.gather(*[_run(r) for r in requests])
+        models = {request.model or self._default_model for request in requests}
+        if len(models) != 1 or not getattr(settings, "use_gemini_batch_api", False):
+            return await self._generate_concurrently(requests)
 
         try:
             src = []
@@ -203,16 +197,16 @@ class GoogleProvider(BaseLLMProvider):
                 )
 
             client = self.batch_client.aio
-            job = await client.batches.create(model=self._default_model, src=src)
+            job = await client.batches.create(model=models.pop(), src=src)
 
-            start = _time.time()
+            start = time.time()
             poll_interval = 3
             timeout = 300
             while True:
                 job = await client.batches.get(name=job.name)
                 if job.done:
                     break
-                if _time.time() - start > timeout:
+                if time.time() - start > timeout:
                     # Cancel so the fallback below does not pay twice.
                     try:
                         await client.batches.cancel(name=job.name)
@@ -265,10 +259,4 @@ class GoogleProvider(BaseLLMProvider):
             return results
 
         except Exception:
-            semaphore = asyncio.Semaphore(8)
-
-            async def _run(req: LLMRequest) -> LLMResponse:
-                async with semaphore:
-                    return await self.generate(req)
-
-            return await asyncio.gather(*[_run(r) for r in requests])
+            return await self._generate_concurrently(requests)

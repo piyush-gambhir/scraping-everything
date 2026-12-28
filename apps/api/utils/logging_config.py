@@ -46,10 +46,6 @@ def filter_sensitive_data(
         "key",
         "auth",
         "credential",
-        "api_key",
-        "openai_api_key",
-        "anthropic_api_key",
-        "google_api_key",
     }
 
     def _filter_dict(data: Dict[str, Any]) -> Dict[str, Any]:

@@ -4,8 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { useAuth } from "@/components/auth/AuthContext";
-
 type Method = "password" | "magic" | "otp" | "reset";
 
 const SUBMIT: Record<Method, string> = {
@@ -24,7 +22,6 @@ export function AuthForm({
   flow: "login" | "signup";
   method: Method;
 }) {
-  const { login } = useAuth();
   const router = useRouter();
   const [message, setMessage] = useState("");
 
@@ -34,7 +31,6 @@ export function AuthForm({
       setMessage("Email is not set up yet, so nothing was sent.");
       return;
     }
-    login(String(new FormData(event.currentTarget).get("email")).trim());
     router.push("/scraping");
   };
 

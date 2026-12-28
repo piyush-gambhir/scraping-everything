@@ -41,7 +41,14 @@ export function FieldEditor({
                   label={`Type of ${label}`}
                   value={field.type}
                   onChange={(type) =>
-                    update(index, { type: type as FieldType })
+                    update(index, {
+                      type: type as FieldType,
+                      min_value: undefined,
+                      max_value: undefined,
+                      max_length: undefined,
+                      allowed_values: undefined,
+                      array_item_type: undefined,
+                    })
                   }
                   className="w-28!"
                   options={FIELD_TYPES.map((type) => ({

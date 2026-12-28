@@ -7,6 +7,7 @@ from app.api.main import api_router
 from app.config import settings
 from app.api.dependencies import cleanup_dependencies
 
+from utils.error_handling.exceptions import AppException
 from utils.error_handling.handlers import (
     app_exception_handler,
     request_validation_exception_handler,
@@ -47,6 +48,7 @@ app = FastAPI(
 app.include_router(api_router, prefix=settings.api_v1_str)
 
 app.add_exception_handler(ScrapingPlatformError, handle_scraping_platform_error)
+app.add_exception_handler(AppException, app_exception_handler)
 app.add_exception_handler(HTTPException, app_exception_handler)
 app.add_exception_handler(RequestValidationError, request_validation_exception_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)

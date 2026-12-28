@@ -4,9 +4,7 @@ import newrelic.agent as agent
 
 class NewRelicClientManager:
     def __init__(self):
-        self.config_file_path = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), "..", "newrelic.ini")
-        )
+        self.config_file_path = os.getenv("NEW_RELIC_CONFIG_FILE")
 
     def initialize(self):
         """Initialize the New Relic agent with config file"""

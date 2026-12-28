@@ -1,3 +1,4 @@
+import asyncio
 from motor.motor_asyncio import AsyncIOMotorClient
 import threading
 
@@ -7,7 +8,6 @@ logger = setup_logger(__name__)
 
 
 class MongoClientManager:
-    _local_storage = threading.local()
 
     def __init__(self, uri, db_name):
         """Initialize MongoClientManager for a specific MongoDB connection.
@@ -18,8 +18,7 @@ class MongoClientManager:
         """
         self.uri = uri or "mongodb://localhost:27017"
         self.db_name = db_name or "the-scraping-project"
-        if not hasattr(self._local_storage, "clients"):
-            self._local_storage.clients = {}
+        self._local_storage = threading.local()
 
     async def _initialize_client(self):
         """Initialize the MongoDB client connection."""
@@ -36,35 +35,27 @@ class MongoClientManager:
             logger.error(
                 f"Error initializing MongoDB client for thread {threading.current_thread().name}. Error: {e}"
             )
-            return None
+            raise
 
     async def get_client_and_db(self):
-        """Get or create a thread-local MongoDB client instance and its associated database.
-
-        Returns:
-            tuple: (client, database)
-        """
-        if self.db_name not in self._local_storage.clients:
-            self._local_storage.clients[self.db_name] = await self._initialize_client()
-        client = self._local_storage.clients[self.db_name]
+        loop = asyncio.get_running_loop()
+        clients = self._local_storage.__dict__.setdefault("clients", {})
+        # Concurrent initializers in one loop must share one client.
+        if loop not in clients:
+            clients[loop] = loop.create_task(self._initialize_client())
+        task = clients[loop]
+        try:
+            client = await asyncio.shield(task)
+        except Exception:
+            if clients.get(loop) is task:
+                clients.pop(loop)
+            raise
         return client, client[self.db_name]
 
     async def close_client(self):
-        """Close the MongoDB client connection for the current thread."""
-        if (
-            self.db_name in self._local_storage.clients
-            and self._local_storage.clients[self.db_name]
-        ):
-            try:
-                logger.debug(
-                    f"Closing MongoDB client for thread {threading.current_thread().name}. Database: {self.db_name}"
-                )
-                self._local_storage.clients[self.db_name].close()
-                del self._local_storage.clients[self.db_name]
-                logger.info(
-                    f"MongoDB client closed successfully for thread {threading.current_thread().name}. Database: {self.db_name}"
-                )
-            except Exception as e:
-                logger.error(
-                    f"Error closing MongoDB client for thread {threading.current_thread().name}. Database: {self.db_name}. Error: {e}"
-                )
+        clients = getattr(self._local_storage, "clients", {})
+        task = clients.pop(asyncio.get_running_loop(), None)
+        if task is not None:
+            client = await task
+            if client is not None:
+                client.close()

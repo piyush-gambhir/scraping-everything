@@ -1,4 +1,5 @@
 import json
+from fnmatch import fnmatchcase
 from types import SimpleNamespace
 
 import pytest
@@ -54,8 +55,14 @@ class FakeRedis:
         self.writes += 1
         self.data[key] = value.encode()
 
-    async def delete(self, key):
-        self.data.pop(key, None)
+    async def delete(self, *keys):
+        for key in keys:
+            self.data.pop(key, None)
+
+    async def scan_iter(self, match, count):
+        for key in list(self.data):
+            if fnmatchcase(key, match):
+                yield key
 
 
 class FakeScraper:
@@ -194,3 +201,14 @@ async def test_extraction_works_without_redis(make_engine):
         result = await make_engine().extract_single(_request())
         assert result.status == ExtractionStatus.COMPLETED
     assert COUNTS.scrapes == 2
+
+
+@pytest.mark.asyncio
+async def test_invalidate_url_removes_all_its_schemas_only(make_engine):
+    cache = make_engine().cache_manager
+    for url in (URL, URL + "/next"):
+        for name in ("a", "b"):
+            key = cache._generate_cache_key(url, {"name": name})
+            make_engine.redis.data[key] = url
+    await cache.invalidate_url(URL)
+    assert list(make_engine.redis.data.values()) == [URL + "/next"] * 2

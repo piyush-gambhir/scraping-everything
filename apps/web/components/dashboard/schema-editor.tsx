@@ -69,11 +69,12 @@ function EditorForm({
     } else if (new Set(names).size !== names.length) {
       setError("Two fields have the same name.");
     } else {
-      saveSchema(
+      const failure = saveSchema(
         { ...schema, name },
         kind === "saved" ? initial.name : undefined,
       );
-      router.push("/schemas");
+      if (failure) setError(failure);
+      else router.push("/schemas");
     }
   };
 
@@ -158,8 +159,9 @@ function EditorForm({
                   <button
                     type="button"
                     onClick={() => {
-                      router.push("/schemas");
-                      deleteSchema(initial.name);
+                      const failure = deleteSchema(initial.name);
+                      if (failure) setError(failure);
+                      else router.push("/schemas");
                     }}
                     className="btn h-10 text-destructive hover:bg-destructive/10"
                   >

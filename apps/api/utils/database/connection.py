@@ -51,8 +51,6 @@ async def get_async_session():
             await session.rollback()
             logger.error("Database session error", error=str(e))
             raise
-        finally:
-            await session.close()
 
 
 def get_sync_session():

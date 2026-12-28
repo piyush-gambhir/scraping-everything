@@ -582,9 +582,6 @@
   }
 }
 @media (max-width: 540px) {
-  .pitch {
-    margin-top: 50px;
-  }
   .art {
     margin-top: 76px;
     height: 55vw;
@@ -657,9 +654,6 @@
   }
   .caption {
     margin-bottom: 1.75rem;
-  }
-  .stage :global(.desk-tools) {
-    flex-wrap: wrap;
   }
 }
 .landing nav :focus-visible {

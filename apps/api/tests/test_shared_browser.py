@@ -268,13 +268,18 @@ def test_idle_browser_is_closed_and_starts_again(monkeypatch):
     run(monkeypatch, scenario)
 
 
-def test_each_event_loop_gets_its_own_browser(monkeypatch):
-    async def scenario(fake):
-        assert (await scrape())["success"]
-        assert len(fake.launch_options) == 1
+def test_each_event_loop_gets_its_own_browser():
+    async def current():
+        return shared_browser.get_shared_browser()
 
-    run(monkeypatch, scenario)
-    run(monkeypatch, scenario)
+    with asyncio.Runner() as first, asyncio.Runner() as second:
+        try:
+            browser = first.run(current())
+            assert second.run(current()) is not browser
+            assert first.run(current()) is browser
+        finally:
+            for runner in (first, second):
+                runner.run(shared_browser.close_shared_browser())
 
 
 def test_proxies_rotate_per_request(monkeypatch):

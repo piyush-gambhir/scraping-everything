@@ -8,7 +8,7 @@ logger = setup_logger(__name__)
 
 def get_db_connection(
     host: str = os.getenv("DB_HOST"),
-    port: int = int(os.getenv("DB_PORT")),
+    port: int = int(os.getenv("DB_PORT", "3306")),
     user: str = os.getenv("DB_USER"),
     password: str = os.getenv("DB_PASSWORD"),
     database: str = os.getenv("DB_NAME"),

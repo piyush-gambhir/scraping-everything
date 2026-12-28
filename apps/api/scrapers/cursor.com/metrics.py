@@ -75,13 +75,13 @@ def extract_analytics_metrics(soup: BeautifulSoup) -> Dict[str, Any]:
         lines_match = re.search(r"([\d,]+)\s*Lines of Agent Edits", text_content)
         if lines_match:
             value = extract_numeric_value(lines_match.group(1))
-            if value:
+            if value is not None:
                 metrics["lines_of_agent_edits"] = value
 
         tabs_match = re.search(r"(\d+)\s*Tabs Accepted", text_content)
         if tabs_match:
             value = extract_numeric_value(tabs_match.group(1))
-            if value:
+            if value is not None:
                 metrics["tabs_accepted"] = value
 
         requests_match = re.search(
@@ -89,7 +89,7 @@ def extract_analytics_metrics(soup: BeautifulSoup) -> Dict[str, Any]:
         )
         if requests_match:
             value = extract_numeric_value(requests_match.group(1))
-            if value:
+            if value is not None:
                 metrics["total_requests"] = value
 
     except Exception as e:

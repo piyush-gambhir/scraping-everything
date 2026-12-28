@@ -1,49 +1,13 @@
 "use client";
 
-import {
-  Activity,
-  Boxes,
-  ChartColumn,
-  FileJson,
-  Layers,
-  ListChecks,
-  Menu,
-  Plus,
-  ScrollText,
-  Search,
-  Settings,
-  Webhook,
-  X,
-} from "lucide-react";
+import { Menu, Search, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { openCommandMenu } from "@/components/common/CommandK";
+import { GROUPS } from "@/lib/navigation";
 import { Wordmark } from "@/components/wordmark";
-
-const GROUPS = [
-  {
-    label: "Extract",
-    items: [
-      { label: "New request", href: "/scraping", icon: Plus },
-      { label: "Jobs", href: "/jobs", icon: ListChecks },
-      { label: "Batches", href: "/batches", icon: Layers },
-      { label: "Schemas", href: "/schemas", icon: FileJson },
-    ],
-  },
-  {
-    label: "Manage",
-    items: [
-      { label: "Providers", href: "/providers", icon: Boxes },
-      { label: "Webhooks", href: "/webhooks", icon: Webhook },
-      { label: "Usage", href: "/billing", icon: ChartColumn },
-      { label: "Audit log", href: "/audit", icon: ScrollText },
-      { label: "Status", href: "/status", icon: Activity },
-      { label: "Settings", href: "/settings", icon: Settings },
-    ],
-  },
-];
 
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();

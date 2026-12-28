@@ -16,7 +16,7 @@ dependencies = [
     "anthropic>=1.13.0",
     "groq>=1.7.0",
     "nvidia-ml-py>=12.565.30",
-    "jsonschema>=4.23.0",
+    "jsonschema[format-nongpl]>=4.23.0",
     "pandas>=3.0.6",
     "pydantic-settings>=2.5.2",
     "celery>=5.4.0",
@@ -55,3 +55,9 @@ dependencies = [
     "pytubefix>=11.5.0",
     "yt-dlp>=2026.12.12",
 ]
+
+[project.optional-dependencies]
+monitoring = ["elastic-apm", "newrelic"]
+databases = ["aiomysql", "pymysql", "typesense"]
+converters = ["docx2pdf", "pdf2docx", "qrcode[pil]"]
+integrations = ["langchain-ollama", "scrapingbee"]

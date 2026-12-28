@@ -28,11 +28,13 @@ def test_zenrows_debug_log_redacts_credentials(monkeypatch, caplog):
     monkeypatch.setenv("ZENROWS_PROXY_USERNAME", "super-secret-user")
     monkeypatch.setenv("ZENROWS_PROXY_PASSWORD", "super-secret-pass")
 
+    monkeypatch.setattr("utils.zenrows.logger.propagate", True)
     with caplog.at_level("DEBUG", logger="utils.zenrows"):
         proxy = get_zenrows_proxy()
 
     assert proxy["username"] == "super-secret-user"
     assert proxy["password"] == "super-secret-pass"
+    assert "ZenRows proxy configured" in caplog.text
     assert "super-secret-user" not in caplog.text
     assert "super-secret-pass" not in caplog.text
 
@@ -59,5 +61,19 @@ async def test_wait_for_download_strips_directory_traversal(tmp_path):
 
 def test_dashboard_escapes_provider_html():
     text = Path("app/api/routes/dashboard.py").read_text(encoding="utf-8")
-    assert "function escapeHtml(value)" in text
-    assert "escapeHtml(provider.toUpperCase())" in text
+    import subprocess
+
+    start = text.index("function escapeHtml")
+    end = text.index("providersGrid.innerHTML = html;", start)
+    script = text[start:end] + "providersGrid.innerHTML = html; }"
+    script += """
+    const grid = {};
+    const document = {getElementById: () => grid};
+    updateProvidersGrid({health: {}, stats: {"<em>&": {
+        requests: 0, avg_response_time: 1.25, total_cost: 0
+    }}});
+    console.log(grid.innerHTML);
+    """
+    html = subprocess.check_output(["node", "-e", script], text=True)
+    assert "&lt;EM&gt;&amp;" in html and "<EM>" not in html
+    assert "1.25s" in html

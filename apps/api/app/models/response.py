@@ -27,9 +27,6 @@ class APIResponseModel(BaseModel, Generic[T]):
         None, description="Detailed error information, if applicable."
     )
 
-    class Config:
-        exclude_none = True
-
     def to_json(self) -> str:
         """Serialize the model to a JSON string."""
         return self.model_dump_json(exclude_none=True)
@@ -52,9 +49,6 @@ class ScriptResponseModel(BaseModel):
     error: Optional[Union[ErrorResponse, List[ErrorResponse]]] = Field(
         None, description="Error information (single or multiple)"
     )
-
-    class Config:
-        exclude_none = True
 
     def to_json(self) -> str:
         return self.model_dump_json(exclude_none=True)

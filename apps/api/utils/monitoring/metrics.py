@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import asyncio
 from collections import defaultdict, deque
 import structlog
-from prometheus_client import Counter, Histogram, Gauge, start_http_server
+from prometheus_client import CollectorRegistry, Counter, Histogram, Gauge, start_http_server
 
 from app.config import settings
 from ..models.extraction import ExtractionResult, ExtractionStats, ExtractionStatus
@@ -24,9 +24,10 @@ class MetricsCollector:
         self.provider_performance = defaultdict(lambda: {
             'response_times': deque(maxlen=100),
             'success_rate': deque(maxlen=100),
-            'hourly_requests': deque(maxlen=24)
         })
         
+        self.registry = CollectorRegistry()
+        self._server = None
         self._setup_prometheus_metrics()
         
         self._metrics_task = None
@@ -38,57 +39,66 @@ class MetricsCollector:
         self.prom_requests_total = Counter(
             'scraping_requests_total',
             'Total number of scraping requests',
-            ['provider', 'status']
+            ['provider', 'status'],
+            registry=self.registry
         )
         
         self.prom_response_time = Histogram(
             'scraping_response_time_seconds',
             'Response time for scraping requests',
-            ['provider']
+            ['provider'],
+            registry=self.registry
         )
         
         self.prom_tokens_used = Counter(
             'scraping_tokens_total',
             'Total tokens used',
-            ['provider']
+            ['provider'],
+            registry=self.registry
         )
         
         self.prom_cost = Counter(
             'scraping_cost_total',
             'Total cost incurred',
-            ['provider']
+            ['provider'],
+            registry=self.registry
         )
         
         self.prom_active_jobs = Gauge(
             'scraping_active_jobs',
-            'Number of active scraping jobs'
+            'Number of active scraping jobs',
+            registry=self.registry
         )
         
         self.prom_queue_size = Gauge(
             'scraping_queue_size',
             'Size of the job queue',
-            ['queue_type']
+            ['queue_type'],
+            registry=self.registry
         )
         
         self.prom_compression_ratio = Histogram(
             'scraping_compression_ratio',
-            'Token compression ratio achieved'
+            'Token compression ratio achieved',
+            registry=self.registry
         )
         
         self.prom_cache_hits = Counter(
             'scraping_cache_hits_total',
-            'Number of cache hits'
+            'Number of cache hits',
+            registry=self.registry
         )
         
         self.prom_cache_misses = Counter(
             'scraping_cache_misses_total',
-            'Number of cache misses'
+            'Number of cache misses',
+            registry=self.registry
         )
     
     def _start_metrics_collection(self):
         """Start Prometheus metrics server"""
         try:
-            start_http_server(settings.prometheus_port)
+            self._server, _ = start_http_server(settings.prometheus_port, registry=self.registry)
             logger.info("Prometheus metrics server started", port=settings.prometheus_port)
             
             self._metrics_task = asyncio.create_task(self._collect_metrics_loop())
@@ -113,7 +123,6 @@ class MetricsCollector:
         """Collect metrics that need periodic updates"""
         current_time = datetime.utcnow()
         
-        hour_key = current_time.replace(minute=0, second=0, microsecond=0)
         
         self.request_history.append({
             'timestamp': current_time,
@@ -323,4 +332,8 @@ class MetricsCollector:
             except asyncio.CancelledError:
                 pass
         
+        if self._server:
+            await asyncio.to_thread(self._server.shutdown)
+            self._server.server_close()
+            self._server = None
         logger.info("Metrics collector cleaned up")

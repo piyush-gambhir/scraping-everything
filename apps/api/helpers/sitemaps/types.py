@@ -37,7 +37,7 @@ def identify_sitemap_type(sitemap_content: str) -> str:
             logger.info("Identified HTML sitemap")
             return "HTML"
 
-        lines = sitemap_content.strip().split("\n")
+        lines = sitemap_content.strip().splitlines()
         if lines and all(
             parse_url(line.strip()).get("scheme") for line in lines if line.strip()
         ):

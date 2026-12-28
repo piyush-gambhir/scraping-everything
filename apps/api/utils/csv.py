@@ -47,18 +47,12 @@ def write_csv(
     try:
         logger.info(f"Writing CSV file to {output_file_path}")
 
-        if not rows:
-            logger.warning("Data is empty. CSV file will be created with only headers.")
-            with open(
-                output_file_path, mode="w", newline="", encoding="utf-8"
-            ) as csvfile:
-                writer = csv.DictWriter(csvfile, fieldnames=field_names)
-                writer.writeheader()
-            return
-
         with open(output_file_path, mode="w", newline="", encoding="utf-8") as csvfile:
             writer = csv.DictWriter(csvfile, fieldnames=field_names)
             writer.writeheader()
+            if not rows:
+                logger.warning("Data is empty. CSV file will be created with only headers.")
+                return
             for row in rows:
                 filtered_row = {k: v for k, v in row.items() if k in field_names}
                 writer.writerow(filtered_row)

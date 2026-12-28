@@ -1,6 +1,4 @@
 from selenium import webdriver
-from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.keys import Keys
@@ -9,8 +7,7 @@ from selenium.webdriver.support import expected_conditions as EC
 import time
 import csv
 
-service = Service(ChromeDriverManager().install())
-driver = webdriver.Chrome(service=service)
+driver = webdriver.Chrome()
 
 url = "https://www.google.com/maps/search/car+dealerships+in+Alabama+USA/"
 
@@ -43,7 +40,6 @@ def scroll_until_no_new_data(driver, panel_xpath, pause_time):
         actions.send_keys(Keys.PAGE_DOWN).perform()
         time.sleep(pause_time)
 
-        page_source = driver.page_source
         titles = driver.find_elements(By.CLASS_NAME, 'hfpxzc')
 
         current_count = len(titles)
@@ -115,7 +111,6 @@ def extract_dealership_info(driver, index):
         return 'N/A', 'N/A'
 
 
-page_source = driver.page_source
 titles = driver.find_elements(By.CLASS_NAME, 'hfpxzc')
 
 csv_file_path = 'dealerships_alabama.csv'

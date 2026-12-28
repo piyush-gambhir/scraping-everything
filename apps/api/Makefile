@@ -30,49 +30,44 @@ help:
 # Setup everything from scratch
 setup:
 	@echo "🚀 Setting up Intelligent Web Scraping Platform..."
-	@./scripts/docker-setup.sh
+	@docker compose up --build -d
 
-# Start services
 up:
 	@echo "▶️  Starting services..."
-	@docker-compose up -d
+	@docker compose up -d
 
-# Stop services
 down:
 	@echo "⏹️  Stopping services..."
-	@docker-compose down
+	@docker compose down
 
-# Restart services
 restart: down up
 
-# View logs
 logs:
-	@docker-compose logs -f
+	@docker compose logs -f
 
 # View application logs only
 logs-app:
-	@docker-compose logs -f scraping-platform
+	@docker compose logs -f scraping-platform
 
-# Build application
 build:
 	@echo "🔨 Building application..."
-	@docker-compose build
+	@docker compose build
 
 # Rebuild without cache
 rebuild:
 	@echo "🔨 Rebuilding application (no cache)..."
-	@docker-compose build --no-cache
+	@docker compose build --no-cache
 
 # Clean up everything
 clean:
 	@echo "🧹 Cleaning up..."
-	@docker-compose down -v --remove-orphans
+	@docker compose down -v --remove-orphans
 	@docker system prune -f
 
 # Development mode with live reloading
 dev:
 	@echo "🛠️  Starting in development mode..."
-	@docker-compose -f docker-compose.yml -f docker-compose.override.yml up
+	@docker compose up --build --watch
 
 # Start locally using uv (development)
 start-dev:
@@ -82,43 +77,36 @@ start-dev:
 start-prod:
 	@bash ./production-start.sh
 
-# Health check
 health:
 	@echo "🏥 Checking service health..."
 	@echo "Main App:"
 	@curl -f http://localhost:8000/api/v1/platform/health 2>/dev/null && echo "  ✅ Healthy" || echo "  ❌ Unhealthy"
 	@echo "PostgreSQL:"
-	@docker-compose exec -T postgres pg_isready -U scraping_user 2>/dev/null && echo "  ✅ Ready" || echo "  ❌ Not Ready"
+	@docker compose exec -T postgres pg_isready -U scraping_user 2>/dev/null && echo "  ✅ Ready" || echo "  ❌ Not Ready"
 	@echo "Redis:"
-	@docker-compose exec -T redis redis-cli ping 2>/dev/null && echo "  ✅ Ready" || echo "  ❌ Not Ready"
+	@docker compose exec -T redis redis-cli ping 2>/dev/null && echo "  ✅ Ready" || echo "  ❌ Not Ready"
 	@echo "Grafana:"
 	@curl -f http://localhost:3000/api/health 2>/dev/null && echo "  ✅ Ready" || echo "  ❌ Not Ready"
 
 # Open shell in main container
 shell:
-	@docker-compose exec scraping-platform /bin/bash
+	@docker compose exec scraping-platform /bin/bash
 
-# Connect to PostgreSQL
 psql:
-	@docker-compose exec postgres psql -U scraping_user -d scraping_db
+	@docker compose exec postgres psql -U scraping_user -d scraping_db
 
-# Connect to Redis
 redis:
-	@docker-compose exec redis redis-cli
+	@docker compose exec redis redis-cli
 
-# Run tests
 test:
-	@docker-compose exec scraping-platform uv run pytest
+	@uv run pytest
 
-# Run linting
 lint:
-	@docker-compose exec scraping-platform uv run ruff check src/
+	@uvx ruff check app helpers scrapers utils
 
-# Format code
 format:
-	@docker-compose exec scraping-platform uv run ruff format src/
+	@uvx ruff format app helpers scrapers utils
 
-# Show service URLs
 urls:
 	@echo "📊 Service URLs:"
 	@echo "=================="
@@ -137,15 +125,13 @@ urls:
 status:
 	@echo "📊 Service Status:"
 	@echo "=================="
-	@docker-compose ps
+	@docker compose ps
 
-# Backup database
 backup:
 	@echo "💾 Creating database backup..."
-	@docker-compose exec postgres pg_dump -U scraping_user scraping_db > backup_$(shell date +%Y%m%d_%H%M%S).sql
+	@docker compose exec postgres pg_dump -U scraping_user scraping_db > backup_$(shell date +%Y%m%d_%H%M%S).sql
 	@echo "Backup created: backup_$(shell date +%Y%m%d_%H%M%S).sql"
 
-# Show resource usage
 stats:
 	@echo "📊 Resource Usage:"
 	@echo "=================="

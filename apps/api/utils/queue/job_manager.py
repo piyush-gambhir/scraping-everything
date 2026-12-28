@@ -5,7 +5,7 @@ from typing import AsyncIterator, Dict, List, Optional, Any
 from datetime import datetime, timedelta
 import structlog
 from redis import asyncio as aioredis
-from tenacity import retry, stop_after_attempt, wait_exponential
+from redis.exceptions import RedisError
 
 from app.config import settings
 from ..models.extraction import (
@@ -138,7 +138,7 @@ class JobManager:
 
         except Exception as e:
             logger.error("Failed to get job", job_id=job_id, error=str(e))
-            return None
+            raise
 
     async def update_job(self, job: BatchExtractionJob):
         """Update job in storage"""
@@ -146,6 +146,7 @@ class JobManager:
             await self._write_job(job)
         except Exception as e:
             logger.error("Failed to update job", job_id=job.id, error=str(e))
+            raise
 
     async def _write_job(self, job: BatchExtractionJob):
         """Save the summary and any results not stored yet, all or nothing.
@@ -221,7 +222,7 @@ class JobManager:
         """List jobs with optional filtering"""
         try:
             job_keys = await self.redis.hkeys(self.jobs_storage)
-            page_keys = job_keys[offset : offset + limit]
+            page_keys = job_keys
             if not page_keys:
                 return []
 
@@ -250,35 +251,44 @@ class JobManager:
                     }
                 )
 
-            return jobs
+            jobs.sort(key=lambda item: (item["created_at"], item["id"]))
+            return jobs[offset:offset + limit]
 
         except Exception as e:
             logger.error("Failed to list jobs", error=str(e))
             return []
 
-    @retry(
-        stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=4, max=10)
-    )
     async def _worker(self, worker_name: str):
         """Background worker to process jobs"""
         logger.info("Worker started", worker=worker_name)
 
         while not self._shutdown:
             try:
-                job_data = await self.redis.brpop(
-                    [self.pending_queue, self.old_pending_queue],
-                    timeout=QUEUE_WAIT_TIMEOUT,
+                # Claim before reading the summary. A lost connection must not
+                # remove the only record of the job from both queues.
+                raw = await self.redis.blmove(
+                    self.pending_queue, self.processing_queue,
+                    timeout=QUEUE_WAIT_TIMEOUT, src="RIGHT", dest="LEFT",
                 )
-
-                if not job_data:
+                if not raw and not self._shutdown:
+                    raw = await self.redis.lmove(
+                        self.old_pending_queue, self.processing_queue, "RIGHT", "LEFT"
+                    )
+                if not raw:
                     continue
 
-                job_id = job_data[1].decode("utf-8")
+                job_id = raw.decode("utf-8")
                 done = False
                 try:
-                    done = await self._run_job(job_id, worker_name)
+                    while not self._shutdown:
+                        try:
+                            done = await self._run_job(job_id, worker_name)
+                            break
+                        except RedisError as error:
+                            logger.warning("Retrying claimed job", job_id=job_id, error=str(error))
+                            await asyncio.sleep(0.1)
                 finally:
-                    if self._shutdown and not done:
+                    if not done:
                         await self._requeue_unfinished(job_id)
 
             except asyncio.CancelledError:
@@ -300,21 +310,23 @@ class JobManager:
         job = await self.get_job(job_id)
         if not job:
             logger.error("Job not found", job_id=job_id)
+            await self.redis.lrem(self.processing_queue, 0, job_id)
             return True
         if job.status == ExtractionStatus.CANCELLED:
+            await self.redis.lrem(self.processing_queue, 0, job_id)
             return True
 
         job.status = ExtractionStatus.PROCESSING
         job.started_at = job.started_at or datetime.utcnow()
         await self.update_job(job)
 
-        await self.redis.lpush(self.processing_queue, job_id)
-
         try:
             if not job._cancel_requested:
                 await self._process_job(job, worker_name)
             finished_queue = self.completed_queue
 
+        except RedisError:
+            raise
         except Exception as e:
             logger.error(
                 "Job processing failed",
@@ -337,9 +349,10 @@ class JobManager:
             job.completed_at = datetime.utcnow()
             await self.update_job(job)
 
-        pipe = self.redis.pipeline(transaction=False)
+        pipe = self.redis.pipeline(transaction=True)
         pipe.lrem(self.processing_queue, 0, job_id)
         if not job._cancel_requested:  # cancel_job() has filed it already
+            pipe.lrem(finished_queue, 0, job_id)
             pipe.lpush(finished_queue, job_id)
         await pipe.execute()
         return True
