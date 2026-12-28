@@ -215,6 +215,13 @@ func TestBrowsersNeverOutliveTheProgram(t *testing.T) {
 	env := []string{"SCRAPE_CHROMIUM_PATH=" + chromium, "SCRAPE_CHROMIUM_NO_SANDBOX=" + os.Getenv("SCRAPE_CHROMIUM_NO_SANDBOX")}
 	for name, signal := range map[string]syscall.Signal{"stopped": syscall.SIGTERM, "killed": syscall.SIGKILL} {
 		t.Run(name, func(t *testing.T) {
+			// Not t.TempDir, whose long names are too much for some browsers.
+			temp, err := os.MkdirTemp("", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer os.RemoveAll(temp)
+			env := append(env, "TMPDIR="+temp)
 			c, api := start(t, env, local...)
 			resp, err := http.Post(api+"/v1/scrape", "application/json", strings.NewReader(`{"url":"`+address+`"}`))
 			if err != nil {
@@ -240,6 +247,13 @@ func TestBrowsersNeverOutliveTheProgram(t *testing.T) {
 						t.Fatalf("browser %s is still running", pid)
 					}
 				}
+			}
+			if signal == syscall.SIGKILL {
+				// Nobody could clean up. The next start does.
+				_, _ = start(t, env, local...)
+			}
+			if left, _ := filepath.Glob(filepath.Join(temp, "scrape-*")); len(left) > 0 {
+				t.Errorf("these are left: %q", left)
 			}
 		})
 	}

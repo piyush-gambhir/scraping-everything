@@ -29,8 +29,10 @@ type Pool struct {
 	closed bool
 }
 
-// NewPool makes a pool that runs at most size browsers at once. None is started yet.
+// NewPool makes a pool that runs at most size browsers at once. None is started yet. It clears away
+// the files of earlier processes that were killed.
 func NewPool(size int, userAgent string) (*Pool, error) {
+	removeStaleFolders()
 	proxy, err := egress.Listen()
 	if err != nil {
 		return nil, err

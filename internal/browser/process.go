@@ -78,6 +78,7 @@ type process struct {
 	pipe   *pipe
 	cmd    *exec.Cmd
 	dir    string
+	owner  *os.File // says that dir is in use
 	stderr *tail
 	exited chan struct{}
 	pages  int
@@ -88,13 +89,13 @@ func launch(ctx context.Context, e *Engine, proxyAddr, userAgent string) (*proce
 	if e.Path == "" {
 		return nil, fault.New(fault.BrowserUnavailable, "%s is not installed", e.Name)
 	}
-	dir, err := os.MkdirTemp("", "scrape-"+e.Name+"-")
+	dir, owner, err := makeFolder(e.Name)
 	if err != nil {
 		return nil, fault.Wrap(err, fault.BrowserUnavailable, "there is no place for temporary files")
 	}
-	p := &process{engine: e, dir: dir, stderr: &tail{}, exited: make(chan struct{})}
+	p := &process{engine: e, dir: dir, owner: owner, stderr: &tail{}, exited: make(chan struct{})}
 	if err := p.start(proxyAddr, userAgent); err != nil {
-		os.RemoveAll(dir)
+		p.removeFolder()
 		return nil, fault.Wrap(err, fault.BrowserUnavailable, "%s could not be started", e.Name)
 	}
 	ctx, cancel := context.WithTimeout(ctx, launchTimeout)
@@ -175,7 +176,12 @@ func (p *process) startError(err error) error {
 func (p *process) kill() {
 	syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
 	<-p.exited
+	p.removeFolder()
+}
+
+func (p *process) removeFolder() {
 	os.RemoveAll(p.dir)
+	p.owner.Close()
 }
 
 func (p *process) alive() bool {

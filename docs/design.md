@@ -119,7 +119,9 @@ This is the most important part of the program.
 Both run headless and are driven over the DevTools protocol through one driver. It talks over a pipe, so no
 port is open. A process opens one page at a time. Unwanted downloads
 (images, media, fonts) are blocked unless a screenshot is asked for. Processes are pooled, recycled
-after a number of pages, killed with their children on timeout, and never outlive the program.
+after a number of pages, killed with their children on timeout, and never outlive the program. Each has a
+folder for its files. If the program itself is killed, the next start removes the folder: a lock on a file in
+it shows whether its owner still lives.
 
 Blood Browser is pre-alpha and has no sandbox. It is only used when `SCRAPE_BLOOD_PATH` is set, which the
 images do. They pin its version with a SHA-256, and the program works without it.
