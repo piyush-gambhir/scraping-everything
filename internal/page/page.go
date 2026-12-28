@@ -105,17 +105,24 @@ func parsePage(source string, at *url.URL, rendered bool) (*Page, error) {
 	}
 	p := &Page{doc: goquery.NewDocumentFromNode(root), base: at}
 	p.placeStreamed()
+	if href, ok := p.doc.Find("base[href]").First().Attr("href"); ok {
+		if base, err := at.Parse(strings.TrimSpace(href)); err == nil && base.Host != "" {
+			p.base = base
+		}
+	}
+	parts := composer{source: "srcdoc"}
+	if rendered {
+		parts.source = FrameMark
+	}
+	if err := parts.compose(root, p.base, 0); err != nil {
+		return nil, err
+	}
 	// Menus often have no white space between links, only styles that keep them apart.
 	p.doc.Find("a + a, a + button, button + a, button + button, label + label").Each(func(_ int, s *goquery.Selection) {
 		if n := s.Get(0); n.PrevSibling != nil && n.PrevSibling.Type == html.ElementNode {
 			n.Parent.InsertBefore(&html.Node{Type: html.TextNode, Data: " "}, n)
 		}
 	})
-	if href, ok := p.doc.Find("base[href]").First().Attr("href"); ok {
-		if base, err := at.Parse(strings.TrimSpace(href)); err == nil && base.Host != "" {
-			p.base = base
-		}
-	}
 	if err := limit(root, p.base); err != nil {
 		return nil, err
 	}

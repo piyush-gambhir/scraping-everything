@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -80,7 +81,7 @@ func (p *Pool) Read(ctx context.Context, r Request) (resp *Response, bytes int64
 	way := p.proxy.Open(ctx, r.Route, maxTraffic)
 	defer way.Close()
 
-	t := &tab{pipe: b.pipe, request: r, way: way, ctx: ctx, crash: cancel, at: r.URL, loading: map[string]bool{}}
+	t := &tab{pipe: b.pipe, request: r, way: way, ctx: ctx, crash: cancel, at: r.URL, loading: map[string]bool{}, apart: map[string]*apart{}}
 	defer func() {
 		// Cookies, storage and cache go with the context. If that does not work, the process goes.
 		clean, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -117,7 +118,8 @@ type tab struct {
 	header    http.Header
 	mime      string
 	loading   map[string]bool
-	changed   time.Time // when a request last started or ended
+	apart     map[string]*apart // frames in processes of their own, by session
+	changed   time.Time         // when a request last started or ended
 }
 
 type object = map[string]any
@@ -184,18 +186,13 @@ func (t *tab) open() error {
 	t.session = out.SessionID
 	t.pipe.onEvent = t.event
 	t.pipe.mu.Unlock()
-	for _, c := range []struct {
-		method string
-		params object
-	}{
-		{"Page.enable", object{}},
-		{"Network.enable", object{}},
-		{"Fetch.enable", object{"handleAuthRequests": true, "patterns": []object{{"urlPattern": "*"}}}},
-		{"Emulation.setDeviceMetricsOverride", object{"width": viewportWidth, "height": viewportHeight, "deviceScaleFactor": 1, "mobile": false}},
-	} {
+	for _, c := range frameSetup {
 		if err := t.call(c.method, c.params, nil); err != nil {
 			return err
 		}
+	}
+	if err := t.call("Emulation.setDeviceMetricsOverride", object{"width": viewportWidth, "height": viewportHeight, "deviceScaleFactor": 1, "mobile": false}, nil); err != nil {
+		return err
 	}
 	// Not every browser has this one, and nothing depends on it.
 	t.pipe.send(t.session, "Network.setBypassServiceWorker", object{"bypass": true}, nil)
@@ -215,7 +212,7 @@ func (t *tab) close(ctx context.Context) error {
 
 // event runs on the goroutine that reads the pipe, so it must not wait for anything.
 func (t *tab) event(session, method string, params json.RawMessage) {
-	if session != t.session {
+	if !t.known(session) {
 		return
 	}
 	var e struct {
@@ -232,10 +229,19 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 	}
 	switch method {
 	case "Fetch.requestPaused":
-		t.paused(params)
+		t.paused(session, params)
 		return
 	case "Fetch.authRequired":
-		t.authenticate(params)
+		t.authenticate(session, params)
+		return
+	case "Target.attachedToTarget":
+		t.attached(params)
+		return
+	case "Target.targetInfoChanged":
+		t.changedTarget(params)
+		return
+	case "Target.detachedFromTarget":
+		t.detached(params)
 		return
 	case "Page.frameNavigated":
 		var moved struct {
@@ -249,9 +255,12 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 		}
 		return
 	case "Page.javascriptDialogOpening":
-		t.pipe.send(t.session, "Page.handleJavaScriptDialog", object{"accept": true}, nil)
+		t.pipe.send(session, "Page.handleJavaScriptDialog", object{"accept": true}, nil)
 		return
 	case "Inspector.targetCrashed", "Target.targetCrashed", "Inspector.detached":
+		if session != t.session {
+			return // a frame of its own, and the page goes on
+		}
 		t.crash(fault.New(fault.BrowserFailed, "the page crashed the browser"))
 		return
 	case "Network.requestWillBeSent", "Network.loadingFinished", "Network.loadingFailed", "Network.responseReceived":
@@ -261,14 +270,15 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 	default:
 		return
 	}
+	id := session + " " + e.RequestID
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	switch method {
 	case "Network.requestWillBeSent":
-		t.loading[e.RequestID] = true
+		t.loading[id] = true
 		t.changed = time.Now()
 	case "Network.loadingFinished", "Network.loadingFailed":
-		delete(t.loading, e.RequestID)
+		delete(t.loading, id)
 		t.changed = time.Now()
 	case "Network.responseReceived":
 		if e.Type != "Document" || e.FrameID != t.targetID {
@@ -282,7 +292,7 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 }
 
 // paused decides about a request before the browser sends it.
-func (t *tab) paused(params json.RawMessage) {
+func (t *tab) paused(session string, params json.RawMessage) {
 	var e struct {
 		RequestID    string `json:"requestId"`
 		FrameID      string `json:"frameId"`
@@ -296,8 +306,9 @@ func (t *tab) paused(params json.RawMessage) {
 		return
 	}
 	u, err := url.Parse(e.Request.URL)
-	if err != nil || !t.wants(u, e.ResourceType) {
-		t.pipe.send(t.session, "Fetch.failRequest", object{"requestId": e.RequestID, "errorReason": "BlockedByClient"}, nil)
+	inner := e.ResourceType == "Document" && e.FrameID != t.targetID
+	if err != nil || !t.wants(u, e.ResourceType) || inner && !t.request.Screenshot && !ours(t.current(), u, "") {
+		t.pipe.send(session, "Fetch.failRequest", object{"requestId": e.RequestID, "errorReason": "BlockedByClient"}, nil)
 		return
 	}
 	proceed := func() {
@@ -305,7 +316,7 @@ func (t *tab) paused(params json.RawMessage) {
 		if len(t.request.Headers) > 0 {
 			answer["headers"] = t.headersFor(u, e.Request.Headers)
 		}
-		t.pipe.send(t.session, "Fetch.continueRequest", answer, nil)
+		t.pipe.send(session, "Fetch.continueRequest", answer, nil)
 	}
 	if e.ResourceType != "Document" || e.FrameID != t.targetID {
 		proceed()
@@ -339,11 +350,18 @@ func (t *tab) paused(params json.RawMessage) {
 				t.refused = err
 			}
 			t.mu.Unlock()
-			t.pipe.send(t.session, "Fetch.failRequest", object{"requestId": e.RequestID, "errorReason": "AccessDenied"}, nil)
+			t.pipe.send(session, "Fetch.failRequest", object{"requestId": e.RequestID, "errorReason": "AccessDenied"}, nil)
 			return
 		}
 		proceed()
 	}()
+}
+
+// current is the address of the page.
+func (t *tab) current() *url.URL {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.at
 }
 
 func (t *tab) wants(u *url.URL, resourceType string) bool {
@@ -384,7 +402,7 @@ func (t *tab) headersFor(u *url.URL, headers map[string]string) []object {
 }
 
 // authenticate gives our own proxy its password. It never answers a site.
-func (t *tab) authenticate(params json.RawMessage) {
+func (t *tab) authenticate(session string, params json.RawMessage) {
 	var e struct {
 		RequestID     string `json:"requestId"`
 		AuthChallenge struct {
@@ -398,7 +416,7 @@ func (t *tab) authenticate(params json.RawMessage) {
 	if e.AuthChallenge.Source == "Proxy" {
 		answer = object{"response": "ProvideCredentials", "username": t.way.User, "password": t.way.Password}
 	}
-	t.pipe.send(t.session, "Fetch.continueWithAuth", object{"requestId": e.RequestID, "authChallengeResponse": answer}, nil)
+	t.pipe.send(session, "Fetch.continueWithAuth", object{"requestId": e.RequestID, "authChallengeResponse": answer}, nil)
 }
 
 func (t *tab) navigationError(text string) error {
@@ -444,42 +462,55 @@ const lookup = `const doc = name => Object.getOwnPropertyDescriptor(Document.pro
 
 // evaluate runs the body of a function in our own world of the page.
 func (t *tab) evaluate(body string, result any) error {
+	_, err := t.evaluateIn(t.session, t.targetID, body, result)
+	return err
+}
+
+// evaluateIn does it in a frame of the page, and returns the number of our world there.
+func (t *tab) evaluateIn(session, frame, body string, result any) (world int, err error) {
 	var out struct {
 		Result struct {
 			Value json.RawMessage `json:"value"`
 		} `json:"result"`
 		ExceptionDetails *struct{} `json:"exceptionDetails"`
 	}
+	main := frame == t.targetID
 	run := func() error {
-		t.mu.Lock()
-		world := t.world
-		t.mu.Unlock()
+		if main {
+			t.mu.Lock()
+			world = t.world
+			t.mu.Unlock()
+		}
 		if world == 0 {
 			var made struct {
 				ExecutionContextID int `json:"executionContextId"`
 			}
-			if err := t.call("Page.createIsolatedWorld", object{"frameId": t.targetID, "worldName": "scrape"}, &made); err != nil {
+			if err := t.pipe.call(t.ctx, session, "Page.createIsolatedWorld", object{"frameId": frame, "worldName": "scrape"}, &made); err != nil {
 				return err
 			}
 			world = made.ExecutionContextID
-			t.setWorld(world)
+			if main {
+				t.setWorld(world)
+			}
 		}
-		return t.call("Runtime.evaluate", object{"expression": "(() => {" + lookup + body + "})()", "returnByValue": true, "contextId": world}, &out)
+		return t.pipe.call(t.ctx, session, "Runtime.evaluate", object{"expression": "(() => {" + lookup + body + "})()", "returnByValue": true, "contextId": world}, &out)
 	}
-	err := run()
-	if err != nil && t.ctx.Err() == nil {
+	err = run()
+	if err != nil && main && t.ctx.Err() == nil {
 		// The world ends when the page moves on to another address.
 		t.setWorld(0)
 		err = run()
 	}
 	if err != nil {
-		t.setWorld(0)
-		return err
+		if main {
+			t.setWorld(0)
+		}
+		return 0, err
 	}
 	if out.ExceptionDetails != nil {
-		return errScript
+		return 0, errScript
 	}
-	return json.Unmarshal(out.Result.Value, result)
+	return world, json.Unmarshal(out.Result.Value, result)
 }
 
 var errScript = errors.New("a script in the page failed")
@@ -602,8 +633,22 @@ func (t *tab) scroll() error {
 // marks off again. Only here is it known what the stylesheets hide. hiddenByStyle in internal/page does
 // the same for a style attribute.
 const markHidden = `const read = (type, name) => { const get = Object.getOwnPropertyDescriptor(type.prototype, name).get; return n => get.call(n) };
-	const children = read(Node, "childNodes"), type = read(Node, "nodeType"), name = read(Element, "localName");
-	const body = doc("body"), marked = [];
+	const nodes = read(Node, "childNodes"), rootOf = read(Element, "shadowRoot"), type = read(Node, "nodeType"), name = read(Element, "localName");
+	const body = doc("body"), marked = [], roots = [], frames = [], labels = [];
+	// children are those that a visitor sees: the shadow root's, and in a slot what was given to it.
+	const children = e => {
+		const root = rootOf(e);
+		if (root) { roots.push(root); return nodes(root) }
+		const given = name(e) === "slot" ? HTMLSlotElement.prototype.assignedNodes.call(e) : [];
+		return given.length ? given : nodes(e);
+	};
+	const addFrame = e => {
+		const box = Element.prototype.getBoundingClientRect.call(e);
+		if (box.width < 50 || box.height < 30 || box.right <= 0 || !Element.prototype.checkVisibility.call(e, {checkOpacity: true, checkVisibilityCSS: true})) return;
+		Element.prototype.setAttribute.call(e, frameMark, frames.length);
+		frames.push(e);
+		labels.push(["id", "name", "title", "class"].map(n => Element.prototype.getAttribute.call(e, n) || "").join(" ").slice(0, 500));
+	};
 	const without = new Set(["script", "style", "noscript", "template", "svg", "iframe", "textarea", "select"]);
 	const waits = body && getComputedStyle(body).visibility === "hidden";
 	const movesIn = s => s.pointerEvents !== "none" && (s.transform && s.transform !== "none" || s.translate && s.translate !== "none" ||
@@ -623,39 +668,58 @@ const markHidden = `const read = (type, name) => { const get = Object.getOwnProp
 		for (const c of children(e)) {
 			if (type(c) === 3) text = text || c.data.trim() !== "";
 			else if (type(c) === 1 && !without.has(name(c))) seen = visit(c, shown) || seen;
+			else if (type(c) === 1 && name(c) === "iframe") addFrame(c);
 		}
 		if (!mark && !shown && (above || text)) mark = seen ? "text" : above ? "all" : "below";
 		if (mark) marked.push([e, mark]);
 		return mark ? mark === "text" : seen || text;
 	};
-	const unmark = () => { for (const [e] of marked) Element.prototype.removeAttribute.call(e, "` + page.HiddenMark + `") };
+	const unmark = () => { for (const [e] of marked) Element.prototype.removeAttribute.call(e, "` + page.HiddenMark + `");
+		for (const e of frames) Element.prototype.removeAttribute.call(e, frameMark) };
 	let done = false;
 	try {
-		if (body) for (const c of children(body)) if (type(c) === 1 && !without.has(name(c))) visit(c, true);
+		if (body) for (const c of children(body)) if (type(c) === 1) {
+			if (!without.has(name(c))) visit(c, true);
+			else if (name(c) === "iframe") addFrame(c);
+		}
 		for (const [e, mark] of marked) Element.prototype.setAttribute.call(e, "` + page.HiddenMark + `", mark);
 		done = true;
 	} catch {}
 `
 
-func (t *tab) take() (*Response, error) {
-	var page struct {
-		HTML      string `json:"html"`
-		Marked    bool   `json:"marked"`
-		URL       string `json:"url"`
-		Truncated bool   `json:"truncated"`
-		Width     int    `json:"width"`
-		Height    int    `json:"height"`
-	}
+// snapshot takes a document with its shadow roots and frames, as internal/page puts them together.
+func (t *tab) snapshot(session, frame string, depth int) (*document, error) {
+	// A page may guess the name of a mark and write some itself, so every snapshot has another.
+	mark := "data-scrape-" + strings.ToLower(rand.Text())
 	limit, _ := json.Marshal(t.request.MaxBytes)
-	if err := t.evaluate(markHidden+`const e = doc("documentElement"), h = e ? e.outerHTML : "", max = `+string(limit)+`;
+	var d document
+	world, err := t.evaluateIn(session, frame, `const frameMark = "`+mark+`";`+markHidden+`const e = doc("documentElement"), max = `+string(limit)+`;
+		let h = "";
+		if (e && roots.length) {
+			const shell = Element.prototype.cloneNode.call(e, false).outerHTML, end = shell.lastIndexOf("</");
+			h = shell.slice(0, end) + e.getHTML({shadowRoots: roots}) + shell.slice(end);
+		} else if (e) h = e.outerHTML;
 		unmark();
-		return {html: h.slice(0, max), marked: done, truncated: h.length > max, url: location.href,
-			width: Math.floor(e ? e.scrollWidth : 0), height: Math.floor(e ? e.scrollHeight : 0)}`, &page); err != nil {
+		self.scrapeFrames = frames;
+		return {html: h.slice(0, max), marked: done, truncated: h.length > max, url: location.href, base: read(Node, "baseURI")(document), frames: labels,
+			width: Math.floor(e ? e.scrollWidth : 0), height: Math.floor(e ? e.scrollHeight : 0)}`, &d)
+	if err != nil {
 		return nil, err
 	}
-	if int64(len(page.HTML)) > t.request.MaxBytes {
+	if int64(len(d.HTML)) > t.request.MaxBytes {
 		// The browser counts characters, and we count bytes.
-		page.HTML, page.Truncated = strings.ToValidUTF8(page.HTML[:t.request.MaxBytes], ""), true
+		d.HTML, d.Truncated = strings.ToValidUTF8(d.HTML[:t.request.MaxBytes], ""), true
+	}
+	if len(d.Frames) > 0 || strings.Contains(d.HTML, page.FrameMark) {
+		t.fillFrames(&d, mark, session, frame, world, depth)
+	}
+	return &d, nil
+}
+
+func (t *tab) take() (*Response, error) {
+	page, err := t.snapshot(t.session, t.targetID, 0)
+	if err != nil {
+		return nil, err
 	}
 	at, err := url.Parse(page.URL)
 	if err != nil || (at.Scheme != "http" && at.Scheme != "https") {

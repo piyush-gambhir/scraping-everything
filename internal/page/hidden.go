@@ -27,9 +27,19 @@ const (
 	HiddenBelow = "below"
 )
 
-var withoutMarks = strings.NewReplacer(` `+HiddenMark+`="all"`, "", ` `+HiddenMark+`="text"`, "", ` `+HiddenMark+`="away"`, "", ` `+HiddenMark+`="below"`, "")
+// withoutMarks also finds the marks in a frame, and in a frame in it, where quotes are escaped.
+var withoutMarks = func() *strings.Replacer {
+	pairs := []string{" " + FrameMark + "=", " srcdoc="}
+	for _, quote := range []string{`"`, "&quot;", "&amp;quot;"} {
+		for _, mark := range []string{HiddenAll, HiddenText, HiddenAway, HiddenBelow} {
+			pairs = append(pairs, " "+HiddenMark+"="+quote+mark+quote, "")
+		}
+	}
+	return strings.NewReplacer(pairs...)
+}()
 
-// WithoutMarks returns a page as it was before the browser marked it.
+// WithoutMarks returns a page as it was before the browser marked it. The pages in its frames are srcdoc
+// then, which every reader of HTML knows.
 func WithoutMarks(source string) string { return withoutMarks.Replace(source) }
 
 // markHidden marks what visitors do not see. What they can open stays: closed tabs, answers and slides

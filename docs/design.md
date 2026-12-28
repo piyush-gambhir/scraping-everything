@@ -94,6 +94,24 @@ A crawl takes no links from such pages. It does from an `incomplete` one.
 We identify ourselves with an honest default user agent. There is no fingerprint spoofing, CAPTCHA
 solving or stealth. A site that says no gets `blocked`.
 
+## Components and frames
+
+Visitors see the parts of a page as one, so we return them as one.
+
+- **Shadow roots.** What is in an open shadow root takes the place that a browser gives it, with the element's own
+  children in the slots. A child that no slot takes is not shown, so it does not come out. A plain read does this too for
+  a shadow root that is written in the HTML (`<template shadowrootmode>`), whether it is open or closed. A
+  closed one that a script has made is not read. On the pages of `bench/score`, none had any text in it.
+- **Frames.** The page in a frame comes out where the frame is, up to two levels deep. A visitor must see the frame: at
+  least 50 by 30 pixels, and not hidden. A plain read only has the frames whose page is in the HTML (`srcdoc`).
+- **Which frames count.** All frames from the page's own site. Those of others too, unless they are known by their address or name as
+  an advert, a counter, a chat, a video or audio player, a map, a consent tool, a CAPTCHA or a payment field. Those are not loaded
+  either, unless a screenshot is asked for.
+
+The rules on hidden text hold in both, and links are resolved against the frame's own address. All parts together stay
+within `max_bytes`. A frame that does not fit is left out, and the page is `truncated`. Everything a frame loads passes the same
+checks as the page. In `raw_html`, a shadow root is a `<template shadowrootmode>` and the page in a frame is its `srcdoc`.
+
 ## Work on a page
 
 Parsing a page, judging it and writing it as Markdown take as long as the page makes them take, and Go
