@@ -53,7 +53,7 @@ for engine in blood chromium; do
 done
 expect 'crawls' '"summary"' "$(call smoke-token /v1/crawl '{"url":"http://site.example/plain.html"}')"
 expect 'does not run as root' 'uid=10001' "$(docker exec "$api" id)"
-for pid in $(docker exec "$api" sh -c 'for p in /proc/[0-9]*; do [ "$(cat $p/comm)" = scrape ] && echo ${p#/proc/}; done'); do
+for pid in $(docker exec "$api" sh -c 'for p in /proc/[0-9]*; do case "$(cat $p/comm)" in scrape|exe) echo ${p#/proc/} ;; esac; done'); do
   expect "hides the environment of process $pid" 'Permission denied' "$(docker exec "$api" cat "/proc/$pid/environ" 2>&1 || true)"
 done
 if docker logs "$api" 2>&1 | grep -q smoke-token; then expect 'keeps the token out of the log' never 'it is there'; fi

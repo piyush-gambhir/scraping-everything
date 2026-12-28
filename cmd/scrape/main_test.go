@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -316,6 +317,41 @@ func TestSlowPagesDoNotHoldTheServer(t *testing.T) {
 				t.Fatalf("worker %s is still running", pid)
 			}
 		}
+	}
+}
+
+// TestServeOutlivesItsFile removes the program while it runs, as an update does.
+func TestServeOutlivesItsFile(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux keeps a way to the program")
+	}
+	self, err := os.ReadFile(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "scrape")
+	if err := os.WriteFile(file, self, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := os.Args[0]
+	os.Args[0] = file
+	defer func() { os.Args[0] = old }()
+	address, local := site(t, bakery)
+	c, api := start(t, nil, local...)
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	for _, pid := range childProcesses(t, c.Process.Pid) {
+		id, _ := strconv.Atoi(pid)
+		syscall.Kill(id, syscall.SIGKILL)
+	}
+	resp, err := http.Post(api+"/v1/scrape", "application/json", strings.NewReader(`{"url":"`+address+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if body, _ := io.ReadAll(resp.Body); !strings.Contains(string(body), "We bake bread") {
+		t.Errorf("got %s", body)
 	}
 }
 

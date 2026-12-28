@@ -77,6 +77,8 @@ started with the argument `worker`. That is what makes `timeout_ms` and cancella
   needs more is `too_large`.
 - It gets the page over a pipe. It has none of our environment, and its code opens no connections. Network
   and browsers stay in the parent.
+- On Linux the program finds itself through `/proc/self/exe`, so it can start workers also after an update has
+  replaced or removed its file.
 - One is always waiting, and a worker is used for one page after another. On an ordinary page this costs
   about a millisecond.
 - The Go package is also used inside other programs, where running the host program again would be wrong. There

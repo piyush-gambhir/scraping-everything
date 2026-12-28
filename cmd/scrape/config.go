@@ -110,7 +110,7 @@ func (p *ports) Set(s string) error {
 // on a machine can see the arguments of a program.
 func addSettings(f *flag.FlagSet) (*settings, error) {
 	s, e := &settings{}, &environment{}
-	self, err := os.Executable()
+	self, err := ourselves()
 	if err != nil {
 		return nil, err
 	}

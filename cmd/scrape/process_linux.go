@@ -7,6 +7,16 @@ import (
 	"syscall"
 )
 
+// ourselves is the path of this program, to start it again. This one leads to the running version, also
+// after an update has replaced or removed the file.
+func ourselves() (string, error) {
+	const self = "/proc/self/exe"
+	if _, err := os.Stat(self); err != nil {
+		return os.Executable()
+	}
+	return self, nil
+}
+
 // protectMemory keeps other processes of the same user, such as a browser that a page has broken
 // into, from reading our memory and environment, where the keys are.
 func protectMemory() {
