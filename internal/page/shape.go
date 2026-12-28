@@ -1,6 +1,8 @@
 package page
 
 import (
+	"net/url"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -24,8 +26,10 @@ type Shape struct {
 	EmptyRoot bool
 	// Skeletons are the grey boxes that keep the place of what a script will bring.
 	Skeletons int
-	// Unfilled are the site's own elements, such as <shop-card>, with nothing in them yet.
-	Unfilled int
+	// OwnKinds is how many kinds of elements of the site's own there are, such as <shop-card>.
+	OwnKinds int
+	// Frames are those that a reader may see, and whose page is not in the HTML.
+	Frames   int
 	Password bool
 	// SignIn is true when a reader sees a password field in the page itself, and not only in its header or
 	// a dialog. SignInForm is where its form goes.
@@ -52,11 +56,24 @@ func (p *Page) Shape() Shape {
 		const others = "img, picture, video, svg, iframe, input, textarea" // a placeholder of a picture or a field
 		return !hasText(0, e) && !e.Is(others) && (e.Find(others).Length() == 0 || !strings.Contains(strings.ToLower(e.AttrOr("class", "")), "placeholder"))
 	}).Length()
+	p.doc.Find("iframe[src], iframe[data-src], frame[src]").Each(func(_ int, e *goquery.Selection) {
+		at, err := url.Parse(p.absolute(e.AttrOr("src", "")))
+		if err != nil || !strings.HasPrefix(at.Scheme, "http") {
+			at, err = url.Parse(p.absolute(e.AttrOr("data-src", "")))
+		}
+		small := func(name string) bool { n, err := strconv.Atoi(e.AttrOr(name, "")); return err == nil && n < 50 }
+		if err == nil && strings.HasPrefix(at.Scheme, "http") && !small("width") && !small("height") &&
+			e.Closest("["+HiddenMark+"], [hidden]").Length() == 0 && OwnFrame(p.base, at, "") {
+			s.Frames++
+		}
+	})
+	own := map[string]bool{}
 	for n := range p.doc.Get(0).Descendants() {
-		if n.Type == html.ElementNode && n.FirstChild == nil && strings.Contains(n.Data, "-") {
-			s.Unfilled++
+		if n.Type == html.ElementNode && strings.Contains(n.Data, "-") {
+			own[n.Data] = true
 		}
 	}
+	s.OwnKinds = len(own)
 	s.Running = utf8.RuneCountInString(runningText(p.doc.Find("body")))
 	p.doc.Find("h1").EachWithBreak(func(_ int, e *goquery.Selection) bool {
 		if e.Closest("["+HiddenMark+"]").Length() == 0 {

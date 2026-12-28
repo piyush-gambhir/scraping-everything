@@ -120,10 +120,12 @@ func (d *document) betterThan(other *document) bool {
 	if len(d.missing) != len(other.missing) {
 		return len(d.missing) < len(other.missing)
 	}
-	// A browser has to add something. Otherwise the page as the site sent it is kept. It may show less
-	// only because it knows more of what is hidden.
 	seen, all := d.score()
 	before, allBefore := other.score()
+	if d.marked && !other.marked {
+		// A browser knows what is hidden, and what scripts have changed. It may still have been given less.
+		return all*10 >= allBefore*9 || seen*10 > before*11 || before == 0
+	}
 	return seen*10 > before*11 || all*10 > allBefore*11 || before == 0
 }
 

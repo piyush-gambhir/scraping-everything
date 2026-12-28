@@ -31,13 +31,24 @@ type composer struct {
 }
 
 func (p *composer) compose(root *html.Node, base *url.URL, depth int) error {
+	defer func() {
+		// A page of the old kind has a <frameset> instead of a body.
+		for n := range root.Descendants() {
+			if n.DataAtom == atom.Frameset {
+				n.Data, n.DataAtom = "body", atom.Body
+				if n.Parent.DataAtom == atom.Body {
+					n.Data, n.DataAtom = "div", atom.Div
+				}
+			}
+		}
+	}()
 	// The list grows while hosts and frames bring in others.
 	for list := []*html.Node{root}; len(list) > 0; {
 		n := list[len(list)-1]
 		list = list[:len(list)-1]
 		if n.Type == html.ElementNode {
 			fillFromShadow(n)
-			if n.DataAtom == atom.Iframe && depth < MaxFrameDepth {
+			if (n.DataAtom == atom.Iframe || n.DataAtom == atom.Frame) && depth < MaxFrameDepth {
 				if err := p.openFrame(n, base, depth); err != nil {
 					return err
 				}

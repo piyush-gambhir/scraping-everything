@@ -316,7 +316,7 @@ func (t *tab) paused(session string, params json.RawMessage) {
 	}
 	u, err := url.Parse(e.Request.URL)
 	inner := e.ResourceType == "Document" && e.FrameID != t.targetID
-	if err != nil || !t.wants(u, e.ResourceType) || inner && !t.request.Screenshot && !ours(t.current(), u, "") {
+	if err != nil || !t.wants(u, e.ResourceType) || inner && !t.request.Screenshot && !page.OwnFrame(t.current(), u, "") {
 		t.pipe.send(session, "Fetch.failRequest", object{"requestId": e.RequestID, "errorReason": "BlockedByClient"}, nil)
 		return
 	}
@@ -692,7 +692,8 @@ const markHidden = `const read = (type, name) => { const get = Object.getOwnProp
 		frames.push(e);
 		labels.push(["id", "name", "title", "class"].map(n => Element.prototype.getAttribute.call(e, n) || "").join(" ").slice(0, 500));
 	};
-	const without = new Set(["script", "style", "noscript", "template", "svg", "iframe", "textarea", "select"]);
+	const without = new Set(["script", "style", "noscript", "template", "svg", "iframe", "textarea", "select", "frame"]);
+	const frame = new Set(["iframe", "frame"]);
 	const waits = body && getComputedStyle(body).visibility === "hidden";
 	const movesIn = s => s.pointerEvents !== "none" && (s.transform && s.transform !== "none" || s.translate && s.translate !== "none" ||
 		s.filter && s.filter !== "none" || s.animationName && s.animationName !== "none" || s.willChange && s.willChange !== "auto" ||
@@ -711,7 +712,7 @@ const markHidden = `const read = (type, name) => { const get = Object.getOwnProp
 		for (const c of children(e)) {
 			if (type(c) === 3) text = text || c.data.trim() !== "";
 			else if (type(c) === 1 && !without.has(name(c))) seen = visit(c, shown) || seen;
-			else if (type(c) === 1 && name(c) === "iframe") addFrame(c);
+			else if (type(c) === 1 && frame.has(name(c))) addFrame(c);
 		}
 		if (!mark && !shown && (above || text)) mark = seen ? "text" : above ? "all" : "below";
 		if (mark) marked.push([e, mark]);
@@ -723,7 +724,7 @@ const markHidden = `const read = (type, name) => { const get = Object.getOwnProp
 	try {
 		if (body) for (const c of children(body)) if (type(c) === 1) {
 			if (!without.has(name(c))) visit(c, true);
-			else if (name(c) === "iframe") addFrame(c);
+			else if (frame.has(name(c))) addFrame(c);
 		}
 		for (const [e, mark] of marked) Element.prototype.setAttribute.call(e, "` + page.HiddenMark + `", mark);
 		done = true;

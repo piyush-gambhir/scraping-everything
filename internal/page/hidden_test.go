@@ -1,6 +1,10 @@
 package page
 
-import "testing"
+import (
+	"net/url"
+	"strings"
+	"testing"
+)
 
 func TestHiddenTextIsLeftOut(t *testing.T) {
 	const page = `<h1>Bakery</h1><p>Open daily.</p>
@@ -42,6 +46,24 @@ func TestPageThatWaitsIsNotHidden(t *testing.T) {
 		`<div aria-hidden="true"><main><h2>Bakery</h2><p>Open daily.</p></main></div><div role="dialog">Cookies?</div>`,
 	} {
 		contains(t, parse(t, page).Content(true).Text(), "Bakery", "Open daily")
+	}
+}
+
+func TestBehindAnOpenDialog(t *testing.T) {
+	const page = `<main aria-hidden="true"><h1>Guitars</h1></main><footer aria-hidden="true">Call us<i aria-hidden="true">icon</i></footer>`
+	for dialog, want := range map[string]bool{
+		`<div role="dialog">Cookies?</div>`:                                 true,
+		`<div data-scrape-hidden="all"><div role="dialog">Menu</div></div>`: false,
+		``: false,
+	} {
+		p, err := ParseRendered(page+dialog, &url.URL{Scheme: "https", Host: "a.example"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := p.Content(false).Text()
+		if strings.Contains(text, "Call us") != want || strings.Contains(text, "icon") {
+			t.Errorf("%q: got %q", dialog, text)
+		}
 	}
 }
 

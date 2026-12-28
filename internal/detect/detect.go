@@ -18,6 +18,9 @@ var needsScripts = regexp.MustCompile(`(?i)(enable|requires?|activate|turn on|wi
 // Shell reports whether the page has scripts but next to nothing to read, so that a browser is
 // likely to show more. A short page without scripts is just a short page.
 func Shell(s page.Shape) bool {
+	if s.Frames > 0 {
+		return true // there is more to read, and only a browser gets it
+	}
 	if s.Scripts == 0 {
 		return false
 	}
@@ -27,8 +30,9 @@ func Shell(s page.Shape) bool {
 		return true
 	case length < 200 && s.Links < 15:
 		return true
-	case s.Running < 500, s.Running < maxNotice && s.Hidden > 2*length, s.Skeletons >= 5, s.Unfilled >= 20:
-		// Hardly anything but links, a page that hides itself, or boxes that wait for something.
+	case s.Running < 500, s.Running < maxNotice && s.Hidden > 2*length, s.Skeletons >= 5, s.OwnKinds >= 15:
+		// Hardly anything but links, a page that hides itself, boxes that wait for something, or a page made of
+		// components, which can keep their text where only a browser finds it.
 		return true
 	case length < 1300 && s.Scripts >= 20:
 		return true

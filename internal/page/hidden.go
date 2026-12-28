@@ -58,6 +58,11 @@ func (p *Page) markHidden(rendered bool) {
 		s := goquery.NewDocumentFromNode(n)
 		return n.DataAtom == atom.Main || s.Find("main, [role=main]").Length() > 0 || heading.Length() > 0 && s.Contains(heading.Get(0))
 	}
+	// An open dialog tells screen readers to leave out all the rest, which everybody else sees behind it. Only a
+	// browser knows that a dialog is open.
+	behind := rendered && p.doc.Find("[role=dialog], [role=alertdialog], [aria-modal=true], dialog[open]").FilterFunction(func(_ int, s *goquery.Selection) bool {
+		return s.Closest("["+HiddenMark+"], [aria-hidden=true]").Length() == 0 && hasText(0, s)
+	}).Length() > 0
 	var walk func(n *html.Node, canOpen bool)
 	walk = func(n *html.Node, canOpen bool) {
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
@@ -66,7 +71,7 @@ func (p *Page) markHidden(rendered bool) {
 			}
 			mark := attr(c, HiddenMark)
 			if mark == "" {
-				if mark = hiddenBy(c, rendered); mark != "" && holdsPage(c) {
+				if mark = hiddenBy(c, rendered); mark != "" && (holdsPage(c) || behind && c.Parent.DataAtom == atom.Body) {
 					mark = ""
 				}
 			}

@@ -500,6 +500,7 @@ func TestBrowserLadder(t *testing.T) {
 	}))
 	n.Serve(t, "plain.example", testnet.Page(words))
 	n.Serve(t, "sad.example", testnet.Page(`<script>/* nothing */</script><p>Nothing here will ever change, whatever opens it now.</p>`))
+	n.Serve(t, "less.example", testnet.Page("%s", words+`<script>document.body.textContent = "Something went wrong here, please try it again a little later. ".repeat(2)</script>`))
 	n.Serve(t, "move.example", testnet.Page(`<meta http-equiv="refresh" content="0;url=http://plain.example/">`))
 
 	// A browser that always fails stands in for Blood Browser, which must not run on a developer's machine.
@@ -509,6 +510,7 @@ func TestBrowserLadder(t *testing.T) {
 		"app":   "http:needs_browser blood:browser_unavailable chromium:ok",
 		"plain": "http:ok",
 		"sad":   "http:needs_browser blood:browser_unavailable chromium:ok",
+		"less":  "http:needs_browser blood:browser_unavailable chromium:ok",
 		"move":  "http:needs_browser blood:browser_unavailable chromium:ok",
 	} {
 		r := get(t, s, NewRequest("http://"+host+".example/"))
@@ -521,7 +523,9 @@ func TestBrowserLadder(t *testing.T) {
 		case "plain":
 			wantEngine = HTTP
 		case "sad":
-			wantEngine, wantText = HTTP, "Nothing here" // the browser added nothing
+			wantText = "Nothing here"
+		case "less":
+			wantEngine = HTTP
 		}
 		if r.Engine != wantEngine || !strings.Contains(*r.Markdown, wantText) {
 			t.Errorf("%s: %s read %q", host, r.Engine, *r.Markdown)

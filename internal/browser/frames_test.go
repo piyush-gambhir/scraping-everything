@@ -1,7 +1,6 @@
 package browser
 
 import (
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -99,6 +98,14 @@ func TestFramesStayInsideTheLimits(t *testing.T) {
 		}
 		testnet.Page("<p>me</p>%s", inner)(w, r)
 	}))
+	// The way it was done before there were better ones.
+	n.Serve(t, "old.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			testnet.Page(`<title>Old</title><frameset cols="200,*"><frame src="/menu"><frameset rows="100,*"><frame src="/top"><frame src="/main"></frameset><noframes>no</noframes></frameset>`)(w, r)
+			return
+		}
+		testnet.Page(`<p>%s</p>`, r.URL.Path[1:])(w, r)
+	}))
 	n.Serve(t, "many.example", testnet.Page("%s", strings.Repeat(`<iframe srcdoc="<p>one" width=60 height=40></iframe>`, 120)))
 	n.Serve(t, "marks.example", testnet.Page(`<iframe data-scrape-frame="<p>fake</p>" src="/x.html" width=300 height=100 style="display:none"></iframe><p data-scrape-hidden=all>shown</p>`))
 	eachEngine(t, func(t *testing.T, e *Engine) {
@@ -116,6 +123,12 @@ func TestFramesStayInsideTheLimits(t *testing.T) {
 		if text, _ := textOf(t, resp); strings.Count(text, "me") > page.MaxFrameDepth+1 {
 			t.Errorf("got %q", text)
 		}
+		if resp, _, err = p.Read(timeout(t, 30*time.Second), request(n, e, "http://old.example/")); err != nil {
+			t.Fatal(err)
+		}
+		if text, _ := textOf(t, resp); text != "menu top main" {
+			t.Errorf("a page of frames only: %q", text)
+		}
 		if resp, _, err = p.Read(timeout(t, 30*time.Second), request(n, e, "http://many.example/")); err != nil {
 			t.Fatal(err)
 		}
@@ -129,30 +142,6 @@ func TestFramesStayInsideTheLimits(t *testing.T) {
 			t.Errorf("got %q", text)
 		}
 	})
-}
-
-func TestWhichFramesCount(t *testing.T) {
-	at := &url.URL{Scheme: "https", Host: "www.bakery.co.uk", Path: "/"}
-	for frame, want := range map[string]bool{
-		"https://booking.bakery.co.uk/ads/x":                   true,
-		"https://widget.resdiary.example/book":                 true,
-		"https://www.youtube.com/embed/x":                      false,
-		"https://www.google.com/maps/embed?pb=1":               false,
-		"https://td.doubleclick.net/td/rul/1":                  false,
-		"https://widget.intercom.io/x":                         false,
-		"https://www.google.com/recaptcha/api2/anchor":         false,
-		"https://other.co.uk/menu":                             true,
-		"https://cdn.privacy-mgmt.com/index.html?message_id=1": false,
-		"about:srcdoc": true,
-	} {
-		u, _ := url.Parse(frame)
-		if got := ours(at, u, ""); got != want {
-			t.Errorf("%s: got %v", frame, got)
-		}
-	}
-	if ours(at, &url.URL{Scheme: "about", Opaque: "srcdoc"}, fmt.Sprint("google_ads_iframe_", 1)) {
-		t.Error("an advert without an address counts")
-	}
 }
 
 func TestWhatIsNotDownloaded(t *testing.T) {

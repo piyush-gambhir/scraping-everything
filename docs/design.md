@@ -47,8 +47,8 @@ robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26
 2. Plain HTTP download.
 3. If the page is a scripted shell or only sends the reader on with a meta refresh, open it in a browser:
    Blood Browser if it is turned on, else Chromium. A shell has scripts, and very little text with few or no
-   links, or less than 1300 characters for 20 scripts or more, or less than 500 characters besides links and menus, or little text while it hides more than twice as much, or at least five
-   empty boxes ("skeletons", "placeholders") that keep the place of what a script will bring, or at least 20 elements of the site's own (`<shop-card>`) with nothing in them. A short page without scripts is never a shell. A page that lacks something in `expect` goes to a browser too.
+   links, or a frame that a reader may see, or less than 1300 characters for 20 scripts or more, or less than 500 characters besides links and menus, or little text while it hides more than twice as much, or at least five
+   empty boxes ("skeletons", "placeholders") that keep the place of what a script will bring, or at least 15 kinds of elements of the site's own (`<shop-card>`), because their text can be in shadow roots. A short page without scripts and frames is never a shell. A page that lacks something in `expect` goes to a browser too.
 4. If Blood Browser fails, crashes, times out or its page lacks something in `expect`, open it in Chromium. The same if
    there are still less than 200 characters and few links, or five empty boxes. A page that is just short does not need a second browser.
 5. With `proxy: auto` and a proxy configured, retry through it only when the direct read was refused
@@ -67,7 +67,8 @@ If nobody answers at an address as it was written, one more is tried: https when
 name with or without `www.` when it does not exist or its certificate is for the other one. `final_url` shows it. This does not
 happen when the request has `headers`, because they are for the origin that it named.
 
-The best complete read wins: the one that lacks least of `expect`, then the one with most text, seen or not. If a browser adds nothing, the plain read is kept. If no browser could open a
+The best complete read wins: the one that lacks least of `expect`, then the one from a browser, because it knows what is hidden
+and what scripts have changed. The plain read is kept if the browser has less than nine tenths of its text, seen or not. Of two browsers, the second has to show a tenth more. If no browser could open a
 shell, the plain read is kept when it has something to say, and the read fails when it has not. Every
 attempt is reported, with its engine, time, bytes and outcome.
 
@@ -161,6 +162,7 @@ it before we take the page. A plain read knows only what the HTML itself says. T
   roles, by a button that names them, or by a class such as `accordion`.
 - What waits to fade or slide in: zero opacity together with a transform or transition.
 - In a plain read, a part with the main heading or the `main` element, because it waits for a script.
+- In a page from a browser, what stands behind an open dialog. The dialog sets `aria-hidden` on it, and everybody sees it.
 - A short text for screen readers next to an `aria-hidden` one, because shops write prices like that.
 
 Runs of characters without a width and tag characters are taken out everywhere but in `raw_html`. This makes it harder

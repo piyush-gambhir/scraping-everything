@@ -7,33 +7,11 @@ import (
 	"strconv"
 	"strings"
 
-	"golang.org/x/net/publicsuffix"
-
 	"github.com/piyush-gambhir/scraping-everything/internal/page"
 )
 
-// Frames are part of the page that a visitor sees, unless they come from someone else and are there for
-// something else: adverts, chats, videos, maps, consent and CAPTCHAs. Those are not even loaded.
-
 // maxFrames is how many frames of one page are taken. Every one costs a few milliseconds.
 const maxFrames = 50
-
-// others finds such frames by their address, or by their name if they have none.
-var others = regexp.MustCompile(`(?i)doubleclick|googlesyndication|google_ads|googleads|adservice|amazon-adsystem|adnxs|criteo|taboola|outbrain|rubiconproject|pubmatic|openx\.net|teads|/ads?/` +
-	`|googletagmanager|analytics|pixel|facebook\.com/(tr|plugins)|platform\.twitter|syndication\.twitter|platform\.linkedin|addthis|sharethis` +
-	`|intercom|drift\.com|driftt\.com|tawk\.to|crisp\.chat|zendesk|zdassets|livechat|tidio|olark|freshchat|hubspot\.com/conversations|liveperson|gorgias|chat-?widget` +
-	`|youtube|youtu\.be|vimeo|wistia|vidyard|brightcove|jwplayer|jwplatform|dailymotion|loom\.com|spotify|soundcloud` +
-	`|google\.[a-z.]+/maps|maps\.google|mapbox|openstreetmap|arcgis|bing\.com/maps` +
-	`|onetrust|cookielaw|cookiebot|consent|trustarc|usercentrics|didomi|privacy-mgmt|cmp\.` +
-	`|recaptcha|hcaptcha|challenges\.cloudflare|captcha|arkoselabs|js\.stripe|m\.stripe|paypal|accounts\.google`)
-
-// ours reports whether a frame belongs to the page: it is from the same site, or it is for its content.
-func ours(at *url.URL, frame *url.URL, name string) bool {
-	if frame.Host == "" {
-		return !others.MatchString(name)
-	}
-	return sameSite(at, frame) || !others.MatchString(frame.Host+frame.Path)
-}
 
 // counters are the hosts of scripts that only watch visitors, show adverts or open a chat. A page reads the
 // same without them, as every visitor with a content blocker knows. Tools that hold the page back until they
@@ -44,15 +22,6 @@ var counters = regexp.MustCompile(`(?i)(^|\.)(google-analytics\.com|googletagman
 	`|quantserve\.com|scorecardresearch\.com|chartbeat\.(com|net)|parsely\.com|criteo\.(com|net)|taboola\.com|outbrain\.com|amazon-adsystem\.com|adnxs\.com|rubiconproject\.com|pubmatic\.com` +
 	`|nr-data\.net|js-agent\.newrelic\.com|browser-intake-datadoghq\.(com|eu)|ingest\.(us\.|de\.)?sentry\.io|bugsnag\.com|cloudflareinsights\.com` +
 	`|widget\.intercom\.io|js\.intercomcdn\.com|js\.driftt\.com|embed\.tawk\.to|client\.crisp\.chat|static\.zdassets\.com|code\.tidio\.co|cdn\.livechatinc\.com|static\.olark\.com)$`)
-
-func sameSite(a, b *url.URL) bool {
-	if strings.EqualFold(a.Hostname(), b.Hostname()) {
-		return true
-	}
-	x, err := publicsuffix.EffectiveTLDPlusOne(strings.ToLower(a.Hostname()))
-	y, other := publicsuffix.EffectiveTLDPlusOne(strings.ToLower(b.Hostname()))
-	return err == nil && other == nil && x == y
-}
 
 // document is one HTML document as the browser shows it.
 type document struct {
@@ -116,7 +85,7 @@ func (t *tab) fillFrames(d *document, mark, session, frame string, world, depth 
 		for _, c := range t.children(session, frame) {
 			u, err := url.Parse(c.url)
 			i := t.number(session, c.id, world)
-			if err != nil || at == nil || i < 0 || i >= len(d.Frames) || !ours(at, u, d.Frames[i]) {
+			if err != nil || at == nil || i < 0 || i >= len(d.Frames) || !page.OwnFrame(at, u, d.Frames[i]) {
 				continue
 			}
 			if t.frames++; t.frames > maxFrames {
