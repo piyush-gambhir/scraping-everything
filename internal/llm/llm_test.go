@@ -72,7 +72,7 @@ func TestAnthropic(t *testing.T) {
 	if !reflect.DeepEqual(a.Data, map[string]any{"price": 9.5}) || a.InputTokens != 100 || a.OutputTokens != 7 || a.Model != "claude-haiku-5-5" {
 		t.Errorf("got %+v", a)
 	}
-	if f.header.Get("X-Api-Key") != "sk-s3cret" || f.header.Get("Authorization") != "" || f.seen["model"] != "claude-haiku-5-5" || f.seen["tools"] != nil {
+	if f.header.Get("Authorization") != "Bearer sk-s3cret" || f.seen["model"] != "claude-haiku-5-5" || f.seen["tools"] != nil {
 		t.Errorf("sent %v", f.seen)
 	}
 	system := f.seen["system"].([]any)[0].(map[string]any)["text"].(string)
