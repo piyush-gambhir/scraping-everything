@@ -153,11 +153,12 @@ func TestTunnelEndsWithTheSession(t *testing.T) {
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("%v %v", resp, err)
 	}
+	before := s.Bytes()
 	io.WriteString(conn, "ping\n")
 	if line, err := br.ReadString('\n'); line != "ping\n" {
 		t.Fatalf("got %q, %v", line, err)
 	}
-	if s.Bytes() != 10 {
+	if s.Bytes()-before != 10 {
 		t.Errorf("counted %d bytes, want 5 in each direction", s.Bytes())
 	}
 	s.Close()
@@ -327,5 +328,37 @@ func TestParseUpstream(t *testing.T) {
 	}
 	if u, err := egress.ParseUpstream("socks5://proxy.example"); err != nil || u.Host != "proxy.example:1080" {
 		t.Errorf("got %v, %v", u, err)
+	}
+}
+
+// TestHeadersAndAddressesCount asks again and again for a page, with much more around it than in it.
+func TestHeadersAndAddressesCount(t *testing.T) {
+	const limit = 1 << 20
+	long := strings.Repeat("a", 100<<10)
+	for name, tc := range map[string]struct{ request, answer string }{
+		"header":        {request: "GET http://site.example/ HTTP/1.1\r\nX-Long: " + long},
+		"address":       {request: "GET http://site.example/" + long + " HTTP/1.1"},
+		"answer":        {request: "GET http://site.example/ HTTP/1.1", answer: long},
+		"no connection": {request: "CONNECT site.example:443 HTTP/1.1\r\nX-Long: " + long},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n := testnet.New(t)
+			var asked atomic.Int64
+			n.Serve(t, "site.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				asked.Add(1)
+				if tc.answer != "" {
+					w.Header().Set("X-Long", tc.answer)
+				}
+			}))
+			p, s := open(t, egress.Route{Guard: n.Guard}, limit)
+			for range 60 {
+				if _, conn, _, err := ask(t, p, s, tc.request); err == nil {
+					conn.Close()
+				}
+			}
+			if !s.Full() || asked.Load() > 40 || s.Bytes() > 2*limit {
+				t.Errorf("%d requests got through, and %d bytes were counted", asked.Load(), s.Bytes())
+			}
+		})
 	}
 }
