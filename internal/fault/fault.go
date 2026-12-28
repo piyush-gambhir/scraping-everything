@@ -27,6 +27,7 @@ const (
 	LoginRequired      Code = "login_required"
 	RateLimited        Code = "rate_limited"
 	EmptyPage          Code = "empty_page"
+	NotFoundPage       Code = "not_found_page"
 	UnsupportedContent Code = "unsupported_content"
 	BrowserUnavailable Code = "browser_unavailable"
 	BrowserFailed      Code = "browser_failed"
@@ -44,7 +45,7 @@ const (
 var Codes = []Code{
 	InvalidURL, AddressNotAllowed, RobotsDisallowed, RobotsUnavailable, DNSFailed, ConnectFailed,
 	TLSFailed, Timeout, TooLarge, TooManyRedirects, HTTPError, Blocked, Captcha, LoginRequired,
-	RateLimited, EmptyPage, UnsupportedContent, BrowserUnavailable, BrowserFailed, ProxyUnavailable,
+	RateLimited, EmptyPage, NotFoundPage, UnsupportedContent, BrowserUnavailable, BrowserFailed, ProxyUnavailable,
 	ProxyFailed, Cancelled, Internal, ModelUnavailable, ModelFailed,
 }
 

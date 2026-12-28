@@ -19,6 +19,7 @@ export type ErrorCode =
   | "login_required"
   | "rate_limited"
   | "empty_page"
+  | "not_found_page"
   | "unsupported_content"
   | "browser_unavailable"
   | "browser_failed"

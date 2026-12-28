@@ -40,6 +40,15 @@ func visibleText(s *goquery.Selection) string {
 	return tidy(w.String())
 }
 
+// runningText is visibleText without links, menus, headers and footers.
+func runningText(s *goquery.Selection) string {
+	w := textWriter{visible: true, running: true}
+	for _, n := range s.Nodes {
+		w.node(n)
+	}
+	return tidy(w.String())
+}
+
 // textOf returns the text of a selection on one line. Unlike goquery's Text it puts a space
 // between blocks, and leaves scripts out.
 func textOf(s *goquery.Selection) string {
@@ -72,10 +81,10 @@ type textWriter struct {
 	strings.Builder
 	// contacts adds phone numbers and mail addresses that are only in a link's address.
 	contacts bool
-	// visible leaves out the parts with a HiddenMark.
-	visible bool
-	pre     int
-	breaks  int
+	// visible leaves out the parts with a HiddenMark, and running also links, menus, headers and footers.
+	visible, running bool
+	pre              int
+	breaks           int
 }
 
 // breakLine makes sure that the text so far ends with at least n line breaks.
@@ -100,6 +109,12 @@ func (w *textWriter) node(n *html.Node) {
 	mark := ""
 	if w.visible {
 		if mark = attr(n, HiddenMark); mark != "" && mark != HiddenText {
+			return
+		}
+	}
+	if w.running {
+		switch n.DataAtom {
+		case atom.A, atom.Nav, atom.Header, atom.Footer, atom.Aside:
 			return
 		}
 	}

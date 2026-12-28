@@ -131,8 +131,8 @@ func removeBoilerplate(body *goquery.Selection) {
 // pickMain narrows the body to its main part. found is false if no part clearly is, or if it would
 // leave out too much of what there is to read.
 func (p *Page) pickMain(doc *goquery.Document, body *goquery.Selection) (main *goquery.Selection, found bool) {
-	running := runningText(body)
-	if main := body.Find("main, [role=main]").First(); main.Length() > 0 && runningText(main)*5 >= running {
+	running := unlinked(body)
+	if main := body.Find("main, [role=main]").First(); main.Length() > 0 && unlinked(main)*5 >= running {
 		return main, true
 	}
 	total := size(body)
@@ -151,7 +151,7 @@ func (p *Page) pickMain(doc *goquery.Document, body *goquery.Selection) (main *g
 	}
 	picked := goquery.NewDocumentFromNode(result.Node).Selection
 	// Readability is made for articles. If it drops much of the page or a large table, this is something else.
-	if runningText(picked)*2 < running || size(picked)*3 < total || (tableText(body)-tableText(picked))*5 > running {
+	if unlinked(picked)*2 < running || size(picked)*3 < total || (tableText(body)-tableText(picked))*5 > running {
 		return body, false
 	}
 	if h1 := body.Find("h1").First(); h1.Length() > 0 && picked.Find("h1").Length() == 0 {
@@ -160,8 +160,8 @@ func (p *Page) pickMain(doc *goquery.Document, body *goquery.Selection) (main *g
 	return picked, true
 }
 
-// runningText counts the characters that are not in links. Menus and lists of other pages have few.
-func runningText(s *goquery.Selection) int {
+// unlinked counts the characters that are not in links. Menus and lists of other pages have few.
+func unlinked(s *goquery.Selection) int {
 	n := size(s)
 	s.Find("a").Each(func(_ int, a *goquery.Selection) { n -= size(a) })
 	return n

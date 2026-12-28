@@ -82,9 +82,10 @@ If `retryable` is true, the same request may work later. If the site said how lo
 | `http_error` | The site answered with an error, such as 404, or with a redirect that leads nowhere |
 | `blocked` | The site refused the reader |
 | `captcha` | The site asks for a CAPTCHA |
-| `login_required` | The page needs an account |
+| `login_required` | The page needs an account, or is a login form |
 | `rate_limited` | The site asks to slow down. This also comes back without asking the site, when it wants a longer pause than the read can wait |
 | `empty_page` | The page has no content |
+| `not_found_page` | The site answered 200, but the page says that it was not found, or the site sent the reader to its home page |
 | `unsupported_content` | The address is not a type of page it can read |
 | `browser_unavailable` | The page needs a browser and none is installed |
 | `browser_failed` | The browser stopped before the page was read |

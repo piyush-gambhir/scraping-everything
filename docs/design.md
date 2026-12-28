@@ -62,6 +62,15 @@ Reads of one host start at least 250 ms apart, two at a time, or as far apart as
 seconds for its turn. If the site wants a longer pause, or the read has less time, the answer is
 `rate_limited` with `retry_after_ms`, and the site is not asked.
 
+Some sites answer 200 when they do not give us the page. The read fails all the same:
+
+- `not_found_page`: the title or the first `h1` says so, with 404 only as a word by itself, and the page has little
+  text besides links and menus. Or the site sent us from a page's address to its home page.
+- `login_required`: a password field in the page itself, with signing in named by the title, the first `h1` or the
+  address of the form, and little other text.
+
+A crawl takes no links from such pages.
+
 We identify ourselves with an honest default user agent. There is no fingerprint spoofing, CAPTCHA
 solving or stealth. A site that says no gets `blocked`.
 
@@ -201,7 +210,7 @@ Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `i
 
 An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error codes are `invalid_url`, `address_not_allowed`, `robots_disallowed`, `robots_unavailable`,
 `dns_failed`, `connect_failed`, `tls_failed`, `timeout`, `too_large`, `too_many_redirects`,
-`http_error`, `blocked`, `captcha`, `login_required`, `rate_limited`, `empty_page`,
+`http_error`, `blocked`, `captcha`, `login_required`, `rate_limited`, `empty_page`, `not_found_page`,
 `unsupported_content`, `browser_unavailable`, `browser_failed`, `proxy_unavailable`, `proxy_failed`,
 `cancelled`, `internal`. Only `extract` also has `model_unavailable` (no key or model is set up) and
 `model_failed` (the provider refused, failed or stopped early).

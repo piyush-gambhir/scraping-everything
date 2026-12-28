@@ -2,6 +2,7 @@ package page
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/PuerkitoBio/goquery"
 )
@@ -10,7 +11,9 @@ import (
 // shell, a login form or a refusal.
 type Shape struct {
 	Title    string
+	Heading  string // the first h1 that a reader would see
 	Text     string // everything a reader would see, on one line
+	Running  int    // the characters of Text outside links, menus, headers and footers
 	Links    int
 	Images   int
 	Scripts  int
@@ -18,6 +21,10 @@ type Shape struct {
 	// EmptyRoot is true when the element that a script framework fills in is still empty.
 	EmptyRoot bool
 	Password  bool
+	// SignIn is true when a reader sees a password field in the page itself, and not only in its header or
+	// a dialog. SignInForm is where its form goes.
+	SignIn     bool
+	SignInForm string
 	// Sources are the addresses of scripts, frames and form targets.
 	Sources []string
 }
@@ -34,6 +41,19 @@ func (p *Page) Shape() Shape {
 		NoScript: tidy(p.doc.Find("noscript").Text()),
 		Password: p.doc.Find("input[type=password]").Length() > 0,
 	}
+	s.Running = utf8.RuneCountInString(runningText(p.doc.Find("body")))
+	p.doc.Find("h1").EachWithBreak(func(_ int, e *goquery.Selection) bool {
+		if e.Closest("["+HiddenMark+"]").Length() == 0 {
+			s.Heading = headingText(e)
+		}
+		return s.Heading == ""
+	})
+	p.doc.Find("input[type=password]").EachWithBreak(func(_ int, e *goquery.Selection) bool {
+		if e.Closest("["+HiddenMark+"], header, nav, footer, aside, dialog, [role=dialog]").Length() == 0 {
+			s.SignIn, s.SignInForm = true, e.Closest("form").AttrOr("action", "")
+		}
+		return !s.SignIn
+	})
 	p.doc.Find("script").Each(func(_ int, e *goquery.Selection) {
 		kind := strings.ToLower(e.AttrOr("type", ""))
 		if kind == "" || kind == "module" || strings.Contains(kind, "javascript") {

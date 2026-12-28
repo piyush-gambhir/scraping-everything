@@ -921,6 +921,35 @@ func TestCrawl(t *testing.T) {
 	}
 }
 
+func TestCrawlTakesNoLinksFromPagesThatAreNotThere(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			testnet.Page(words+`<a href="/gone">Gone</a> <a href="/account">Account</a> <a href="/old">Old</a>`)(w, r)
+		case "/gone":
+			testnet.Page(`<title>Page not found</title><a href="/from-gone">Shop</a>`)(w, r)
+		case "/account":
+			testnet.Page(`<title>Sign in</title><form><input type="password"></form><a href="/from-login">Help</a>`)(w, r)
+		case "/old":
+			http.Redirect(w, r, "/", http.StatusFound)
+		default:
+			testnet.Page(words)(w, r)
+		}
+	}))
+	got := map[string]fault.Code{}
+	_, err := newScraper(t, n, Config{}).Crawl(t.Context(), NewCrawlRequest("http://a.example/"), func(r CrawlResult) error {
+		got[r.URL] = code(&r.Result)
+		return nil
+	})
+	want := map[string]fault.Code{
+		"http://a.example/": "", "http://a.example/gone": fault.NotFoundPage, "http://a.example/account": fault.LoginRequired, "http://a.example/old": fault.NotFoundPage,
+	}
+	if err != nil || !maps.Equal(got, want) {
+		t.Errorf("got %v, %v", got, err)
+	}
+}
+
 func TestCrawlSendsHeadersOnlyToTheStart(t *testing.T) {
 	for _, engine := range []Engine{HTTP, Chromium} {
 		t.Run(string(engine), func(t *testing.T) {
