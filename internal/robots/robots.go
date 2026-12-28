@@ -2,6 +2,7 @@
 package robots
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/url"
@@ -9,8 +10,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/temoto/robotstxt"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 )
@@ -30,22 +29,22 @@ type Rules struct {
 	// Sitemaps are the addresses the file names.
 	Sitemaps []string
 
-	group *robotstxt.Group
+	rules []rule
 }
 
 // Allowed reports whether the page may be read.
 func (r *Rules) Allowed(u *url.URL) bool {
-	if r.group == nil {
-		return true
-	}
 	path := u.EscapedPath()
 	if path == "" {
 		path = "/"
 	}
+	if path == "/robots.txt" {
+		return true
+	}
 	if u.RawQuery != "" {
 		path += "?" + u.RawQuery
 	}
-	return r.group.Test(path)
+	return allowed(r.rules, path)
 }
 
 // Fetch downloads a robots.txt and returns its status and body.
@@ -149,23 +148,17 @@ func (c *Checker) load(ctx context.Context, u *url.URL, fetch Fetch) (*Rules, er
 	case status < 200 || status >= 300:
 		return &Rules{}, nil
 	}
-	if len(body) > MaxBytes {
-		body = body[:MaxBytes]
-	}
 	return c.parse(u, body), nil
 }
 
 func (c *Checker) parse(u *url.URL, body []byte) *Rules {
-	// The parser reports odd lines as an error and still returns the rest.
-	data, _ := robotstxt.FromBytes(body)
-	if data == nil {
-		return &Rules{}
+	if len(body) >= MaxBytes {
+		// The last line may be cut in half, and half of a path refuses more than the whole.
+		body = body[:bytes.LastIndexAny(body[:MaxBytes], "\r\n")+1]
 	}
-	rules := &Rules{group: data.FindGroup(c.token)}
-	if rules.group != nil {
-		rules.CrawlDelay = rules.group.CrawlDelay
-	}
-	for _, s := range data.Sitemaps {
+	f := parseFile(body, c.token)
+	rules := &Rules{CrawlDelay: f.crawlDelay, rules: f.rules}
+	for _, s := range f.sitemaps {
 		if abs, err := u.Parse(s); err == nil {
 			rules.Sitemaps = append(rules.Sitemaps, abs.String())
 		}

@@ -14,7 +14,6 @@ require (
 	github.com/klauspost/compress v1.21.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/openai/openai-go/v3 v3.111.0
-	github.com/temoto/robotstxt v1.1.2
 	golang.org/x/net v0.65.0
 )
 

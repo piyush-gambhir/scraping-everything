@@ -35,9 +35,10 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
     docker/                seccomp profile and smoke test for the images
 
 Add an internal package only when it has a job. Prefer the standard library, then the listed
-dependencies: goquery, html-to-markdown v2, go-readability v2, robotstxt, the official MCP Go SDK and its
-JSON Schema package, aws-lambda-go, the official Anthropic and OpenAI Go SDKs, brotli and zstd decoders,
-golang.org/x/net. The browsers need so few DevTools commands that the driver is our own.
+dependencies: goquery, html-to-markdown v2, go-readability v2, the official MCP Go SDK and its JSON Schema
+package, aws-lambda-go, the official Anthropic and OpenAI Go SDKs, brotli and zstd decoders,
+golang.org/x/net. The browsers need so few DevTools commands that the driver is our own. So is the
+robots.txt matcher, which follows RFC 9309.
 
 ## How a page is read (`render: auto`)
 
