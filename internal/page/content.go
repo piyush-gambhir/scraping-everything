@@ -254,7 +254,7 @@ func endlessBracket(text []byte, at int) int {
 	return 1
 }
 
-const maxLinkText = 2000
+const maxLinkText = 500
 
 func init() { toMarkdown.Register.UnEscaper(endlessBracket, converter.PriorityEarly) }
 

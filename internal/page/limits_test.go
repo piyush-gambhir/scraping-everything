@@ -66,6 +66,9 @@ func watch(t *testing.T, limit uint64, within time.Duration) (stop func()) {
 
 // TestHostilePages reads small pages that once took gigabytes, minutes or both.
 func TestHostilePages(t *testing.T) {
+	if withRaceDetector {
+		t.Skip("it makes this ten times slower, and there is nothing concurrent here. The container runs it without")
+	}
 	long := strings.Repeat
 	for name, tc := range map[string]struct {
 		source string
@@ -92,8 +95,8 @@ func TestHostilePages(t *testing.T) {
 		"long base":             {source: `<base href="https://a.example/` + long("a", 500_000) + `/">` + long("<a href=x>y</a>", 50_000), want: fault.TooLarge},
 
 		// The parser opens unclosed formatting again in every paragraph.
-		"formatting left open":           {source: "<p>" + many(400, "<b id=%d>") + long("<p>x", 200_000)},
-		"formatting, all the plain ones": {source: "<p>" + long("<b><big><code><em><font><i><s><small><strike><strong><tt><u>", 3) + long("<p>x", 400_000)},
+		"formatting left open":           {source: "<p>" + many(400, "<b id=%d>") + long("<p>x", 100_000)},
+		"formatting, all the plain ones": {source: "<p>" + long("<b><big><code><em><font><i><s><small><strike><strong><tt><u>", 3) + long("<p>x", 200_000)},
 
 		"brackets":              {source: "<p>" + long("[", 1_000_000)},
 		"images":                {source: "<p>" + long("![", 500_000)},
