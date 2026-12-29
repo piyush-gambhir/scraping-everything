@@ -32,7 +32,7 @@ Without Compose, the same is:
 ```bash
 docker build -t scrape .
 docker run -d --name scrape --restart unless-stopped --env-file .env \
-  --read-only --tmpfs /tmp:size=1g,mode=1777 --memory 3g --pids-limit 1000 --env GOMEMLIMIT=1500MiB \
+  --read-only --tmpfs /tmp:size=1g,mode=1777 --memory 5g --pids-limit 1000 --env GOMEMLIMIT=1500MiB \
   --cap-drop ALL --security-opt no-new-privileges:true \
   --security-opt seccomp=docker/seccomp.json \
   -p 127.0.0.1:8080:8080 scrape
@@ -59,6 +59,23 @@ docker compose exec scrape scrape doctor
 ```
 
 Put model keys and the proxy address in `.env` too. For other [settings](configuration.md), add lines under `environment` in `docker-compose.yml`.
+
+### Memory
+
+The limits add up to what the container may take. These are the most that each part takes with the default settings:
+
+| Part | Most |
+| --- | --- |
+| The program, with the pages and results that it holds: `GOMEMLIMIT` | 1.5 GB |
+| The work on ordinary pages: 64 MB for each of `SCRAPE_CONCURRENCY` | 0.5 GB |
+| The work on large pages: 192 MB for each of `SCRAPE_CONCURRENCY`, and 1 GB at least | 1.5 GB |
+| Browsers: about 700 MB for a heavy page, for each of `SCRAPE_BROWSERS` | 1.4 GB |
+| The files of the browsers in `/tmp` | 0.1 GB |
+| **Together** | **5 GB, which is the limit** |
+
+Ordinary pages take much less. The first three parts are held to their limit: pages with some hundred thousand links wait for each other. Browsers are not. If a page makes one take too much, the system ends that browser or some work on a page, which is done again, and the program goes on.
+
+For 3 GB, set `SCRAPE_CONCURRENCY=4`, `SCRAPE_BROWSERS=1` and `GOMEMLIMIT=900MiB`. That is 0.9 GB for the program, 1.25 GB for the work on pages and 0.8 GB for the browser and its files. If you change one of them, do the sum again.
 
 ### Watch it
 
@@ -92,9 +109,9 @@ aws lambda create-function \
   --code ImageUri=ACCOUNT.dkr.ecr.REGION.amazonaws.com/scrape:v1 \
   --role arn:aws:iam::ACCOUNT:role/ROLE \
   --architectures arm64 \
-  --memory-size 2048 \
+  --memory-size 3072 \
   --timeout 180 \
-  --environment 'Variables={SCRAPE_CHROMIUM_NO_SANDBOX=true}'
+  --environment 'Variables={SCRAPE_CHROMIUM_NO_SANDBOX=true,SCRAPE_CONCURRENCY=4,SCRAPE_BROWSERS=1}'
 ```
 
 Chromium's own sandbox cannot run on Lambda, so it is turned off here. Lambda keeps your function apart from others, but a page that breaks out of the browser could reach the function's memory and its role. That is one more reason to give the role as little as possible.

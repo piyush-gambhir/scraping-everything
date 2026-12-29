@@ -23,6 +23,11 @@ const (
 	copies = 3
 )
 
+// workMemory is what the processes that work on large pages take together, for each of the Config.Concurrency
+// places. An ordinary page takes 64 MB or less besides. One with some hundred thousand links takes ten times as
+// much, and such pages wait for each other.
+const workMemory = 192 << 20
+
 func memory(concurrency int) int64 { return max(int64(concurrency)*memoryPerPlace, minMemory) }
 
 // maxAnswer is the most that a result may weigh, without its screenshot. All the formats of an ordinary

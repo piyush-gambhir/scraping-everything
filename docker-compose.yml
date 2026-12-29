@@ -12,7 +12,7 @@ services:
       SCRAPE_PROXY_URL:
       ANTHROPIC_API_KEY:
       OPENAI_API_KEY:
-      # Leaves room for the browsers in mem_limit.
+      # Leaves room in mem_limit for the browsers and the work on pages. docs/deploy.md has the sum.
       GOMEMLIMIT: 1500MiB
     read_only: true
     tmpfs: ['/tmp:size=1g,mode=1777']
@@ -21,5 +21,5 @@ services:
       - no-new-privileges:true
       # Lets Chromium build its own sandbox. SECURITY.md says why.
       - seccomp=docker/seccomp.json
-    mem_limit: 3g
+    mem_limit: 5g
     pids_limit: 1000

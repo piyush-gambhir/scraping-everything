@@ -15,17 +15,27 @@ import (
 	"time"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/places"
 )
 
 const (
 	startTimeout = 10 * time.Second
-	// bigPage is a page after which a worker is not used again, because it keeps the memory.
-	bigPage = 2 << 20
+	// ordinary is what a worker takes for nearly every page. Such a page waits for no other, and its worker is used
+	// again. One that took more keeps the memory, so it is ended.
+	ordinary = 64 << 20
 )
+
+// need is about how much memory the work on a page takes: some for the program, and then nearly all of it
+// for the parts of the page and less for its length. It was measured with pages of links, tables, prose and
+// scripts, and with real ones, and is meant to be too much rather than too little.
+func need(source string) int64 {
+	return min(24<<20+1536*int64(strings.Count(source, "<"))+24*int64(len(source)), maxMemory)
+}
 
 // Pool runs workers. There is always one waiting, because starting one takes longer than most pages.
 type Pool struct {
 	command []string
+	memory  *places.Places // what the pages that are more than ordinary may take together
 	keep    int
 	ctx     context.Context
 	stop    context.CancelFunc
@@ -37,9 +47,11 @@ type Pool struct {
 }
 
 // NewPool makes a pool of processes that run the command, and starts the first. It keeps some for
-// the next page. Without a command the work is done in this process, where nothing can stop it.
-func NewPool(command []string, keep int) (*Pool, error) {
-	p := &Pool{command: command, keep: max(1, keep)}
+// the next page. Those that work on more than ordinary pages take about so much memory together, or what a
+// single page may take if that is more.
+// Without a command the work is done in this process, where nothing can stop it.
+func NewPool(command []string, keep int, memory int64) (*Pool, error) {
+	p := &Pool{command: command, keep: max(1, keep), memory: places.New(max(memory, maxMemory))}
 	p.ctx, p.stop = context.WithCancel(context.Background())
 	if len(command) > 0 {
 		if _, err := exec.LookPath(command[0]); err != nil {
@@ -62,8 +74,15 @@ func (p *Pool) Close() {
 	p.idle = nil
 }
 
-// Do does the job on a page, and stops when the context ends.
-func (p *Pool) Do(ctx context.Context, job *Job, source string) (*Answer, error) {
+// Do does the job on a page, and stops when the context ends. who shares the memory with others.
+func (p *Pool) Do(ctx context.Context, who any, job *Job, source string) (*Answer, error) {
+	if n := need(source); n > ordinary {
+		share, err := p.memory.Enter(ctx, who, n)
+		if err != nil {
+			return nil, err
+		}
+		defer share.Leave()
+	}
 	if len(p.command) == 0 {
 		return work(job, source).check()
 	}
@@ -80,8 +99,8 @@ func (p *Pool) Do(ctx context.Context, job *Job, source string) (*Answer, error)
 		return nil, err
 	}
 	answer, err := w.do(ctx, job, source)
-	if err != nil && used && ctx.Err() == nil {
-		// It may have died while it waited, which is not this page's fault.
+	if err != nil && (used || errors.Is(err, errKilled)) && ctx.Err() == nil {
+		// It may have died while it waited, or because the machine had no memory left, which is not this page's fault.
 		if w, err = p.start(ctx); err == nil {
 			answer, err = w.do(ctx, job, source)
 		}
@@ -89,7 +108,7 @@ func (p *Pool) Do(ctx context.Context, job *Job, source string) (*Answer, error)
 	if err != nil {
 		return nil, err
 	}
-	p.release(w, len(source) < bigPage)
+	p.release(w, need(source) <= ordinary)
 	return answer.check()
 }
 
@@ -216,8 +235,13 @@ func (w *process) do(ctx context.Context, job *Job, source string) (*Answer, err
 	case w.cmd.ProcessState.ExitCode() == memoryExit, strings.Contains(w.stderr.String(), "out of memory"):
 		return nil, fault.New(fault.TooLarge, "the page needs more memory than one page may take")
 	}
+	if s, ok := w.cmd.ProcessState.Sys().(syscall.WaitStatus); ok && s.Signaled() && s.Signal() == syscall.SIGKILL {
+		return nil, fmt.Errorf("%w: %w", errKilled, err)
+	}
 	return nil, fmt.Errorf("the page worker stopped: %w, %v: %s", err, w.cmd.ProcessState, w.stderr.line())
 }
+
+var errKilled = errors.New("the page worker was killed")
 
 // kill ends the process, if it has not ended by itself, and waits for that.
 func (w *process) kill() {

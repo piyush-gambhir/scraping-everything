@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -26,6 +27,16 @@ func TestMain(m *testing.M) {
 	}
 	limitMemory()
 	serve(os.Stdin, os.Stdout, func(job *Job, source string) *Answer {
+		if strings.HasPrefix(source, "slow") {
+			time.Sleep(300 * time.Millisecond)
+			return &Answer{}
+		}
+		if at, ok := strings.CutPrefix(source, "killed the first time, "); ok {
+			if os.Mkdir(at, 0o700) == nil {
+				syscall.Kill(os.Getpid(), syscall.SIGKILL)
+			}
+			return &Answer{Model: "done"}
+		}
 		switch source {
 		case "loop":
 			for i := 0; ; i++ {
@@ -58,11 +69,21 @@ func TestMain(m *testing.M) {
 
 func newPool(t *testing.T) *Pool {
 	t.Helper()
-	p, err := NewPool([]string{os.Args[0], "worker"}, 2)
+	p, err := NewPool([]string{os.Args[0], "worker"}, 2, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(p.Close)
+	return p
+}
+
+// inProcess does the work here.
+func inProcess(t *testing.T) *Pool {
+	t.Helper()
+	p, err := NewPool(nil, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return p
 }
 
@@ -75,14 +96,15 @@ const plain = `<title>T</title><h1>Bakery</h1><p>Fresh bread <a href="/x">every 
 	<script type="application/ld+json">{"@type":"Thing","n":1234567890123456789}</script>`
 
 func TestAnswersAreTheSameInAProcess(t *testing.T) {
-	there, here := newPool(t), &Pool{}
+	there := newPool(t)
+	here := inProcess(t)
 	j := job(Markdown, Text, HTML, Links, Images, Metadata, StructuredData, Forms, Tables)
 	j.MainContent, j.Follow, j.ForModel, j.Selectors = true, true, 1000, map[string]string{"h": "h1", "none": "h6"}
-	a, err := there.Do(t.Context(), j, plain)
+	a, err := there.Do(t.Context(), t, j, plain)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := here.Do(t.Context(), j, plain)
+	b, err := here.Do(t.Context(), t, j, plain)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,13 +133,13 @@ func TestNothingOutlivesTheDeadline(t *testing.T) {
 	for range 2 {
 		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 		start := time.Now()
-		_, err := p.Do(ctx, job(), "loop")
+		_, err := p.Do(ctx, t, job(), "loop")
 		cancel()
 		if err != context.DeadlineExceeded || time.Since(start) > time.Second {
 			t.Errorf("got %v after %v", err, time.Since(start))
 		}
 	}
-	if _, err := p.Do(t.Context(), job(Markdown), plain); err != nil {
+	if _, err := p.Do(t.Context(), t, job(Markdown), plain); err != nil {
 		t.Errorf("the next page: %v", err)
 	}
 	p.Close()
@@ -148,24 +170,24 @@ func TestBadWork(t *testing.T) {
 		"memory": fault.TooLarge, "at once": fault.TooLarge, "long": fault.TooLarge, "stack": fault.Internal, "exit": fault.Internal,
 	} {
 		start := time.Now()
-		_, err := p.Do(t.Context(), job(), source)
+		_, err := p.Do(t.Context(), t, job(), source)
 		if err == nil || fault.From(err, fault.Internal).Code != want {
 			t.Errorf("%s: got %v, want %s", source, err, want)
 		}
 		t.Logf("%s: %v after %v", source, err, time.Since(start))
 	}
-	if _, err := p.Do(t.Context(), job(Markdown), plain); err != nil {
+	if _, err := p.Do(t.Context(), t, job(Markdown), plain); err != nil {
 		t.Errorf("the next page: %v", err)
 	}
 }
 
 func TestWorkersAreUsedAgain(t *testing.T) {
 	p := newPool(t)
-	first, err := p.Do(t.Context(), job(), "environment")
+	first, err := p.Do(t.Context(), t, job(), "environment")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := p.Do(t.Context(), job(), "environment")
+	second, err := p.Do(t.Context(), t, job(), "environment")
 	if err != nil || first.Model != second.Model {
 		t.Errorf("got %q and %q, %v", first.Model, second.Model, err)
 	}
@@ -176,14 +198,14 @@ func TestWorkersAreUsedAgain(t *testing.T) {
 		w.cmd.Process.Kill()
 	}
 	p.mu.Unlock()
-	if _, err := p.Do(t.Context(), job(), "environment"); err != nil {
+	if _, err := p.Do(t.Context(), t, job(), "environment"); err != nil {
 		t.Errorf("after they died: %v", err)
 	}
 }
 
 func TestWorkerGetsNoSecrets(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "s3cret")
-	a, err := newPool(t).Do(t.Context(), job(), "environment")
+	a, err := newPool(t).Do(t.Context(), t, job(), "environment")
 	if err != nil || !strings.HasPrefix(a.Model, "GOMAXPROCS=2 GOTRACEBACK=none ") {
 		t.Errorf("the worker has %q, %v", a.Model, err)
 	}
@@ -217,11 +239,11 @@ func TestWorkerEndsWithoutUs(t *testing.T) {
 
 func TestOtherPrograms(t *testing.T) {
 	for _, command := range []string{"/bin/echo", "/usr/bin/true"} {
-		p, err := NewPool([]string{command, "a longer text than a worker says at the start"}, 1)
+		p, err := NewPool([]string{command, "a longer text than a worker says at the start"}, 1, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := p.Do(t.Context(), job(), plain); err == nil || !strings.Contains(err.Error(), "not a page worker") {
+		if _, err := p.Do(t.Context(), t, job(), plain); err == nil || !strings.Contains(err.Error(), "not a page worker") {
 			t.Errorf("%s: got %v", command, err)
 		}
 		p.Close()
@@ -242,8 +264,8 @@ func TestAddressesKeepTheirBytes(t *testing.T) {
 		}
 		j := job(Links, Forms)
 		j.Requested, j.URL = u, u
-		for name, p := range map[string]*Pool{"in a process": newPool(t), "here": {}} {
-			a, err := p.Do(t.Context(), j, `<a href="brot.html">Brot</a><form action="brot.html">`)
+		for name, p := range map[string]*Pool{"in a process": newPool(t), "here": inProcess(t)} {
+			a, err := p.Do(t.Context(), t, j, `<a href="brot.html">Brot</a><form action="brot.html">`)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -315,7 +337,7 @@ func TestLongPagesAreCut(t *testing.T) {
 	} {
 		j := job(Markdown)
 		j.MaxAnswer = tc.max
-		a, err := p.Do(t.Context(), j, tc.source)
+		a, err := p.Do(t.Context(), t, j, tc.source)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -328,5 +350,52 @@ func TestLongPagesAreCut(t *testing.T) {
 		if a.Refusal != nil || a.Cut != tc.cut || !strings.HasPrefix(*a.Content.Markdown, "# Start\n") {
 			t.Errorf("%s: got %v, cut %v", name, a.Refusal, a.Cut)
 		}
+	}
+}
+
+// TestLargePagesTakeTurns gives the pool more large pages at once than there is memory for.
+func TestLargePagesTakeTurns(t *testing.T) {
+	p := newPool(t)
+	large := "slow" + strings.Repeat("<a>x</a>", 200_000)
+	if n := need(large); n < maxMemory/2 || n > maxMemory {
+		t.Fatalf("a page with %d tags needs %d MB", 400_000, n>>20)
+	}
+	start := time.Now()
+	var all sync.WaitGroup
+	for i := range 6 {
+		all.Go(func() {
+			if _, err := p.Do(t.Context(), i, job(), large); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	for p.memory.Used() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	if _, err := p.Do(t.Context(), "somebody else", job(), "slow"); err != nil || p.memory.Used() == 0 {
+		t.Errorf("a small page came last, %v", err)
+	}
+	all.Wait()
+	if took := time.Since(start); took < 1800*time.Millisecond {
+		t.Errorf("six large pages took %v, so they were worked on at once", took)
+	}
+	if p.memory.Used() != 0 {
+		t.Errorf("%d bytes were not given back", p.memory.Used())
+	}
+}
+
+// TestAWorkerThatIsKilled is about a machine without memory, which ends a process that may have taken little.
+func TestAWorkerThatIsKilled(t *testing.T) {
+	p := newPool(t)
+	p.starts.Wait()
+	p.mu.Lock()
+	for _, w := range p.idle {
+		w.kill()
+	}
+	p.idle, p.starting = nil, true // so that the next one is new
+	p.mu.Unlock()
+	a, err := p.Do(t.Context(), t, job(), "killed the first time, "+t.TempDir()+"/x")
+	if err != nil || a.Model != "done" {
+		t.Errorf("got %+v, %v", a, err)
 	}
 }

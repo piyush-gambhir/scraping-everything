@@ -138,7 +138,9 @@ started with the argument `worker`. That is what makes `timeout_ms` and cancella
 - The child is killed when the read runs out of time, is cancelled or its caller leaves. It ends by itself
   when the program is gone, when its job is over time, and when it holds more than 1 GB. On Linux the
   system holds it to 2 GB as well, and picks it first if the machine runs out of memory. A page that
-  needs more is `too_large`.
+  needs more is `too_large`. If the system ends one for another reason, the work is done once more.
+- We estimate what a page needs from its length and its number of tags. Nearly every page needs 64 MB or less, and waits for nobody. The others
+  share 192 MB for each of `SCRAPE_CONCURRENCY`, and 1 GB at least. A page with 200,000 links takes 600 MB, so pages like that wait for each other.
 - It gets the page over a pipe. It has none of our environment, and its code opens no connections. Network
   and browsers stay in the parent.
 - On Linux the program finds itself through `/proc/self/exe`, so it can start workers also after an update has

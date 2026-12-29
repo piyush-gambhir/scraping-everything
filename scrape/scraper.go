@@ -158,7 +158,7 @@ func New(c Config) (*Scraper, error) {
 	}
 	var err error
 	// More workers than processors would only wait for each other.
-	if s.workers, err = worker.NewPool(c.Worker, min(c.Concurrency, runtime.GOMAXPROCS(0))); err != nil {
+	if s.workers, err = worker.NewPool(c.Worker, min(c.Concurrency, runtime.GOMAXPROCS(0)), int64(c.Concurrency)*workMemory); err != nil {
 		return nil, err
 	}
 	if s.browsers, err = browser.NewPool(c.Browsers, c.UserAgent); err != nil {

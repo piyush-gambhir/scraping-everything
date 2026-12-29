@@ -587,7 +587,7 @@ func (r *reading) try(ctx context.Context, engine Engine, route egress.Route, mo
 func (r *reading) inspect(ctx context.Context, d *document) error {
 	if d.html = isHTML(d.contentType); d.html {
 		var err error
-		if d.answer, err = r.s.workers.Do(ctx, r.job(d), d.source); err != nil {
+		if d.answer, err = r.s.workers.Do(ctx, r.who, r.job(d), d.source); err != nil {
 			return err
 		}
 		if d.answer.Refusal != nil {
@@ -733,7 +733,7 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 		job := r.job(d)
 		job.EvenShell = true
 		var err error
-		if d.answer, err = r.s.workers.Do(ctx, job, d.source); err != nil {
+		if d.answer, err = r.s.workers.Do(ctx, r.who, job, d.source); err != nil {
 			return err
 		}
 	}
