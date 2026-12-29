@@ -184,6 +184,8 @@ func TestRefusal(t *testing.T) {
 		"cloudflare page":      {source: `<title>Just a moment...</title><script src="/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1"></script>`, status: 200, want: fault.Captcha},
 		"datadome":             {source: `<title>shop.example</title><script src="https://ct.captcha-delivery.com/c.js"></script><p>Please enable JS`, status: 403, want: fault.Captcha},
 		"recaptcha wall":       {source: `<title>Robot check</title><p>I'm not a robot</p><script src="https://www.google.com/recaptcha/api.js"></script>`, status: 200, want: fault.Captcha},
+		"imperva check":        {source: `<title>www.shop.example -</title><h1>www.shop.example -</h1><h2>Why am I seeing this page?</h2><p>The website you are visiting is protected and accelerated by Imperva. Imperva displays this page for you to verify that an actual human is the source of the traffic to this site.</p>`, status: 200, want: fault.Captcha},
+		"article on imperva":   {source: `<title>What it means to be protected and accelerated by Imperva</title>` + long, status: 200},
 		"plain 403":            {source: `<h1>403 Forbidden</h1>`, status: 403, want: fault.Blocked},
 		"403 without a page":   {status: 403, want: fault.Blocked},
 		"denied with 200":      {source: `<title>Access Denied</title><h1>Access Denied</h1><p>You don't have permission to access this server. Reference #18.</p>`, status: 200, want: fault.Blocked},

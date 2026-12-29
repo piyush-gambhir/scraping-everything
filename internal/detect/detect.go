@@ -41,6 +41,10 @@ func Shell(s page.Shape) bool {
 	return false
 }
 
+// SendsOn reports whether a page with a meta refresh to another address is only there to send the reader on.
+// Such a page often says so in a line, with a link for browsers that do not follow.
+func SendsOn(s page.Shape) bool { return utf8.RuneCountInString(s.Text) < 300 && s.Links < 5 }
+
 // Unfinished is Shell for a page from a browser. Its scripts have run, so a short page is a short page, and
 // many pages keep a few empty boxes for good. Another browser is only worth its time when there is next to
 // nothing.
@@ -56,8 +60,10 @@ var (
 	challengeSources = regexp.MustCompile(`captcha-delivery\.com|/cdn-cgi/challenge-platform/.*(orchestrate|h/[bg]/)|challenges\.cloudflare\.com|geo\.captcha|px-cloud\.net|px-captcha|awswaf\.com|token\.awswaf|_incapsula_resource|hcaptcha\.com|/recaptcha/|arkoselabs\.com|funcaptcha|perfdrive\.com|/sorry/index|friendlycaptcha`)
 	challengeTitle   = regexp.MustCompile(`(?i)^(just a moment|attention required|security check|are you (a )?(human|robot)|robot check|verify(ing)? (you are|that you|your|you're)|human verification|captcha|bot verification|checking your browser|one more step|please wait\.\.\.|ddos-guard|vercel security checkpoint|pardon our interruption)`)
 	challengeText    = regexp.MustCompile(`(?i)(verify|confirm|prove|make sure|check(ing)?)( that)? (you are|you're|you’re|if you are|your browser)\b.{0,40}\b(human|robot|bot|secure|before accessing)|complete the (captcha|security check)|enter the characters you see|unusual traffic from your|press (&|and) hold|i(’|'| a)m not a robot`)
-	refusalTitle     = regexp.MustCompile(`(?i)^(access (to this page has been )?denied|access restricted|403\b|forbidden\W*$|request (rejected|blocked)|blocked$|you have been blocked|error 10(05|06|09|10|15|20))|been blocked`)
-	refusalText      = regexp.MustCompile(`(?i)(access (to this (page|site|website) )?(is|has been|was) (denied|blocked|restricted)|you don(’|')t have permission to access|you have been blocked|your (ip|request|access) (address )?(has been|was|is) (blocked|denied)|request unsuccessful\. incapsula|the requested url was rejected|automated (access|requests|traffic)[^.]{0,60}(not allowed|prohibited|blocked|denied))`)
+	// wall is a robot check that names itself, so it needs no second sign.
+	wall         = regexp.MustCompile(`(?i)protected and accelerated by imperva|verify that an actual human is the source of the traffic`)
+	refusalTitle = regexp.MustCompile(`(?i)^(access (to this page has been )?denied|access restricted|403\b|forbidden\W*$|request (rejected|blocked)|blocked$|you have been blocked|error 10(05|06|09|10|15|20))|been blocked`)
+	refusalText  = regexp.MustCompile(`(?i)(access (to this (page|site|website) )?(is|has been|was) (denied|blocked|restricted)|you don(’|')t have permission to access|you have been blocked|your (ip|request|access) (address )?(has been|was|is) (blocked|denied)|request unsuccessful\. incapsula|the requested url was rejected|automated (access|requests|traffic)[^.]{0,60}(not allowed|prohibited|blocked|denied))`)
 	// These say nothing by themselves. Job adverts and spare parts have reference numbers too.
 	refusalSign = regexp.MustCompile(`(?i)\bray id\b|\breference (#|id|no)|not (allowed|permitted|authori[sz]ed) to (view|access|visit|see)`)
 	// bareRefusal is a page with nothing but the refusal, and maybe the name of the server.
@@ -184,6 +190,9 @@ func isShort(s page.Shape) bool { return len(s.Text) < maxRefusalText && s.Links
 func isChallenge(s page.Shape, status int) bool {
 	if !isShort(s) {
 		return false
+	}
+	if wall.MatchString(s.Text) {
+		return true
 	}
 	signs := 0
 	if challengeTitle.MatchString(s.Title) {
