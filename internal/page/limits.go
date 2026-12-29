@@ -140,7 +140,7 @@ func limit(root *html.Node, base *url.URL) error {
 				n.Data, n.DataAtom = "span", atom.Span
 			}
 		}
-		if nodes > maxNodes || work > maxWork {
+		if nodes > maxNodes || work > maxWork || depth > maxDepth && n.Type == html.ElementNode {
 			return false
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {

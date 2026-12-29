@@ -132,6 +132,7 @@ func do(job *Job, source string) (answer *Answer) {
 		Refusal: detect.Refusal(job.Status, job.Header, &shape),
 		Shell:   shell(shape) || shape.Text == "" && p.Refresh() != "", EmptyRoot: shape.EmptyRoot,
 		Characters: utf8.RuneCountInString(shape.Text), Hidden: shape.Hidden, Links: shape.Links, Images: shape.Images,
+		Cut:     p.Truncated,
 		Missing: p.Lacks(job.Contains, job.Has),
 	}
 	if answer.Refusal != nil {

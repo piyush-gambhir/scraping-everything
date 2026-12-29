@@ -115,7 +115,9 @@ func (p *Pool) take(ctx context.Context, e *Engine) (*process, error) {
 
 // release takes a browser back. One that is worn out or broken is ended.
 func (p *Pool) release(b *process, healthy bool) {
-	defer b.slot.Leave()
+	slot := b.slot
+	b.slot = nil
+	defer slot.Leave()
 	b.pages++
 	p.mu.Lock()
 	keep := healthy && b.alive() && b.pages < pagesPerProcess && !p.closed

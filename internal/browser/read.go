@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -153,7 +154,8 @@ type tab struct {
 // asking is a request that has no answer yet.
 type asking struct {
 	since time.Time
-	data  bool // that can change what the page says
+	frame string // for a document request in a child frame
+	data  bool   // that can change what the page says
 }
 
 // longRequest is how long a request may stay open before nobody waits for it any more.
@@ -272,6 +274,9 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 			Headers  map[string]string `json:"headers"`
 			MimeType string            `json:"mimeType"`
 		} `json:"response"`
+		ErrorText     string `json:"errorText"`
+		BlockedReason string `json:"blockedReason"`
+		Canceled      bool   `json:"canceled"`
 	}
 	switch method {
 	case "Fetch.requestPaused":
@@ -332,10 +337,23 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 		// What we do not download brings no text, and counters never stop.
 		if u, err := url.Parse(e.Request.URL); err == nil && t.wants(u, e.Type) && e.Type != "Image" && e.Type != "Font" {
 			t.changed = time.Now()
-			t.loading[id] = asking{t.changed, slices.Contains([]string{"XHR", "Fetch", "Script", "Document"}, e.Type)}
+			r := asking{since: t.changed, data: slices.Contains([]string{"XHR", "Fetch", "Script", "Document"}, e.Type)}
+			if e.Type == "Document" && e.FrameID != t.targetID {
+				r.frame = e.FrameID
+				delete(t.asked.failed, e.FrameID)
+			}
+			t.loading[id] = r
 		}
 	case "Network.loadingFinished", "Network.loadingFailed":
-		if _, ok := t.loading[id]; ok {
+		if r, ok := t.loading[id]; ok {
+			// What the browser or the site has forbidden, will be forbidden the next time too.
+			again := !e.Canceled && e.BlockedReason == "" && !strings.HasPrefix(e.ErrorText, "net::ERR_BLOCKED_BY_")
+			if method == "Network.loadingFailed" && again && r.frame != "" && len(t.asked.failed) < maxOwners {
+				if t.asked.failed == nil {
+					t.asked.failed = map[string]bool{}
+				}
+				t.asked.failed[r.frame] = true
+			}
 			delete(t.loading, id)
 			t.changed = time.Now()
 		}
@@ -806,6 +824,7 @@ var findHidden = `const read = (type, name) => { const get = Object.getOwnProper
 	const addFrame = e => {
 		const box = Element.prototype.getBoundingClientRect.call(e);
 		if (box.width < 50 || box.height < 30 || box.right <= 0 || !Element.prototype.checkVisibility.call(e, {checkOpacity: true, checkVisibilityCSS: true})) return;
+		if (frames.length >= frameLimit) { framesCut = true; return }
 		frames.push(e);
 		labels.push(["id", "name", "title", "class"].map(n => attribute(e, n)).join(" ").slice(0, 500));
 	};
@@ -854,7 +873,10 @@ var findHidden = `const read = (type, name) => { const get = Object.getOwnProper
 		else if (!without.has(name(e))) return visit(e, above);
 		return false;
 	};
-	if (body) for (const c of children(body)) if (type(c) === 1) enter(c, true);
+	// Many pages hide the body itself until their scripts have run. In a frame, it is one more thing to hide. Its size says
+	// nothing, because a body that cuts off what is in it does so at the edge of the window.
+	if (body && self !== top && off(body, getComputedStyle(body))) marks.set(body, "all");
+	else if (body) for (const c of children(body)) if (type(c) === 1) enter(c, true);
 `
 
 // copyPage writes what findHidden found into a copy of the page, with names that start with mark, and returns the
@@ -903,17 +925,28 @@ const copyPage = `const made = DOMImplementation.prototype.createHTMLDocument.ca
 			// Only a name that starts with a letter is one in HTML.
 			if (!/^[a-z]/i.test(read(Element, "tagName")(c))) c = instead(c, "div");
 			if (hidden) set(c, "-hidden", hidden);
-			if (numbers.has(e)) set(c, "-frame", numbers.get(e));
-			if (!root) continue;
-			if (root.slotAssignment === "manual") {
-				const parts = [...nodes(c)];
-				[...nodes(e)].forEach((n, i) => { if (!n.assignedSlot) parts[i].remove() });
+			if (numbers.has(e)) {
+				Element.prototype.removeAttribute.call(c, "srcdoc");
+				set(c, "-frame", numbers.get(e));
 			}
+			if (!root) continue;
 			const shadow = made.createElement("template");
 			shadow.setAttribute("shadowrootmode", "open");
 			set(shadow, "-root", "");
 			for (const n of nodes(root)) shadow.content.append(made.importNode(n, true));
+			const slots = all(shadow.content, "slot"); // write may move some of them
 			write(root, shadow.content);
+			if (root.slotAssignment === "manual") {
+				// Put each assignment in the copied slot as its fallback, in the order the browser gives it.
+				const light = nodes(c), parts = new Map([...nodes(e)].map((n, i) => [n, light[i]]));
+				c.replaceChildren();
+				all(root, "slot").forEach((slot, i) => {
+					if (!isHTML(slot)) return;
+					const given = HTMLSlotElement.prototype.assignedNodes.call(slot);
+					if (given.length) slots[i].replaceChildren();
+					for (const n of given) slots[i].append(parts.get(n));
+				});
+			}
 			c.prepend(shadow);
 		}
 		return settle(to);
@@ -927,14 +960,15 @@ func (t *tab) snapshot(ctx context.Context, session, frame string) (*document, e
 	limit, _ := json.Marshal(t.request.MaxBytes)
 	var d document
 	world, err := t.evaluateIn(ctx, session, frame, `const mark = "`+string(t.mark)+`", e = doc("documentElement"), max = `+string(limit)+`;
-		let h = "", marked = false, seen = [], names = [];
+		const frameLimit = `+strconv.Itoa(maxFrames-t.frames.marked)+`;
+		let h = "", marked = false, seen = [], names = [], framesCut = false;
 		try {
 			`+findHidden+copyPage+`
 			if (e) h = copied(e);
 			seen = frames; names = labels; marked = true;
 		} catch { if (e) h = Object.getOwnPropertyDescriptor(Element.prototype, "outerHTML").get.call(e) }
 		self.scrapeFrames = seen;
-		return {html: h.slice(0, max), marked, truncated: h.length > max, url: location.href, base: Object.getOwnPropertyDescriptor(Node.prototype, "baseURI").get.call(document),
+		return {html: h.slice(0, max), marked, truncated: framesCut || h.length > max, url: location.href, base: Object.getOwnPropertyDescriptor(Node.prototype, "baseURI").get.call(document),
 			frames: names, width: Math.floor(e ? e.scrollWidth : 0), height: Math.floor(e ? e.scrollHeight : 0)}`, &d)
 	if err != nil {
 		return nil, err
@@ -943,6 +977,7 @@ func (t *tab) snapshot(ctx context.Context, session, frame string) (*document, e
 		// The browser counts characters, and we count bytes.
 		d.HTML, d.Truncated = strings.ToValidUTF8(d.HTML[:t.request.MaxBytes], ""), true
 	}
+	t.frames.marked += len(d.Frames)
 	d.world = world
 	return &d, nil
 }

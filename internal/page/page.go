@@ -17,8 +17,9 @@ import (
 
 // Page is a parsed HTML document.
 type Page struct {
-	doc  *goquery.Document
-	base *url.URL
+	Truncated bool
+	doc       *goquery.Document
+	base      *url.URL
 }
 
 // Metadata describes a page.
@@ -116,6 +117,7 @@ func ParseRendered(source string, at *url.URL, mark Mark) (*Page, error) {
 	if err := parts.compose(root, p.base, 0); err != nil {
 		return nil, err
 	}
+	p.Truncated = parts.cut
 	// Menus often have no white space between links, only styles that keep them apart.
 	p.doc.Find("a + a, a + button, button + a, button + button, label + label").Each(func(_ int, s *goquery.Selection) {
 		if n := s.Get(0); n.PrevSibling != nil && n.PrevSibling.Type == html.ElementNode {
@@ -553,11 +555,14 @@ func (p *Page) Lacks(texts, selectors []string) []string {
 	}
 	for _, selector := range selectors {
 		found := p.doc.Find(selector).FilterFunction(func(_ int, s *goquery.Selection) bool {
-			if s.Closest("["+HiddenMark+"]").Length() > 0 {
+			const hidden = "[" + HiddenMark + "]:not([" + HiddenMark + "=" + HiddenText + "])"
+			if s.Closest(hidden).Length() > 0 {
 				return false
 			}
 			const things = "img, picture, video, iframe, input, select, textarea, meta[content]"
-			return s.Is(things) || hasText(0, s) || s.Find(things).Length() > 0
+			return s.Is(things) || visibleText(s) != "" || s.Find(things).FilterFunction(func(_ int, child *goquery.Selection) bool {
+				return child.Closest(hidden).Length() == 0
+			}).Length() > 0
 		})
 		if found.Length() == 0 {
 			missing = append(missing, selector)

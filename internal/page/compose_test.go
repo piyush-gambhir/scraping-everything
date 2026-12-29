@@ -90,3 +90,46 @@ func TestHostileParts(t *testing.T) {
 		}
 	}
 }
+
+func TestFrameBodyVisibility(t *testing.T) {
+	for mark, source := range map[Mark]string{
+		"":  `<p>now</p><iframe srcdoc="<body hidden><p>old</p></body>"></iframe>`,
+		"m": `<body><p>now</p><iframe m-frame="<body m-hidden=all><p>old</p></body>"></iframe></body>`,
+	} {
+		p, err := ParseRendered(source, &url.URL{}, mark)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := p.Content(false).Text(); got != "now" {
+			t.Errorf("%q: %q", mark, got)
+		}
+	}
+	// A name on the body of a frame is not one of the page.
+	p, err := Parse(`<main><p>now</p><iframe srcdoc="<body class=footer id=x><p>and then</p></body>"></iframe></main>`, &url.URL{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Content(true).HTML(); strings.Contains(got, "footer") || !strings.Contains(got, "and then") {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestVisibleExpectations(t *testing.T) {
+	p, err := Parse(`<div id="price"><span hidden>$9</span></div><div id="photo"><span hidden><img></span></div><div style="font-size:0">hidden<span style="font-size:16px">shown</span></div>`, &url.URL{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Lacks(nil, []string{"#price", "#photo", "div > span[style]"}); strings.Join(got, ",") != "#price,#photo" {
+		t.Errorf("missing %v", got)
+	}
+	if got := p.Select("#price"); len(got) != 1 || got[0] != "$9" {
+		t.Errorf("selectors: %v", got)
+	}
+}
+
+func TestComposedDepth(t *testing.T) {
+	deep := strings.Repeat("<div>", 300)
+	if _, err := Parse(deep+`<iframe srcdoc="`+deep+`x"></iframe>`, &url.URL{}); err != errTooMuch {
+		t.Errorf("got %v", err)
+	}
+}

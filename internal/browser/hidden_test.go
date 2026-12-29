@@ -18,6 +18,7 @@ func TestPagesCannotTouchTheMarks(t *testing.T) {
 	const script = `<p id=no class=h>no</p><script>const no = document.getElementById('no'), put = (e, ...parts) => { e.append(...parts); return e },
 		make = (name, ...parts) => put(document.createElement(name), ...parts), hidden = e => { e.className = 'h'; return e };`
 	pages := map[string]string{
+		"a hidden frame body":     `<iframe srcdoc="<body hidden><p>no</p></body>"></iframe>`,
 		"a slot that is none":     `<math><slot></slot></math><p class=h>no</p>`,
 		"an element that watches": `<x-w class=h>no</x-w><script>customElements.define('x-w', class extends HTMLElement { static observedAttributes = ['data-scrape-hidden']; attributeChangedCallback(n, o, v) { if (v) this.removeAttribute(n) } })</script>`,
 		"an observer":             script + `new MutationObserver(l => l.forEach(m => { no.className = 'h'; no.removeAttribute(m.attributeName) })).observe(no, {attributes: true})</script>`,
@@ -25,6 +26,13 @@ func TestPagesCannotTouchTheMarks(t *testing.T) {
 		"a mark on what is seen":  `<p data-scrape-hidden=all>yes</p>`,
 		"a frame of its own":      `<iframe id=f src="/x" style="display:none"></iframe><script>f.setAttributeNS(null, 'DATA-SCRAPE-FRAME', '<p>no</p>')</script>`,
 		"a dead shadow root":      `<div id=d></div><script>d.innerHTML = '<template shadowrootmode=open>no</template>yes'</script>`,
+		"a named slot in reverse": `<div id=d><b id=yes>es</b><b>y</b>no</div><script>const r=d.attachShadow({mode:"open",slotAssignment:"manual"});
+			r.innerHTML="<slot name=word>no</slot>";r.firstChild.assign(d.children[1],d.children[0])</script>`,
+		"slots by hand in another": `<div id=d><b id=yes>yes</b>no</div><script>const r=d.attachShadow({mode:"open",slotAssignment:"manual"});
+			r.innerHTML="<p id=i><slot></slot></p><slot id=last></slot>";const i=r.getElementById("i").attachShadow({mode:"open",slotAssignment:"manual"});
+			i.innerHTML="<slot></slot>";i.firstChild.assign(r.querySelector("slot"));r.querySelector("slot").assign(yes);
+			const p=document.createElement("p");p.className="h";p.textContent="no";document.body.append(p)</script>`,
+		"a frame that cuts off": `<iframe srcdoc="<body style='overflow:hidden;height:0;margin:0'><p style='position:absolute'>yes</p></body>" width=300 height=200></iframe>`,
 		"a slot given by hand": `<div id=d>no</div><script>const r = d.attachShadow({mode: 'open', slotAssignment: 'manual'}); r.innerHTML = '<slot></slot>'
 			const b = document.createElement('b'); b.textContent = 'yes'; d.append(b); r.firstChild.assign(b)</script>`,
 		"a paragraph in one":   script + `document.body.append(hidden(make('p', make('div', 'no'))))</script>`,
