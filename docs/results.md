@@ -37,6 +37,7 @@ Check `ok` first. It says whether the page was read.
 | `truncated` | Not all of the page is here: it was longer than `max_bytes`, had more in it than the engine takes on, or the server stopped in the middle |
 | `cached` | This is a copy from memory |
 | `content_hash` | Stands for the text of the content. See [below](#see-if-a-page-changed) |
+| `etag`, `last_modified` | How the site names this version of the page, if it does |
 | `unchanged` | The page is as you know it, so its content is left out |
 | `warnings` | What may be wrong with the content |
 | `attempts` | Every try, in order |
@@ -70,6 +71,18 @@ If the text is still the same, `ok` and `unchanged` are both `true`, and there i
 - A clock, a visitor counter or "3 minutes ago" changes it each time. Watch only what matters: send `selectors` for it and `"formats": []`.
 - **Read the page once more before you act on a change.** A site may show a test version for a moment, or only half a page.
 - After an update of the engine, a hash can change once although the page did not.
+
+### Let the site say it
+
+Some sites can tell that nothing is new without sending the page. Send back `etag` and `last_modified` as well, if the result had them:
+
+```json
+{ "url": "https://example.com/pricing", "etag": "\"a1b2\"", "last_modified": "Mon, 28 Dec 2026 10:00:00 GMT", "if_hash": "5f2b1c0e9a7d4836b1e0c4f7a2d95e38" }
+```
+
+If the site answers "not modified", `unchanged` is `true` and `status` is 304. Keep the `content_hash` that you have, because this result has none. If the site sends the page, that does not mean that it changed. `if_hash` tells you.
+
+Use them with the same options as before, and with `final_url` if the page redirects to another site. They only work with a plain download, so pages that need a browser have none.
 
 In a batch or crawl, compare the `content_hash` of each line yourself.
 

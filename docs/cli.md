@@ -99,6 +99,7 @@ These work with `fetch`, `extract`, `crawl` and `batch`. They do the same as the
 | `--max-bytes N` | How much of a page to read |
 | `--max-age TIME` | Accept a copy from memory up to this old |
 | `--if-hash HASH` | For `fetch` and `extract`: print nothing if the page still has this [`content_hash`](results.md#see-if-a-page-changed) |
+| `--etag TAG`, `--last-modified DATE` | For `fetch` and `extract`: print nothing if [the site says](results.md#let-the-site-say-it) that nothing is new |
 
 ## Settings
 

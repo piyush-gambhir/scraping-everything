@@ -40,7 +40,7 @@ func cacheKey(r *reading) string {
 		return ""
 	}
 	req := r.req
-	req.MaxAgeMS, req.TimeoutMS, req.IfHash = 0, 0, ""
+	req.MaxAgeMS, req.TimeoutMS, req.IfHash, req.ETag, req.LastModified = 0, 0, "", "", ""
 	key, err := json.Marshal([]any{req, r.how.links, r.how.model})
 	if err != nil {
 		return ""
@@ -101,7 +101,7 @@ func (p *cachedPage) fill(r *reading) bool {
 
 func (c *cache) put(r *reading) {
 	key := cacheKey(r)
-	if c.max <= 0 || key == "" {
+	if c.max <= 0 || key == "" || r.noStore || r.result.Unchanged {
 		return
 	}
 	raw, err := json.Marshal(r.result)

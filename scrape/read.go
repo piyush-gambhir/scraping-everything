@@ -47,6 +47,7 @@ type reading struct {
 	started time.Time
 	result  *Result
 	kept
+	noStore bool // the site does not want the page to be kept
 
 	proxyBytes atomic.Int64
 
@@ -101,6 +102,8 @@ type document struct {
 	screenshot  string
 	// missing is what the caller expects and the document lacks.
 	missing []string
+	// unchanged is true when the site says that the caller knows this version. Then there is no source.
+	unchanged bool
 	// answer is what the page holds, if it is HTML or a PDF.
 	answer *worker.Answer
 }
@@ -117,7 +120,7 @@ func (d *document) score() (seen, all int) {
 func (d *document) shell() bool { return d.html && d.answer.Shell }
 
 // wanting reports whether a browser is likely to bring something that is not here.
-func (d *document) wanting() bool { return !d.pdf && (d.shell() || len(d.missing) > 0) }
+func (d *document) wanting() bool { return !d.pdf && !d.unchanged && (d.shell() || len(d.missing) > 0) }
 
 // betterThan compares two versions of one page. The first thing that counts is what the caller expects.
 func (d *document) betterThan(other *document) bool {
@@ -181,12 +184,15 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 // compare leaves out the content if the caller has it.
 func (r *reading) compare() {
 	old := r.result
-	if !old.OK || r.req.IfHash == "" || old.ContentHash != r.req.IfHash {
+	same := r.req.IfHash != "" && old.ContentHash == r.req.IfHash ||
+		old.Cached && r.req.ETag != "" && old.ETag == r.req.ETag // the site would say so
+	if !old.OK || !same {
 		return
 	}
 	r.result = &Result{
 		OK: true, URL: old.URL, FinalURL: old.FinalURL, Status: old.Status, ContentType: old.ContentType, Engine: old.Engine,
-		FetchedAt: old.FetchedAt, Truncated: old.Truncated, Cached: old.Cached, ContentHash: old.ContentHash, Unchanged: true,
+		FetchedAt: old.FetchedAt, Truncated: old.Truncated, Cached: old.Cached, ContentHash: old.ContentHash,
+		ETag: old.ETag, LastModified: old.LastModified, Unchanged: true,
 		Warnings: []Warning{}, Attempts: old.Attempts, Usage: old.Usage,
 	}
 	r.kept = kept{}
@@ -605,6 +611,9 @@ func (r *reading) try(ctx context.Context, engine Engine, route egress.Route, mo
 // inspect checks that the document is the page and not a refusal. If it is a page to keep, it also
 // takes the content, so that a page is parsed once.
 func (r *reading) inspect(ctx context.Context, d *document) error {
+	if d.unchanged {
+		return nil
+	}
 	d.html, d.pdf = isHTML(d.contentType), d.contentType == pdfType
 	if d.pdf {
 		if refusal := detect.Refusal(r.url, d.url, d.status, d.header, nil); refusal != nil {
@@ -663,7 +672,7 @@ func (r *reading) job(d *document) *worker.Job {
 
 func (r *reading) download(ctx context.Context, route egress.Route) (*document, int64, error) {
 	resp, err := r.s.get(ctx, fetch.Request{
-		URL: r.url, Headers: r.req.Headers, MaxBytes: r.req.MaxBytes, Route: route, Accept: r.accept,
+		URL: r.url, Headers: r.req.conditions(), MaxBytes: r.req.MaxBytes, Route: route, Accept: r.accept,
 		OnRedirect: func(ctx context.Context, to *url.URL) error { return r.follow(ctx, to, route) },
 	})
 	if resp == nil {
@@ -672,6 +681,10 @@ func (r *reading) download(ctx context.Context, route egress.Route) (*document, 
 	doc := &document{
 		url: resp.URL, status: resp.Status, header: resp.Header, truncated: resp.Truncated,
 		contentType: mediaType(resp.Header.Get("Content-Type"), resp.Body),
+	}
+	if asked := r.req.conditions(); resp.Status == http.StatusNotModified && fetch.SameOrigin(resp.URL, r.url) &&
+		(asked["If-None-Match"] != "" || asked["If-Modified-Since"] != "") {
+		doc.unchanged, doc.contentType = true, ""
 	}
 	if err == nil && doc.contentType == pdfType {
 		doc.source = string(resp.Body)
@@ -772,9 +785,22 @@ func accept(contentType string) error {
 func (r *reading) fill(ctx context.Context, d *document) error {
 	out := r.result
 	out.FinalURL, out.Status, out.ContentType, out.Engine, out.Truncated = d.url.String(), d.status, d.contentType, d.engine, d.truncated
+	r.noStore = strings.Contains(strings.ToLower(strings.Join(d.header.Values("Cache-Control"), ",")), "no-store")
+	if d.unchanged {
+		out.Unchanged = true
+		out.ETag = cmp.Or(d.header.Get("ETag"), r.req.ETag)
+		out.LastModified = cmp.Or(d.header.Get("Last-Modified"), r.req.LastModified)
+		return nil
+	}
 	if d.empty() {
 		return fault.New(fault.EmptyPage, "the page has nothing to read")
 	}
+	defer func() {
+		// They stand for what was downloaded. Whoever has less than the whole page should not send them back.
+		if d.engine == HTTP && !d.shell() && !r.result.Truncated && len(d.missing) == 0 {
+			r.result.ETag, r.result.LastModified = d.header.Get("ETag"), d.header.Get("Last-Modified")
+		}
+	}()
 	if d.answer == nil {
 		if r.fillText(d); r.weight() > r.req.maxAnswer() {
 			r.result = &Result{URL: out.URL, FetchedAt: out.FetchedAt, Warnings: out.Warnings, Attempts: out.Attempts, Usage: out.Usage,

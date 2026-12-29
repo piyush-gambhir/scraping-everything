@@ -279,6 +279,7 @@ images do. They pin its version with a SHA-256, and the program works without it
 | `max_bytes` | `5000000` | Up to 20000000 per page. A longer page is cut and marked `truncated`, and so is one with more parts than we take on; longer JSON or a longer PDF is `too_large` |
 | `max_age_ms` | `0` | Accept an in-memory copy up to this old |
 | `if_hash` | none | The `content_hash` of an earlier result. If the page still has it, the answer is `unchanged`. For scrape and extract only |
+| `etag`, `last_modified` | none | The same fields of an earlier result, for the site to say whether there is something new. For scrape and extract only, and for a plain read: a request that needs a browser cannot have them |
 
 ## Result
 
@@ -286,7 +287,7 @@ images do. They pin its version with a SHA-256, and the program works without it
       "ok": true,
       "url": "...", "final_url": "...", "status": 200, "content_type": "text/html",
       "engine": "http", "fetched_at": "RFC 3339", "truncated": false, "cached": false,
-      "content_hash": "0f3a...", "unchanged": false,
+      "content_hash": "0f3a...", "etag": "...", "last_modified": "...", "unchanged": false,
       "markdown": "...", "metadata": {...}, ...only the formats asked for...
       "warnings": [],
       "attempts": [{"engine":"http","proxied":false,"status":200,"outcome":"ok","duration_ms":120,"bytes":48211}],
@@ -311,6 +312,18 @@ We keep nothing about earlier reads: the caller keeps the `content_hash` and sen
 - `unchanged: true` comes with `ok: true`, no content and no warnings. `extract` does not ask the model then, and `data` is null. A page that is `incomplete` is never `unchanged`.
 - Without any text there is no hash. For a page that was `truncated`, it stands for the part that was read.
 - Another hash means that this read was different. Read a second time before you act on it: a site can answer with a test version, another language or half a page.
+
+A site can also say it itself, and save the download. `etag` and `last_modified` go to it as `If-None-Match` and `If-Modified-Since`.
+
+- A 304 is `ok: true`, `unchanged: true` and `status: 304`, without content, `content_hash` or a browser. It is the site's word, and nothing of the page was looked at, `expect` included.
+  A 304 that nobody asked for is `http_error`.
+- A 200 says nothing: many servers send one for the same page. The content is there, and `if_hash` can still show that it is the same.
+- They go to the scheme, host and port in `url` only, like `headers`. If the site redirects to another, use `final_url` next time.
+- A result has them only if a plain read brought the whole page. A page that needed a browser, was `truncated` or is `incomplete` has none: its HTML can stay the
+  same while what a visitor sees does not, or the rest would never come.
+- They do not depend on the options. With other `formats`, leave them out.
+
+A page with `Cache-Control: no-store` is never kept in memory for `max_age_ms`.
 
 A page that cannot be read is still HTTP 200 with `ok: false` and
 `error: {code, message, retryable, retry_after_ms, missing}`, the last two only if the site named a time and

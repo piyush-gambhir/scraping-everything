@@ -93,8 +93,8 @@ export class ScrapeClient {
   }
 
   /**
-   * Reads one page. A page that cannot be read comes back with `ok: false`. With `if_hash`, one that is
-   * still the same comes back with `unchanged: true` and without content.
+   * Reads one page. A page that cannot be read comes back with `ok: false`. With `if_hash`,
+   * `etag` or `last_modified`, one that is still the same comes back with `unchanged: true` and without content.
    */
   scrape<const F extends readonly Format[] = DefaultFormats>(
     request: FreshRequest<F>,

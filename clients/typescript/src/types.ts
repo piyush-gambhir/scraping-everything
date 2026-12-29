@@ -94,11 +94,19 @@ export interface ScrapeRequest<
    * `unchanged` and has no content.
    */
   if_hash?: string;
+  /** The `etag` of an earlier result, for the site to say whether there is something new. Not with a browser. */
+  etag?: string;
+  /** The `last_modified` of an earlier result. Works like `etag`. */
+  last_modified?: string;
 }
 
 /** A request without anything from an earlier result. It never comes back `unchanged`. */
 export type FreshRequest<F extends readonly Format[] = readonly Format[]> =
-  ScrapeRequest<F> & { if_hash?: undefined };
+  ScrapeRequest<F> & {
+    if_hash?: undefined;
+    etag?: undefined;
+    last_modified?: undefined;
+  };
 
 export interface Attempt {
   engine: Engine;
@@ -149,6 +157,9 @@ interface ResultBase {
   cached: boolean;
   /** Stands for the text of the content. Missing if there is none. */
   content_hash?: string;
+  /** How the site names this version of the page. Only from a plain read of the whole page. */
+  etag?: string;
+  last_modified?: string;
   /** What may be wrong with the content. */
   warnings: Warning[];
   attempts: Attempt[];

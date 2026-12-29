@@ -52,6 +52,14 @@
             "type": "string",
             "description": "Stands for the text of the content. The same options and the same text give the same hash"
           },
+          "etag": {
+            "type": "string",
+            "description": "The site's own mark for this version of the page, from a plain read"
+          },
+          "last_modified": {
+            "type": "string",
+            "description": "When the page changed, as the site says, from a plain read"
+          },
           "unchanged": {
             "type": "boolean",
             "description": "The page is as it was, so the content is left out"
@@ -614,6 +622,14 @@
           "content_hash": {
             "type": "string",
             "description": "Stands for the text of the content. The same options and the same text give the same hash"
+          },
+          "etag": {
+            "type": "string",
+            "description": "The site's own mark for this version of the page, from a plain read"
+          },
+          "last_modified": {
+            "type": "string",
+            "description": "When the page changed, as the site says, from a plain read"
           },
           "unchanged": {
             "type": "boolean",
@@ -1197,6 +1213,14 @@
               "content_hash": {
                 "type": "string",
                 "description": "Stands for the text of the content. The same options and the same text give the same hash"
+              },
+              "etag": {
+                "type": "string",
+                "description": "The site's own mark for this version of the page, from a plain read"
+              },
+              "last_modified": {
+                "type": "string",
+                "description": "When the page changed, as the site says, from a plain read"
               },
               "unchanged": {
                 "type": "boolean",
@@ -1981,6 +2005,14 @@
           "content_hash": {
             "type": "string",
             "description": "Stands for the text of the content. The same options and the same text give the same hash"
+          },
+          "etag": {
+            "type": "string",
+            "description": "The site's own mark for this version of the page, from a plain read"
+          },
+          "last_modified": {
+            "type": "string",
+            "description": "When the page changed, as the site says, from a plain read"
           },
           "unchanged": {
             "type": "boolean",
@@ -3049,6 +3081,14 @@
                     "type": "string",
                     "description": "The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"
                   },
+                  "etag": {
+                    "type": "string",
+                    "description": "The etag of an earlier result. If the site says that it is still the same, the answer is unchanged and has no content. Not for a crawl or a browser"
+                  },
+                  "last_modified": {
+                    "type": "string",
+                    "description": "The last_modified of an earlier result. It works like etag"
+                  },
                   "limit": {
                     "type": "integer",
                     "description": "The most pages to read, up to 10000",
@@ -3337,6 +3377,14 @@
                   "if_hash": {
                     "type": "string",
                     "description": "The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"
+                  },
+                  "etag": {
+                    "type": "string",
+                    "description": "The etag of an earlier result. If the site says that it is still the same, the answer is unchanged and has no content. Not for a crawl or a browser"
+                  },
+                  "last_modified": {
+                    "type": "string",
+                    "description": "The last_modified of an earlier result. It works like etag"
                   },
                   "schema": {
                     "type": [
@@ -3727,6 +3775,14 @@
                   "if_hash": {
                     "type": "string",
                     "description": "The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"
+                  },
+                  "etag": {
+                    "type": "string",
+                    "description": "The etag of an earlier result. If the site says that it is still the same, the answer is unchanged and has no content. Not for a crawl or a browser"
+                  },
+                  "last_modified": {
+                    "type": "string",
+                    "description": "The last_modified of an earlier result. It works like etag"
                   }
                 },
                 "required": [

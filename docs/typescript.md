@@ -56,7 +56,7 @@ if (again.ok && again.unchanged) console.log("Nothing new");
 else if (again.ok) console.log(again.markdown);
 ```
 
-Only requests with `if_hash` can come back unchanged, so other code does not have to check. [What the hash covers](results.md#see-if-a-page-changed).
+`etag` and `last_modified` work the same way. Only requests with one of the three can come back unchanged, so other code does not have to check. [What the hash covers](results.md#see-if-a-page-changed).
 
 ## Read many pages
 

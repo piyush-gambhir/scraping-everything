@@ -95,10 +95,22 @@ func pageFailed(e *scrape.Error) error {
 	return errFailed
 }
 
-const (
-	ifHashHelp = "the content_hash of an earlier read. Print nothing if the page still has it"
-	notChanged = "scrape: the page has not changed"
-)
+const notChanged = "scrape: the page has not changed"
+
+// knownFlags are what the caller knows from an earlier read of the same page.
+type knownFlags struct{ hash, etag, modified string }
+
+func addKnownFlags(f *flag.FlagSet) *knownFlags {
+	k := &knownFlags{}
+	f.StringVar(&k.hash, "if-hash", "", "the content_hash of an earlier read. Print nothing if the page still has it")
+	f.StringVar(&k.etag, "etag", "", "the etag of an earlier read. Print nothing if the site says that nothing is new")
+	f.StringVar(&k.modified, "last-modified", "", "the last_modified of an earlier read. Works like --etag")
+	return k
+}
+
+func (k *knownFlags) request(url string, read *readFlags) scrape.Request {
+	return scrape.Request{URL: url, Options: read.result(), IfHash: k.hash, ETag: k.etag, LastModified: k.modified}
+}
 
 func fetch(ctx context.Context, args []string) error {
 	f := newFlags("fetch", "URL")
@@ -109,7 +121,7 @@ func fetch(ctx context.Context, args []string) error {
 	read := addReadFlags(f, false)
 	asJSON := f.Bool("json", false, "print the whole result")
 	output := f.String("output", "", "write to this file, for example a screenshot")
-	ifHash := f.String("if-hash", "", ifHashHelp)
+	known := addKnownFlags(f)
 	url, err := parseURL(f, args)
 	if err != nil {
 		return err
@@ -119,7 +131,7 @@ func fetch(ctx context.Context, args []string) error {
 		return err
 	}
 	defer scraper.Close()
-	req := scrape.Request{URL: url, Options: read.result(), IfHash: *ifHash}
+	req := known.request(url, read)
 	if read.formats == "" && !*asJSON {
 		req.Formats = []scrape.Format{scrape.Markdown}
 	}
@@ -195,7 +207,7 @@ func extract(ctx context.Context, args []string) error {
 	instructions := f.String("instructions", "", "extra guidance for the model")
 	provider := f.String("provider", "", "anthropic, openai or openai_compatible")
 	model := f.String("model", "", "the model to use instead of the default")
-	ifHash := f.String("if-hash", "", ifHashHelp)
+	known := addKnownFlags(f)
 	asJSON := f.Bool("json", false, "print the whole result, not just the data")
 	url, err := parseURL(f, args)
 	if err != nil {
@@ -218,7 +230,7 @@ func extract(ctx context.Context, args []string) error {
 	}
 	defer scraper.Close()
 	result, err := scraper.Extract(ctx, scrape.ExtractRequest{
-		Request: scrape.Request{URL: url, Options: read.result(), IfHash: *ifHash},
+		Request: known.request(url, read),
 		Schema:  schema, Instructions: *instructions, Provider: *provider, Model: *model,
 	})
 	if err != nil {
