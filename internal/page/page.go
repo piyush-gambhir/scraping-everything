@@ -2,11 +2,13 @@
 package page
 
 import (
+	"iter"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/andybalholm/cascadia"
@@ -158,7 +160,60 @@ func (p *Page) absolute(ref string) string {
 
 // tidy joins runs of white space, and drops characters that only look like nothing.
 func tidy(s string) string {
-	return strings.Join(strings.FieldsFunc(s, IsSpace), " ")
+	var b strings.Builder
+	for word := range words(s) {
+		if len(word) == len(s) {
+			return s
+		}
+		if b.Len() == 0 {
+			b.Grow(len(s))
+		} else {
+			b.WriteByte(' ')
+		}
+		b.WriteString(word)
+	}
+	return b.String()
+}
+
+// tidyLength is how many characters tidy(s) has.
+func tidyLength(s string) int {
+	n := 0
+	for word := range words(s) {
+		n += utf8.RuneCountInString(word) + 1
+	}
+	return max(0, n-1)
+}
+
+// words are the parts of a text between white space. Nearly all time goes into text without any, so bytes that
+// cannot start a space are passed over without decoding them.
+func words(s string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		start := -1
+		for i := 0; i < len(s); {
+			c, size, space := s[i], 1, false
+			switch {
+			case c <= ' ':
+				space = c == ' ' || c >= '\t' && c <= '\r'
+			case c == 0xC2 || c >= 0xE1 && c <= 0xE3 || c == 0xEF: // 85 and A0, 1680 to 3000, and FEFF
+				var r rune
+				r, size = utf8.DecodeRuneInString(s[i:])
+				space = IsSpace(r)
+			}
+			switch {
+			case !space && start < 0:
+				start = i
+			case space && start >= 0:
+				if !yield(s[start:i]) {
+					return
+				}
+				start = -1
+			}
+			i += size
+		}
+		if start >= 0 {
+			yield(s[start:])
+		}
+	}
 }
 
 // IsSpace reports whether a character is white space, or only looks like nothing.
