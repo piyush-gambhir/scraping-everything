@@ -12,6 +12,8 @@ RUN go mod download
 COPY . .
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /scrape ./cmd/scrape
+# The parser for PDF files as machine code. Without it, every process that reads a PDF makes it again.
+RUN /scrape prepare-pdf /pdfium && chmod -R a+rX /pdfium
 
 # Blood Browser is pre-alpha and unaudited. The version and its checksum are pinned here.
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS blood
@@ -50,6 +52,7 @@ CMD ["go", "test", "-count=1", "-p=2", "./..."]
 
 FROM browsers
 COPY --from=build /scrape /usr/local/bin/scrape
+COPY --from=build /pdfium /usr/local/share/scrape/pdfium
 COPY LICENSE THIRD_PARTY_NOTICES /usr/share/doc/scrape/
 # Inside a container, loopback cannot be reached from outside. The program refuses to listen here
 # without SCRAPE_TOKEN.

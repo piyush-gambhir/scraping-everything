@@ -6,8 +6,11 @@ package pdf
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math"
+	"os"
+	"path/filepath"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -43,16 +46,58 @@ type File struct {
 	Pictures int
 }
 
-// parser compiles PDFium on first use, which takes about a second. The process keeps it.
+// Prepared is where the images keep the parser as machine code. Making that takes 1.7 seconds of processor time and
+// 390 MB, and loading it 0.05 seconds and 50 MB. What is in there runs, so nobody who cannot replace the program
+// itself may be able to write to it.
+const Prepared = "/usr/local/share/scrape/pdfium"
+
+// Prepare writes the parser as machine code to a folder. It fits this version of the program, and processors with the
+// same abilities as this one.
+func Prepare(folder string) error {
+	pool, err := load(folder)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if files, _ := filepath.Glob(filepath.Join(folder, "*", "*")); len(files) == 0 {
+		return fmt.Errorf("nothing could be written to %s", folder)
+	}
+	return nil
+}
+
+// parser is PDFium, ready on first use. The process keeps it.
 var parser = sync.OnceValues(func() (pdfium.Pool, error) {
+	if _, err := os.Stat(Prepared); err == nil {
+		if pool, err := load(Prepared); err == nil {
+			return pool, nil
+		}
+	}
+	return load("")
+})
+
+// load makes the parser ready, with the help of what is in the folder. What is not there is made, and written to it.
+func load(folder string) (pdfium.Pool, error) {
 	ctx := experimental.WithCompilationWorkers(context.Background(), 2)
 	defer debug.FreeOSMemory() // loading it takes much more than keeping it
-	return webassembly.Init(webassembly.Config{
+	config := webassembly.Config{
 		Context: ctx, MaxTotal: -1, FSConfig: wazero.NewFSConfig(), Stdout: io.Discard, Stderr: io.Discard,
 		RuntimeConfig: wazero.NewRuntimeConfig().WithMemoryLimitPages(maxMemory).
 			WithCoreFeatures(api.CoreFeaturesV2 | experimental.CoreFeaturesExceptionHandling),
-	})
-})
+	}
+	if folder != "" {
+		cache, err := wazero.NewCompilationCacheWithDir(folder)
+		if err != nil {
+			return nil, err
+		}
+		config.RuntimeConfig = config.RuntimeConfig.WithCompilationCache(cache)
+	}
+	pool, err := webassembly.Init(config)
+	if err != nil && folder != "" {
+		// If it was made and could only not be written, it is still in memory.
+		return webassembly.Init(config)
+	}
+	return pool, err
+}
 
 // Read reads a file. An error that is a fault says what is wrong with the file.
 func Read(source []byte) (*File, error) {

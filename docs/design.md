@@ -190,6 +190,10 @@ the wrong letters for six without an error, among them all three in Arabic, and 
 96% of the words in all but one, whose letters are set apart, which our own code repairs. The price is 11 MB more program, and about a second and 390 MB when a worker
 reads its first PDF. After that it keeps 70 to 90 MB, and most files take less than 0.2 seconds.
 
+That second is for turning the parser into machine code. The images hold the result, 21 MB in `/usr/local/share/scrape/pdfium`, and a worker loads it in 0.05 seconds
+and 50 MB. `scrape prepare-pdf` wrote it when the image was built. It belongs to root there, because what is in it runs. A program without that folder, or on a
+processor that it does not fit, makes it itself. It keeps none in a folder of its own, because a page that has broken into a browser could change it.
+
 ## Main content
 
 A `main` element or a single `article` is the main part, unless it holds less than a fifth of the text outside
