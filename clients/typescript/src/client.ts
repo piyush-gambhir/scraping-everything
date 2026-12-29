@@ -214,8 +214,13 @@ export class ScrapeClient {
 
     try {
       if (answer.response) {
-        if (answer.response.body)
-          yield* parseLines(watch.read(answer.response.body));
+        if (answer.response.body) {
+          for await (const line of parseLines(watch.read(answer.response.body))) {
+            watch.stop();
+            yield line;
+            watch.start();
+          }
+        }
       } else {
         watch.stop();
         if (!Array.isArray(answer.value))
@@ -304,10 +309,10 @@ class Watch {
     this.signal = caller
       ? AbortSignal.any([caller, this.#own.signal])
       : this.#own.signal;
-    this.#start();
+    this.start();
   }
 
-  #start() {
+  start() {
     clearTimeout(this.#timer);
     if (this.#timeout <= 0) return;
     this.#timer = setTimeout(() => {
@@ -345,9 +350,7 @@ class Watch {
     const reader = body.getReader();
     try {
       while (true) {
-        this.#start();
         const { done, value } = await this.race(reader.read());
-        this.stop();
         if (done) return;
         yield value;
       }
@@ -431,16 +434,25 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 /** A batch is complete when every address has a line. */
 function everyItem<T>(expected: number): LineSorter<T, undefined> {
-  let seen = 0;
+  const seen = new Set<number>();
   return {
     line(line) {
-      seen++;
+      const index = isObject(line) ? line.index : undefined;
+      if (
+        typeof index !== "number" ||
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= expected ||
+        seen.has(index)
+      )
+        throw new ProtocolError("Invalid or repeated batch index.");
+      seen.add(index);
       return { result: line as T };
     },
     end() {
-      if (seen < expected)
+      if (seen.size < expected)
         throw new ProtocolError(
-          `The stream ended after ${seen} of ${expected} pages.`,
+          `The stream ended after ${seen.size} of ${expected} pages.`,
         );
     },
   };
@@ -449,9 +461,19 @@ function everyItem<T>(expected: number): LineSorter<T, undefined> {
 /** A crawl is complete when its last line, the summary, has arrived. */
 function upToSummary<T>(): LineSorter<T, CrawlSummary> {
   let complete = false;
+  let pages = 0;
   return {
     line(line) {
-      if (!isObject(line) || !("summary" in line)) return { result: line as T };
+      if (complete)
+        throw new ProtocolError("The crawl continued after its summary.");
+      if (!isObject(line)) throw new ProtocolError("Invalid crawl result.");
+      if (!("summary" in line)) {
+        pages++;
+        return { result: line as T };
+      }
+      const summary = line.summary;
+      if (!isObject(summary) || summary.pages !== pages)
+        throw new ProtocolError("The crawl summary has the wrong page count.");
       complete = true;
       return { summary: line.summary as CrawlSummary };
     },

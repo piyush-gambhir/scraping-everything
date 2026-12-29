@@ -59,7 +59,7 @@ export interface ReadOptions<F extends readonly Format[] = readonly Format[]> {
   /** Names and CSS selectors. Returns the matching texts. */
   selectors?: Record<string, string>;
   /**
-   * What must be on the page: texts that a visitor sees, and CSS selectors that match something. If a plain read
+   * What must be on the page: texts that a visitor sees, and CSS selectors that match an element with visible content. If a plain read
    * lacks one, a browser is opened. If it is still missing, the error is `incomplete`.
    */
   expect?: { contains?: readonly string[]; selectors?: readonly string[] };
@@ -73,7 +73,7 @@ export interface ReadOptions<F extends readonly Format[] = readonly Format[]> {
   wait_for?: string;
   /** Scroll to the end to load more. */
   scroll?: boolean;
-  /** Extra headers, for the page's own origin only. */
+  /** Extra headers for the page's own origin. If-None-Match and If-Modified-Since are refused. Use etag and last_modified on scrape and extract only. */
   headers?: Record<string, string>;
   /** Default `true`. Turn off only for sites you own. */
   respect_robots?: boolean;
@@ -343,7 +343,7 @@ export interface CrawlRequest<
   url: string;
   /** The most pages to read, up to 10000. Default 50. */
   limit?: number;
-  /** How many links away from the first page to go. Default 3. */
+  /** How many links away from the first page to go. Default 3. Zero reads just the first page. */
   max_depth?: number;
   /** Only follow addresses that match one of these. `*` stands for anything, as in `/blog/*`. */
   include?: readonly string[];
