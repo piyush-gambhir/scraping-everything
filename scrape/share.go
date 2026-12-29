@@ -16,8 +16,10 @@ const (
 	// memoryPerPlace is the amount for each of the Config.Concurrency places. A page with the default
 	// options takes 86 MB of it while it is read.
 	memoryPerPlace = 96 << 20
-	// minMemory is enough for the largest page that a request can ask for, with a screenshot.
-	minMemory = 512 << 20
+	// largeMemory is what the reads that want more than memoryPerPlace share, on top. It is enough for the
+	// largest page that a request can ask for, with a screenshot. There is half as much of it for each
+	// place, if that is more.
+	largeMemory = 432 << 20
 	// copies is how often a result is in memory while it is handed over: as it is, as JSON, and as the
 	// shorter buffer that the JSON has outgrown.
 	copies = 3
@@ -28,7 +30,14 @@ const (
 // much, and such pages wait for each other.
 const workMemory = 192 << 20
 
-func memory(concurrency int) int64 { return max(int64(concurrency)*memoryPerPlace, minMemory) }
+// takeMemory waits for memory. Reads that want much have some of their own, so that they do not wait for the
+// ordinary ones, nor those for them.
+func (s *Scraper) takeMemory(ctx context.Context, who any, amount int64) (*places.Place, error) {
+	if amount > memoryPerPlace {
+		return s.large.Enter(ctx, who, amount)
+	}
+	return s.memory.Enter(ctx, who, amount)
+}
 
 // maxAnswer is the most that a result may weigh, without its screenshot. All the formats of an ordinary
 // page together stay below it.
@@ -83,8 +92,9 @@ var over = func() context.Context {
 	return ctx
 }()
 
-// takePlaces waits for room among the results that the caller has not taken yet, for a place among all
-// reads, and for memory. It takes all of them or none.
+// takePlaces waits for room among the results that the caller has not taken yet, for memory, and for a place
+// among all reads. The place is last, because nobody else can use it while it is held. It takes all of them
+// or none.
 func (r *reading) takePlaces(ctx context.Context) (err error) {
 	defer func() {
 		if err != nil {
@@ -96,10 +106,10 @@ func (r *reading) takePlaces(ctx context.Context) (err error) {
 			return err
 		}
 	}
-	if r.slot, err = r.s.slots.Enter(ctx, r.who, 1); err != nil {
+	if r.memory, err = r.s.takeMemory(ctx, r.who, r.req.memory()); err != nil {
 		return err
 	}
-	r.memory, err = r.s.memory.Enter(ctx, r.who, r.req.memory())
+	r.slot, err = r.s.slots.Enter(ctx, r.who, 1)
 	return err
 }
 

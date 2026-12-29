@@ -44,6 +44,17 @@ func TestSomethingIsLeftForTheNext(t *testing.T) {
 	}
 }
 
+func TestMuchIsNotOvertaken(t *testing.T) {
+	p := New(100)
+	small, _ := free(p, "a", 50)
+	much := p.Ask("b", 80)
+	if _, ok := free(p, "c", 10); ok {
+		t.Error("somebody who came later was served first")
+	}
+	small.Leave()
+	<-much.Granted()
+}
+
 func TestWhoHoldsLeastGoesFirst(t *testing.T) {
 	p := NewGreedy(2)
 	first, second := p.Ask("a", 1), p.Ask("a", 1)

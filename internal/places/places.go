@@ -37,13 +37,13 @@ type Place struct {
 }
 
 // New makes an amount of which nobody can take everything.
-func New(size int64) *Places { return &Places{size: size, callers: map[any]*caller{}} }
+func New(size int64) *Places {
+	return &Places{size: size, callers: map[any]*caller{}}
+}
 
 // NewGreedy makes an amount of which one caller can take everything, for as long as nobody else waits.
 func NewGreedy(size int64) *Places {
-	p := New(size)
-	p.greedy = true
-	return p
+	return &Places{size: size, greedy: true, callers: map[any]*caller{}}
 }
 
 // Used is how much is taken.
@@ -67,12 +67,8 @@ func (p *Places) Ask(who any, amount int64) *Place {
 	}
 	c.places++
 	place := &Place{of: p, who: who, caller: c, amount: amount, granted: make(chan struct{})}
-	// Those who wait could not have it a moment ago, so they cannot have it now.
-	if p.fits(place) {
-		p.grant(place)
-	} else {
-		p.waiting = append(p.waiting, place)
-	}
+	p.waiting = append(p.waiting, place)
+	p.next()
 	return place
 }
 
@@ -93,9 +89,9 @@ func (p *Places) Enter(ctx context.Context, who any, amount int64) (*Place, erro
 	}
 }
 
-func (p *Places) fits(w *Place) bool {
-	free := p.size - p.used
-	return w.amount <= free && (p.greedy || w.caller.held == 0 || w.caller.held+w.amount <= free)
+// may reports whether a caller may have an amount if there is enough.
+func (p *Places) may(w *Place) bool {
+	return p.greedy || w.caller.held == 0 || w.caller.held+w.amount <= p.size-p.used
 }
 
 func (p *Places) grant(w *Place) {
@@ -104,18 +100,19 @@ func (p *Places) grant(w *Place) {
 	close(w.granted)
 }
 
-// next hands out what is free. Whoever holds least goes first, and then whoever came first.
+// next hands out what is free. Whoever holds least goes first, and then whoever came first. If there is not
+// enough for that one, the others wait too, because somebody who wants much would never get it otherwise.
 func (p *Places) next() {
 	for p.used < p.size {
 		best := -1
 		for i, w := range p.waiting {
-			if (best < 0 || w.caller.held < p.waiting[best].caller.held) && p.fits(w) {
+			if (best < 0 || w.caller.held < p.waiting[best].caller.held) && p.may(w) {
 				if best = i; w.caller.held == 0 {
 					break
 				}
 			}
 		}
-		if best < 0 {
+		if best < 0 || p.waiting[best].amount > p.size-p.used {
 			return
 		}
 		p.grant(p.waiting[best])

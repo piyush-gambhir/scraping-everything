@@ -119,7 +119,7 @@ func TestResultsThatNobodyTakes(t *testing.T) {
 	}
 	time.Sleep(4 * time.Second)
 	debug.FreeOSMemory()
-	if held := (inUse() - before) >> 20; held > 200 || s.memory.Used() > s.memory.Size() {
+	if held := (inUse() - before) >> 20; held > 200 || s.memory.Used() > s.memory.Size() || s.large.Used() > s.large.Size() {
 		t.Errorf("%d MB are held", held)
 	}
 	ask := NewRequest("http://other.example/")
@@ -130,7 +130,7 @@ func TestResultsThatNobodyTakes(t *testing.T) {
 	cancel()
 	<-done
 	<-done
-	if s.memory.Used() != 0 || s.slots.Used() != 0 {
+	if s.memory.Used() != 0 || s.large.Used() != 0 || s.slots.Used() != 0 {
 		t.Errorf("%d bytes and %d places were not given back", s.memory.Used(), s.slots.Used())
 	}
 }

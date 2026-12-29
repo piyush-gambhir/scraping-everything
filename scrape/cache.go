@@ -60,7 +60,7 @@ func (s *Scraper) fromCache(ctx context.Context, r *reading) bool {
 		defer cancel()
 	}
 	var err error
-	if r.memory, err = s.memory.Enter(ctx, r.who, copies*int64(found.weight)); err != nil {
+	if r.memory, err = s.takeMemory(ctx, r.who, copies*int64(found.weight)); err != nil {
 		return false // the read will find the same
 	}
 	if found.fill(r) {

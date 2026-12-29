@@ -14,7 +14,7 @@ Each setting also has a [command line flag](cli.md), apart from the secrets. Sec
 | `GOMEMLIMIT` | Read by Go itself. Collects garbage sooner when the program takes this much, for example `1500MiB`. Set it if the memory of the machine or container is tight. [How the memory adds up](deploy.md#memory) |
 | `SCRAPE_CACHE_BYTES` | Memory for recent pages, used by `max_age_ms`. Default 64 MB. `0` turns it off |
 
-Pages and results that are not yet delivered share 96 MB for each page of `SCRAPE_CONCURRENCY`, and 512 MB at least. The processes that work on pages take up to 64 MB for each, and large pages share another 192 MB for each, and 1 GB at least. The browsers come on top. [The sum](deploy.md#memory).
+Pages and results that are not yet delivered share 96 MB for each page of `SCRAPE_CONCURRENCY`. Reads with a large `max_bytes` or a screenshot have half as much again for themselves, and 432 MB at least, so only one or a few of them run at once. The processes that work on pages take up to 64 MB for each, and large pages share another 192 MB for each, and 1 GB at least. The browsers come on top. [The sum](deploy.md#memory).
 
 ## Reading
 

@@ -216,7 +216,8 @@ This is the most important part of the program.
   the start of a script, it is `too_large`: a page that is too much in so little text was made to be.
 - A result weighs at most 5 times `max_bytes` and 1 MB, in memory and as JSON. All formats of an ordinary page
   together stay below that. A page over it is cut in the same way. A screenshot may have 30 MB besides.
-- Pages and results share 96 MB of memory for each of `SCRAPE_CONCURRENCY`, and 512 MB at least. A read takes its
+- Pages and results share 96 MB of memory for each of `SCRAPE_CONCURRENCY`. Reads that want more than 96 MB have half as much
+  again for themselves, and 432 MB at least, so that they do not wait for the others, nor the others for them. A read takes its
   part before it starts: three times the longest result and 8 MB, which is 86 MB with the default `max_bytes`, and
   120 MB more for a screenshot. After that it keeps three times what the result weighs, until the caller has it.
   This is shared like the places above. So with a large `max_bytes`, fewer pages are read at once. A Go program
@@ -227,7 +228,8 @@ This is the most important part of the program.
 - Nobody can take all the places. A batch or a crawl is one caller, whatever it reads, and a caller may not
   hold more than it leaves free. So one batch gets half of the places for pages, robots.txt files and browsers,
   a second one gets half of the rest, and a single read finds one. The two places of a host go to whoever has
-  fewest of them, and a read that waits for another place gives its own back.
+  fewest of them, and a read that waits for another place gives its own back. Whoever waits for much is not
+  overtaken by those who want little.
 - What is remembered about sites is limited in bytes: robots.txt rules for an hour and at most 32 MB.
 - Browser contexts are per read: no shared cookies, storage or cache. Chromium's sandbox stays on
   unless the operator turns it off explicitly for a container that cannot support it.

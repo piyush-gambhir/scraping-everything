@@ -100,9 +100,9 @@ type Scraper struct {
 	blood    *browser.Engine
 	chromium *browser.Engine
 	cache    *cache
-	// slots are the places for pages, and memory is what the pages and their results may take. No caller
-	// gets all of either.
-	slots, memory *places.Places
+	// slots are the places for pages, and memory is what the pages and their results may take, with some
+	// more for large ones. No caller gets all of any.
+	slots, memory, large *places.Places
 	// maps are the places for reading sitemaps. A caller needs only one.
 	maps chan struct{}
 
@@ -142,7 +142,8 @@ func New(c Config) (*Scraper, error) {
 		cache:  newCache(c.CacheBytes),
 
 		slots:  places.New(int64(c.Concurrency)),
-		memory: places.New(memory(c.Concurrency)),
+		memory: places.New(int64(max(c.Concurrency, 2)) * memoryPerPlace), // a map holds some while it reads a page
+		large:  places.New(max(largeMemory, int64(c.Concurrency)*memoryPerPlace/2)),
 		// A sitemap is much larger than a page.
 		maps: make(chan struct{}, max(1, c.Concurrency/2)),
 	}
