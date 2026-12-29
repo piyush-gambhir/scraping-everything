@@ -46,7 +46,7 @@ robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26
 
 1. Check the URL, then robots.txt. A refusal ends the read with `robots_disallowed`.
 2. Plain HTTP download.
-3. If the page is a scripted shell or only sends the reader on with a meta refresh, open it in a browser:
+3. If the page is a scripted shell or only sends the reader on with a meta refresh (another address, and less than 300 characters), open it in a browser:
    Blood Browser if it is turned on, else Chromium. A shell has scripts, and very little text with few or no
    links, or a frame that a reader may see, or less than 1300 characters for 20 scripts or more, or less than 500 characters besides links and menus, or little text while it hides more than twice as much, or at least five
    empty boxes ("skeletons", "placeholders") that keep the place of what a script will bring, or at least 15 kinds of elements of the site's own (`<shop-card>`), because their text can be in shadow roots. A short page without scripts and frames is never a shell. A page that lacks something in `expect` goes to a browser too.

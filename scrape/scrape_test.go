@@ -503,6 +503,8 @@ func TestBrowserLadder(t *testing.T) {
 	n.Serve(t, "less.example", testnet.Page("%s", words+`<script>document.body.textContent = "Something went wrong here, please try it again a little later. ".repeat(2)</script>`))
 	n.Serve(t, "move.example", testnet.Page(`<meta http-equiv="refresh" content="0;url=http://plain.example/">`))
 
+	n.Serve(t, "says.example", testnet.Page(`<title>Redirecting...</title><meta http-equiv="refresh" content="0;url=http://plain.example/"><p>If you are not redirected automatically, <a href="http://plain.example/">click here</a>.</p>`))
+
 	// A browser that always fails stands in for Blood Browser, which must not run on a developer's machine.
 	c.BloodPath = "/usr/bin/false"
 	s := newScraper(t, n, c)
@@ -512,6 +514,7 @@ func TestBrowserLadder(t *testing.T) {
 		"sad":   "http:needs_browser blood:browser_unavailable chromium:ok",
 		"less":  "http:needs_browser blood:browser_unavailable chromium:ok",
 		"move":  "http:needs_browser blood:browser_unavailable chromium:ok",
+		"says":  "http:needs_browser blood:browser_unavailable chromium:ok",
 	} {
 		r := get(t, s, NewRequest("http://"+host+".example/"))
 		if !r.OK || outcomes(r) != want {

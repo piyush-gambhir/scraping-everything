@@ -111,6 +111,12 @@ type Content struct {
 	Selectors            map[string][]string
 }
 
+// sendsOn reports whether the page is only a step on the way to another. A page that loads itself again is not.
+func sendsOn(p *page.Page, shape page.Shape, at *url.URL) bool {
+	target := p.Refresh()
+	return target != "" && target != at.String() && detect.SendsOn(shape)
+}
+
 // do is the work on a page. The HTML libraries meet pages that nobody has tried them on, so a panic
 // is an answer too.
 func do(job *Job, source string) (answer *Answer) {
@@ -130,7 +136,7 @@ func do(job *Job, source string) (answer *Answer) {
 	}
 	answer = &Answer{
 		Refusal: detect.Refusal(job.Status, job.Header, &shape),
-		Shell:   shell(shape) || shape.Text == "" && p.Refresh() != "", EmptyRoot: shape.EmptyRoot,
+		Shell:   shell(shape) || sendsOn(p, shape, job.URL), EmptyRoot: shape.EmptyRoot,
 		Characters: utf8.RuneCountInString(shape.Text), Hidden: shape.Hidden, Links: shape.Links, Images: shape.Images,
 		Missing: p.Lacks(job.Contains, job.Has),
 	}
