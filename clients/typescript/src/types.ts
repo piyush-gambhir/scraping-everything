@@ -164,7 +164,10 @@ export type PageRead<F extends readonly Format[] = readonly Format[]> =
     error: null;
   } & Content<F>;
 
-/** Only a page that is `incomplete` comes with content. */
+/**
+ * A page that is `incomplete`, `not_found_page` or `login_required` can come with content, to see what is there
+ * instead. Others have none.
+ */
 export interface PageFailed extends ResultBase, Partial<FormatContent> {
   ok: false;
   final_url?: string;

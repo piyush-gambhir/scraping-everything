@@ -113,8 +113,16 @@ func (d *document) score() (seen, all int) {
 
 func (d *document) shell() bool { return d.html && d.answer.Shell }
 
+// doubt is why this is probably not the page that was asked for, or nil.
+func (d *document) doubt() *fault.Error {
+	if d.answer == nil {
+		return nil
+	}
+	return d.answer.Doubt
+}
+
 // wanting reports whether a browser is likely to bring something that is not here.
-func (d *document) wanting() bool { return d.shell() || len(d.missing) > 0 }
+func (d *document) wanting() bool { return d.doubt() == nil && (d.shell() || len(d.missing) > 0) }
 
 // betterThan compares two versions of one page. The first thing that counts is what the caller expects.
 func (d *document) betterThan(other *document) bool {
@@ -235,10 +243,16 @@ func (r *reading) run(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	if err := r.fill(ctx, doc); err != nil || len(doc.missing) == 0 {
+	// With these errors the caller gets the content as well, to see what is there instead.
+	if err := r.fill(ctx, doc); err != nil {
 		return err
 	}
-	// The caller gets the content as well, to see what is there instead.
+	if doubt := doc.doubt(); doubt != nil {
+		return doubt
+	}
+	if len(doc.missing) == 0 {
+		return nil
+	}
 	incomplete := fault.New(fault.Incomplete, "the page lacks something that was expected")
 	incomplete.Missing = doc.missing
 	return incomplete
@@ -478,7 +492,7 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 			}
 			continue
 		}
-		if best == nil || doc.betterThan(best) {
+		if doc.doubt() != nil || best == nil || doc.betterThan(best) {
 			best = doc
 		}
 		if !doc.wanting() {
@@ -573,6 +587,8 @@ func (r *reading) try(ctx context.Context, engine Engine, route egress.Route, mo
 			r.refused = refusedByAddress(f) || doc != nil && doc.status == http.StatusForbidden && f.Code == fault.Blocked
 			r.mu.Unlock()
 		}
+	case doc.doubt() != nil:
+		attempt.Outcome = string(doc.doubt().Code)
 	case engine == HTTP && doc.shell():
 		attempt.Outcome = NeedsBrowser
 	case len(doc.missing) > 0:
@@ -598,7 +614,7 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 		d.missing = d.answer.Missing
 		return nil
 	}
-	if refusal := detect.Refusal(r.url, d.url, d.status, d.header, nil); refusal != nil {
+	if refusal := detect.Refusal(d.status, d.header, nil); refusal != nil {
 		return refusal
 	}
 	if err := accept(d.contentType); err != nil {
@@ -746,7 +762,7 @@ func accept(contentType string) error {
 func (r *reading) fill(ctx context.Context, d *document) error {
 	out := r.result
 	out.FinalURL, out.Status, out.ContentType, out.Engine, out.Truncated = d.url.String(), d.status, d.contentType, d.engine, d.truncated
-	if d.empty() {
+	if d.empty() && d.doubt() == nil {
 		return fault.New(fault.EmptyPage, "the page has nothing to read")
 	}
 	if !d.html {

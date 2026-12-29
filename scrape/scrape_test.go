@@ -1251,3 +1251,44 @@ func TestNothingLeaks(t *testing.T) {
 		t.Errorf("%d reads are still active", s.Active())
 	}
 }
+
+// TestPagesInDoubtComeWithTheirContent is about pages that look like another one than was asked for. That
+// can be wrong, so the caller gets to see them.
+func TestPagesInDoubtComeWithTheirContent(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/gone":
+			testnet.Page(`<title>Page not found</title><script src=/a.js></script><p>We could not find it.</p>`)(w, r)
+		case "/account":
+			testnet.Page(`<title>Sign in</title><p>Members only.</p><form><input type="password"></form>`)(w, r)
+		case "/empty":
+			testnet.Page(`<title>Sign in</title><form><input type="password"></form>`)(w, r)
+		case "/old":
+			http.Redirect(w, r, "/", http.StatusFound)
+		case "/locked":
+			w.WriteHeader(http.StatusUnauthorized)
+			testnet.Page(words)(w, r)
+		default:
+			testnet.Page(words)(w, r)
+		}
+	}))
+	s := newScraper(t, n, Config{})
+	for path, want := range map[string]struct {
+		code fault.Code
+		text string
+	}{
+		"/gone": {fault.NotFoundPage, "We could not find it."}, "/account": {fault.LoginRequired, "Members only."},
+		"/empty": {fault.LoginRequired, ""}, "/old": {fault.NotFoundPage, "# Bakery"},
+	} {
+		req := NewRequest("http://a.example" + path)
+		req.Expect.Contains = []string{"something else"}
+		r := get(t, s, req)
+		if code(r) != want.code || r.Markdown == nil || !strings.HasPrefix(*r.Markdown, want.text) || outcomes(r) != "http:"+string(want.code) {
+			t.Errorf("%s: got %v, %v, %s", path, r.Error, r.Markdown, outcomes(r))
+		}
+	}
+	if r := get(t, s, NewRequest("http://a.example/locked")); code(r) != fault.LoginRequired || r.Markdown != nil {
+		t.Errorf("a refusal: got %v", r.Error)
+	}
+}

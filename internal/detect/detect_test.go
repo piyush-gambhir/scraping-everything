@@ -122,12 +122,31 @@ func TestNotThePage(t *testing.T) {
 		"shop with sign-in at the top": {source: `<title>Lumen</title><header><form action="/login"><input type="password"></form></header><h1>Lamps</h1><p>` + long},
 		"shop with a hidden sign-in":   {source: `<title>Lumen</title><div hidden><h2>Sign in</h2><form action="/login"><input type="password"></form></div><h1>Lamps</h1><p>Three lamps.</p>`},
 		"article on signing in":        {source: `<title>How to sign in to your router</title><h1>How to sign in to your router</h1><p>` + long},
+
+		// These were taken for something else.
+		"a car by its number":          {source: `<title>Peugeot | 404 | Classic cars</title><h1>Peugeot 404</h1><p>Built from 1960.</p>`},
+		"help on the error":            {source: `<title>Page not found errors explained</title><h1>Page not found errors explained</h1><p>They mean that a page is gone.</p>`},
+		"how to fix it":                {source: `<title>How to fix "page not found" on your phone</title><p>Restart it.</p>`},
+		"a question":                   {source: `<title>Help</title><h1>Your item cannot be found?</h1><p>Call us.</p>`},
+		"home of a country":            {source: long, asked: "/us/en/", final: "/"},
+		"home of the world":            {source: long, asked: "/global", final: "/"},
+		"home of the app":              {source: long, asked: "/app", final: "/"},
+		"home, then its language":      {source: long, asked: "/home/en", final: "/"},
+		"a bakery with a member login": {source: `<title>Mill Street Bakery</title><h1>Mill Street Bakery</h1><p>Fresh bread every morning from six. Rye on Fridays, and cakes to order. Call us before noon.</p><h2>Members</h2><form action="/login"><input name="user"><input type="password"><button>Sign in</button></form>`},
+		// And these still are.
+		"number at the end":             {source: `<title>Lumen | 404</title><h1>Oh dear</h1>`, want: fault.NotFoundPage},
+		"number and reason":             {source: `<title>Lumen | 404 | Page not found</title>`, want: fault.NotFoundPage},
+		"number and reason in one":      {source: `<title>Lumen - Error 404 - Shop</title>`, want: fault.NotFoundPage},
+		"error in the name":             {source: `<title>Page not found error</title>`, want: fault.NotFoundPage},
+		"what a page with it says":      {source: `<title>Lumen</title><h1>The page you asked for could not be found.</h1><p>What now?</p>`, want: fault.NotFoundPage},
+		"deep address, with a language": {source: long, asked: "/en/lamps", final: "/", want: fault.NotFoundPage},
+		"login with a welcome":          {source: `<title>Lumen</title><h1>Welcome back</h1><p>Enter your details.</p><form action="/account/login"><label>Mail <input name=user></label><label>Password <input type="password"></label></form><p>New here? <a href="/join">Join</a></p>`, want: fault.LoginRequired},
 	} {
 		t.Run(name, func(t *testing.T) {
 			asked, _ := url.Parse("https://site.example" + cmp.Or(tc.asked, "/page"))
 			final, _ := url.Parse("https://site.example" + cmp.Or(tc.final, tc.asked, "/page"))
 			s := shape(t, tc.source)
-			got := Refusal(asked, final, 200, nil, &s)
+			got := NotThePage(asked, final, 200, &s)
 			switch {
 			case got == nil && tc.want != "":
 				t.Errorf("got nothing, want %s", tc.want)
@@ -140,7 +159,7 @@ func TestNotThePage(t *testing.T) {
 	s := shape(t, long)
 	short, _ := url.Parse("https://lnk.example/x7")
 	home, _ := url.Parse("https://www.site.example/")
-	if got := Refusal(short, home, 200, nil, &s); got != nil {
+	if got := NotThePage(short, home, 200, &s); got != nil {
 		t.Errorf("short address: got %v", got)
 	}
 }
@@ -197,7 +216,10 @@ func TestRefusal(t *testing.T) {
 				got := shape(t, tc.source)
 				s = &got
 			}
-			got := Refusal(requested, final, tc.status, tc.header, s)
+			got := Refusal(tc.status, tc.header, s)
+			if got == nil && s != nil {
+				got = NotThePage(requested, final, tc.status, s)
+			}
 			switch {
 			case got == nil && tc.want != "":
 				t.Errorf("got nothing, want %s", tc.want)

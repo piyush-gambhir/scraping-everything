@@ -84,12 +84,14 @@ of the host, but only:
 A read waits up to 30 seconds for its turn. If the site wants a longer pause, or the read has less time, the answer is
 `rate_limited` with `retry_after_ms`, and the site is not asked.
 
-Some sites answer 200 when they do not give us the page. The read fails all the same:
+Some sites answer 200 when they do not give us the page. The read fails all the same, but because this is a guess from a few words, the
+content comes with the error, as with `incomplete`:
 
 - `not_found_page`: the title or the first `h1` says so, with 404 only as a word by itself, and the page has little
-  text besides links and menus. Or the site sent us from a page's address to its home page.
-- `login_required`: a password field in the page itself, with signing in named by the title, the first `h1` or the
-  address of the form, and little other text.
+  text besides links and menus. A question, a page about such errors and a 404 between two other parts of a title do not count. Or the site
+  sent us from a page's address to its home page. Addresses like `/en-gb/`, `/home/en` and `/app` are home pages too.
+- `login_required`: a password field in the page itself, with signing in named by the title or the first `h1` and little
+  other text, or by the address of the form and next to no text beside it. Or the site sent us to the address of such a page.
 
 A crawl takes no links from such pages. It does from an `incomplete` one.
 
@@ -295,7 +297,8 @@ images do. They pin its version with a SHA-256, and the program works without it
 
 A page that cannot be read is still HTTP 200 with `ok: false` and
 `error: {code, message, retryable, retry_after_ms, missing}`, the last two only if the site named a time and
-if the page is `incomplete`. A bad request is 400, no or wrong token 401, too busy 429 with
+if the page is `incomplete`. With `incomplete`, `not_found_page` and `login_required` for a page that came with status 200, the content is there
+as well. A bad request is 400, no or wrong token 401, too busy 429 with
 Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `invalid_request`,
 `unauthorized`, `forbidden` (a server without a token was called by a name that is not loopback),
 `not_found`, `too_busy`, `too_large`.

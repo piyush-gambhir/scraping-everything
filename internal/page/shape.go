@@ -34,6 +34,8 @@ type Shape struct {
 	// a dialog. SignInForm is where its form goes.
 	SignIn     bool
 	SignInForm string
+	// Beside are the characters of Running outside that form.
+	Beside int
 	// Sources are the addresses of scripts, frames and form targets.
 	Sources []string
 }
@@ -76,7 +78,9 @@ func (p *Page) Shape() Shape {
 	s.Heading = p.heading()
 	p.doc.Find("input[type=password]").EachWithBreak(func(_ int, e *goquery.Selection) bool {
 		if e.Closest("["+HiddenMark+"], header, nav, footer, aside, dialog, [role=dialog]").Length() == 0 {
-			s.SignIn, s.SignInForm = true, e.Closest("form").AttrOr("action", "")
+			form := e.Closest("form")
+			s.SignIn, s.SignInForm = true, form.AttrOr("action", "")
+			s.Beside = s.Running - utf8.RuneCountInString(runningText(form))
 		}
 		return !s.SignIn
 	})

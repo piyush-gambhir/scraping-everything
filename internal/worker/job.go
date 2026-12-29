@@ -64,6 +64,8 @@ type Job struct {
 // something and the job does not want those.
 type Answer struct {
 	Refusal *fault.Error
+	// Doubt is why this is probably not the page that was asked for.
+	Doubt *fault.Error
 	// Shell is true when the page is likely to show more in a browser.
 	Shell     bool
 	EmptyRoot bool
@@ -121,12 +123,16 @@ func do(job *Job, source string) (answer *Answer) {
 		shell = detect.Unfinished
 	}
 	answer = &Answer{
-		Refusal: detect.Refusal(job.Requested, job.URL, job.Status, job.Header, &shape),
+		Refusal: detect.Refusal(job.Status, job.Header, &shape),
 		Shell:   shell(shape) || shape.Text == "" && p.Refresh() != "", EmptyRoot: shape.EmptyRoot,
 		Characters: utf8.RuneCountInString(shape.Text), Hidden: shape.Hidden, Links: shape.Links, Images: shape.Images,
 		Missing: p.Lacks(job.Contains, job.Has),
 	}
-	if answer.Refusal != nil || (answer.Shell || len(answer.Missing) > 0) && !job.EvenShell {
+	if answer.Refusal != nil {
+		return answer
+	}
+	answer.Doubt = detect.NotThePage(job.Requested, job.URL, job.Status, &shape)
+	if answer.Doubt == nil && (answer.Shell || len(answer.Missing) > 0) && !job.EvenShell {
 		return answer
 	}
 	var body *page.Content

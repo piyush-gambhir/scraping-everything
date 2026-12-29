@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -68,7 +67,7 @@ var (
 
 // Refusal returns why a site did not give us the page, or nil if it did. s is nil when the body is
 // not HTML.
-func Refusal(requested, final *url.URL, status int, header http.Header, s *page.Shape) *fault.Error {
+func Refusal(status int, header http.Header, s *page.Shape) *fault.Error {
 	if header.Get("Cf-Mitigated") == "challenge" || header.Get("X-Amzn-Waf-Action") != "" || header.Get("X-Vercel-Mitigated") == "challenge" {
 		return captcha()
 	}
@@ -95,9 +94,13 @@ func Refusal(requested, final *url.URL, status int, header http.Header, s *page.
 		e.Retryable = status >= 500 || status == http.StatusRequestTimeout
 		return e
 	}
+	return nil
+}
+
+// NotThePage returns why a page that came with status 200 is probably not the one that was asked for, or nil.
+// It goes by a few words, so it can be wrong, and the caller gets the content as well.
+func NotThePage(requested, final *url.URL, status int, s *page.Shape) *fault.Error {
 	switch {
-	case s == nil:
-		return nil
 	case s.Password && final.Path != requested.Path && loginPath.MatchString(final.Path):
 		return fault.New(fault.LoginRequired, "the site sent us to a login page")
 	case isLogin(*s):
@@ -120,7 +123,7 @@ func isLogin(s page.Shape) bool {
 	if !s.SignIn || s.Running >= maxNotice {
 		return false
 	}
-	return signIn.MatchString(s.Title) || signIn.MatchString(s.Heading) || s.Running < 300 && loginPath.MatchString(s.SignInForm)
+	return signIn.MatchString(s.Title) || signIn.MatchString(s.Heading) || s.Beside < 100 && loginPath.MatchString(s.SignInForm)
 }
 
 var (
@@ -130,18 +133,36 @@ var (
 		`|\b(seite|artikel|produkt)\b.{0,20} nicht (gefunden|vorhanden)|page (introuvable|non trouv)|page n'existe (pas|plus)` +
 		`|página no (encontrada|existe)|página não (encontrada|existe)|pagina non trovata|pagina niet gevonden|ページが見つかりません`)
 	// notFound is all that a part of the title says.
-	notFound = regexp.MustCompile(`(?i)^\W*((error|fehler|erreur|http)\W*)?404(\W+(error|fehler|page|not found))*\W*$|^\W*(not found|nicht gefunden)\W*$`)
-	parts    = regexp.MustCompile(`\s[-–—|·•»]\s|[:|]`)
+	notFound   = regexp.MustCompile(`(?i)^\W*((error|fehler|erreur|http)\W*)?404(\W+(error|fehler|page|not found))*\W*$|^\W*(not found|nicht gefunden)\W*$`)
+	bareNumber = regexp.MustCompile(`^\W*404\W*$`)
+	parts      = regexp.MustCompile(`\s[-–—|·•»]\s|[:|]`)
+	names      = regexp.MustCompile(`\s[-–—|·•»]\s|\|`) // the parts of a title, with what follows a colon
+	// explains is for pages about the error.
+	explains = regexp.MustCompile(`(?i)\b(errors|explain(s|ed)?|how (to|do|we|i)|fix(ing|ed)?|why|what (is|are|does)|guide|meaning|examples?|tips)\b`)
 	// home matches the addresses that stand for the home page.
-	home = regexp.MustCompile(`(?i)^/?([a-z]{2}([-_][a-z]{2})?/?)?((index|default|home|main|start|welcome)(\.\w+)?/?)?$`)
+	home = regexp.MustCompile(`(?i)^/*(([a-z]{2}([-_][a-z]{2})?|(index|default|home|main|start|welcome|app|web|global|world|international|intl)(\.\w+)?)(/+|$)){0,3}$`)
 )
 
 func saysNotFound(title string) bool {
 	title = strings.ReplaceAll(title, "’", "'")
-	if missing.MatchString(title) {
-		return true
+	for _, part := range names.Split(title, -1) {
+		at := missing.FindStringIndex(part)
+		if at == nil || explains.MatchString(part) {
+			continue
+		}
+		// A question is for the reader: "Your item cannot be found?"
+		if end := strings.IndexAny(part[at[1]:], ".!?"); end < 0 || part[at[1]+end] != '?' {
+			return true
+		}
 	}
-	return slices.ContainsFunc(parts.Split(title, -1), notFound.MatchString)
+	list := parts.Split(title, -1)
+	for i, part := range list {
+		// Between two others, the number alone is more likely a name, as of a car.
+		if notFound.MatchString(part) && (i == 0 || i == len(list)-1 || !bareNumber.MatchString(part)) {
+			return true
+		}
+	}
+	return false
 }
 
 // sentHome reports whether a site answered the address of a page with its home page, as many do for pages
