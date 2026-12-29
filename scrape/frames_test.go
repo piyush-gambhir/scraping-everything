@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/piyush-gambhir/scraping-everything/internal/browser"
+	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/testnet"
 )
 
@@ -70,6 +72,32 @@ func TestFramesOfOthersObeyTheirSites(t *testing.T) {
 		if last := r.Warnings[len(r.Warnings)-1]; last.Code != "frames_left_out" || last.Count != 25 {
 			t.Errorf("%s: got %+v", engine, r.Warnings)
 		}
+	}
+}
+
+// TestSaysWhyNothingCame has a page that never lets go of the browser.
+func TestSaysWhyNothingCame(t *testing.T) {
+	c := withBrowsers(t)
+	n := testnet.New(t)
+	n.Serve(t, "busy.example", testnet.Page(`<title>App</title><div id="root"></div><script>for (;;) {}</script>`))
+	s := newScraper(t, n, c)
+	r := get(t, s, NewRequest("http://busy.example/"))
+	if code(r) != fault.BrowserFailed || outcomes(r) != "http:needs_browser chromium:browser_failed" {
+		t.Errorf("got %v, %s", r.Error, outcomes(r))
+	}
+}
+
+// TestAnEmptyPageDoesNotHideAnError has a first browser that brings nothing, and a second that fails.
+func TestAnEmptyPageDoesNotHideAnError(t *testing.T) {
+	c := withBrowsers(t)
+	n := testnet.New(t)
+	n.Serve(t, "empty.example", testnet.Page(`<title>App</title><div id="root"></div><script src="/a.js"></script>`))
+	c.BloodPath = c.ChromiumPath // another Chromium will do
+	s := newScraper(t, n, c)
+	s.blood = browser.Chromium(c.ChromiumPath, c.ChromiumNoSandbox)
+	s.chromium = browser.Chromium("/nowhere", false)
+	if r := get(t, s, NewRequest("http://empty.example/")); code(r) != fault.BrowserUnavailable {
+		t.Errorf("got %v, %s", r.Error, outcomes(r))
 	}
 }
 

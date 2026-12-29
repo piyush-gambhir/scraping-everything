@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
@@ -68,5 +69,37 @@ func TestCertificateForTheOtherName(t *testing.T) {
 	r := get(t, s, NewRequest("https://www.www.example.com/"))
 	if !r.OK || r.FinalURL != "https://www.example.com/" {
 		t.Errorf("got %v at %q", r.Error, r.FinalURL)
+	}
+}
+
+// TestTheOtherNameIsAlwaysTried is about reads that ask no robots.txt first, and about maps.
+func TestTheOtherNameIsAlwaysTried(t *testing.T) {
+	n := testnet.New(t)
+	page := testnet.Page("%s", words+`<a href="/menu">Menu</a>`)
+	n.Serve(t, "www.only-www.com", page)
+	n.Serve(t, "only-bare.com", page)
+	s := newScraper(t, n, Config{})
+	for address, final := range map[string]string{
+		"http://only-www.com/menu": "http://www.only-www.com/menu", "http://www.only-bare.com/": "http://only-bare.com/", "http://named.com/": "",
+	} {
+		req := NewRequest(address)
+		req.RespectRobots = false
+		if r := get(t, s, req); r.OK != (final != "") || r.FinalURL != final {
+			t.Errorf("%s: got %v at %q", address, r.Error, r.FinalURL)
+		}
+		if s.slots.Used() != 0 || s.memory.Used() != 0 {
+			t.Error("a place was not given back")
+		}
+	}
+	req := NewRequest("http://only-www.com/")
+	req.RespectRobots, req.Headers = false, map[string]string{"Authorization": "Bearer x"}
+	if r := get(t, s, req); code(r) != fault.DNSFailed {
+		t.Errorf("a caller's header went to a name that it did not give: %v", r.Error)
+	}
+	for address, want := range map[string]string{"http://only-www.com/": "http://www.only-www.com/menu", "http://www.only-bare.com/": "http://only-bare.com/menu"} {
+		out, err := s.Map(t.Context(), NewMapRequest(address))
+		if err != nil || !out.OK || !slices.Contains(out.URLs, want) {
+			t.Errorf("a map of %s: %v, %+v, %v", address, err, out.Error, out.URLs)
+		}
 	}
 }

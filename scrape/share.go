@@ -71,6 +71,15 @@ func (s *share) finish(weight int) {
 	}
 }
 
+// giveBack gives back everything, for a read that starts again somewhere else.
+func (s *share) giveBack() {
+	if s.turn != nil {
+		s.turn.Done()
+		s.turn = nil
+	}
+	s.deliver()
+}
+
 // deliver gives back the rest, when nobody here needs the result any more.
 func (s *share) deliver() {
 	leave(&s.slot)

@@ -75,13 +75,18 @@ func (s *Scraper) mapSite(ctx context.Context, req MapRequest, taken *share) *Ma
 		return true
 	}
 
-	home := &url.URL{Scheme: start.Scheme, Host: start.Host, Path: "/"}
 	direct := egress.Route{Guard: s.guard}
-	sitemaps := []string{home.JoinPath("sitemap.xml").String(), home.JoinPath("sitemap_index.xml").String()}
 	rules, err := s.rules(ctx, out, start, direct)
+	if other := sibling(start, err); other != nil {
+		if theirs, wrong := s.rules(ctx, out, other, direct); wrong == nil {
+			start, rules, err = other, theirs, nil
+		}
+	}
 	if err != nil {
 		return fail(err)
 	}
+	home := &url.URL{Scheme: start.Scheme, Host: start.Host, Path: "/"}
+	sitemaps := []string{home.JoinPath("sitemap.xml").String(), home.JoinPath("sitemap_index.xml").String()}
 	if len(rules.Sitemaps) > 0 {
 		sitemaps = rules.Sitemaps
 	}

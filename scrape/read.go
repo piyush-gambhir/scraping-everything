@@ -96,6 +96,7 @@ type document struct {
 	truncated   bool
 	screenshot  string
 	warnings    []Warning // of the browser
+	stuck       bool      // its scripts had to be stopped
 	// missing is what the caller expects and the document lacks.
 	missing []string
 	// answer is what the page holds, if it is HTML.
@@ -231,6 +232,15 @@ func (r *reading) run(ctx context.Context) (err error) {
 	var doc *document
 	if err == nil {
 		doc, err = r.climb(ctx, *first)
+		// Without a robots.txt to read, this is where a name turns out to be the wrong one.
+		if other := sibling(u, err); other != nil && len(r.req.Headers) == 0 && r.permit(ctx, other, *first) == nil {
+			r.giveBack()
+			u, r.url = other, other
+			if err := r.turn(ctx, first.Upstream != nil); err != nil {
+				return err
+			}
+			doc, err = r.climb(ctx, *first)
+		}
 	}
 	if err != nil && r.wasRefused() && second != nil {
 		if wait := r.s.pacer.Paused(u.Hostname(), r.lane(true)); wait > 0 {
@@ -500,8 +510,8 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 		}
 	}
 	switch {
-	case best == nil:
-		return nil, last
+	case best == nil, last != nil && best.empty():
+		return nil, last // an empty page says nothing about the reason
 	case best == plain && last != nil && plain.shell():
 		return keepShell(plain, last)
 	}
@@ -612,6 +622,9 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 			return d.answer.Refusal
 		}
 		d.missing = d.answer.Missing
+		if d.stuck && d.empty() {
+			return fault.New(fault.BrowserFailed, "the page's scripts kept the browser busy, and there was nothing to read when they were stopped")
+		}
 		return nil
 	}
 	if refusal := detect.Refusal(d.status, d.header, nil); refusal != nil {
@@ -687,7 +700,7 @@ func (r *reading) open(ctx context.Context, engine Engine, route egress.Route) (
 	// Whatever the browser opened, it shows it as HTML.
 	return &document{
 		url: resp.URL, status: resp.Status, header: resp.Header, contentType: "text/html", source: resp.HTML, mark: resp.Mark,
-		truncated: resp.Truncated, screenshot: resp.Screenshot, warnings: resp.Warnings,
+		truncated: resp.Truncated, screenshot: resp.Screenshot, warnings: resp.Warnings, stuck: resp.Stuck,
 	}, size, nil
 }
 
