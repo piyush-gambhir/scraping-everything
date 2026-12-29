@@ -89,7 +89,16 @@ export interface ScrapeRequest<
   F extends readonly Format[] = readonly Format[],
 > extends ReadOptions<F> {
   url: string;
+  /**
+   * The `content_hash` of an earlier result with the same options. If the page still has it, the result is
+   * `unchanged` and has no content.
+   */
+  if_hash?: string;
 }
+
+/** A request without anything from an earlier result. It never comes back `unchanged`. */
+export type FreshRequest<F extends readonly Format[] = readonly Format[]> =
+  ScrapeRequest<F> & { if_hash?: undefined };
 
 export interface Attempt {
   engine: Engine;
@@ -138,6 +147,8 @@ interface ResultBase {
   truncated: boolean;
   /** This is a copy from memory. */
   cached: boolean;
+  /** Stands for the text of the content. Missing if there is none. */
+  content_hash?: string;
   /** What may be wrong with the content. */
   warnings: Warning[];
   attempts: Attempt[];
@@ -154,6 +165,7 @@ type Content<F extends readonly Format[]> = F extends unknown
 export type PageRead<F extends readonly Format[] = readonly Format[]> =
   ResultBase & {
     ok: true;
+    unchanged: false;
     final_url: string;
     status: number;
     content_type: string;
@@ -163,9 +175,21 @@ export type PageRead<F extends readonly Format[] = readonly Format[]> =
     error: null;
   } & Content<F>;
 
+/** The page is as you know it, so its content is left out. */
+export interface PageUnchanged extends ResultBase {
+  ok: true;
+  unchanged: true;
+  final_url: string;
+  status: number;
+  content_type?: string;
+  engine: Engine;
+  error: null;
+}
+
 /** Only a page that is `incomplete` comes with content. */
 export interface PageFailed extends ResultBase, Partial<FormatContent> {
   ok: false;
+  unchanged: false;
   final_url?: string;
   status?: number;
   content_type?: string;
@@ -249,11 +273,11 @@ interface ExtractBase {
   /** What does not match the schema. */
   problems: string[];
   /** The page that was read. */
-  page: ScrapeResult;
+  page: ScrapeResult | PageUnchanged;
   usage: ExtractUsage;
 }
 
-/** `valid` says whether there is `data`. `error` says why there was no answer to check. */
+/** `valid` says whether there is `data`. `error` says why there was no answer to check, unless `page.unchanged` does. */
 export type ExtractResult<T = unknown> = ExtractBase &
   (
     | { ok: true; valid: true; data: T; error: null }
@@ -287,7 +311,8 @@ export type MapResult = {
 
 export interface CrawlRequest<
   F extends readonly Format[] = readonly Format[],
-> extends ScrapeRequest<F> {
+> extends ReadOptions<F> {
+  url: string;
   /** The most pages to read, up to 10000. Default 50. */
   limit?: number;
   /** How many links away from the first page to go. Default 3. */

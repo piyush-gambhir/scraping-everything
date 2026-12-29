@@ -1,6 +1,7 @@
 package scrape
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -108,6 +109,7 @@ func DefaultOptions() Options {
 type Request struct {
 	URL string `json:"url" jsonschema:"Page address"`
 	Options
+	IfHash string `json:"if_hash,omitempty" jsonschema:"The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"`
 }
 
 // NewRequest returns a request with the default options.
@@ -235,6 +237,15 @@ func (o Options) validate() error {
 	return nil
 }
 
+// hashKey is what the content depends on besides the page. A content_hash that was made with other options
+// is never the same.
+func (o Options) hashKey() string {
+	o.Formats = slices.Compact(slices.Sorted(slices.Values(o.Formats)))
+	o.Expect, o.Headers, o.RespectRobots, o.TimeoutMS, o.MaxAgeMS = Expect{}, nil, false, 0, 0
+	key, _ := json.Marshal(o)
+	return "1 " + string(key)
+}
+
 func (o Options) wants(f Format) bool { return slices.Contains(o.Formats, f) }
 
 func (o Options) needsBrowser() bool {
@@ -281,6 +292,9 @@ func (r CrawlRequest) Validate() error {
 		return bad("max_depth must not be negative")
 	case len(r.Include)+len(r.Exclude) > 200:
 		return bad("include and exclude can hold 200 patterns together")
+	}
+	if r.IfHash != "" {
+		return bad("if_hash is for one page, and a crawl reads many")
 	}
 	for _, p := range slices.Concat(r.Include, r.Exclude) {
 		if len(p) > crawl.MaxPattern {

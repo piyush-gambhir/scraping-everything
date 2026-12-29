@@ -40,7 +40,7 @@ func cacheKey(r *reading) string {
 		return ""
 	}
 	req := r.req
-	req.MaxAgeMS, req.TimeoutMS = 0, 0
+	req.MaxAgeMS, req.TimeoutMS, req.IfHash = 0, 0, ""
 	key, err := json.Marshal([]any{req, r.how.links, r.how.model})
 	if err != nil {
 		return ""

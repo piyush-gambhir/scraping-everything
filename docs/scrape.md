@@ -89,6 +89,7 @@ A scan has no text in it, and gives `empty_page`. A PDF that is longer than `max
 | `timeout_ms` | `30000` | Time for the whole read, from 1000 to 120000 |
 | `max_bytes` | `5000000` | How much of a page to read, up to 20000000. A longer page is cut. Fewer pages are read at once when this is high |
 | `max_age_ms` | `0` | Accept a copy from memory up to this old. The [cache size](configuration.md) is a setting |
+| `if_hash` | none | The `content_hash` of an earlier result, to [see if the page changed](results.md#see-if-a-page-changed) |
 
 `screenshot`, `wait_for` and `scroll` open a browser even if the page does not need one.
 

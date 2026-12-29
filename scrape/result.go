@@ -42,6 +42,8 @@ type Result struct {
 	FetchedAt   time.Time `json:"fetched_at"`
 	Truncated   bool      `json:"truncated" jsonschema:"The page was cut at a limit, or the server stopped in the middle"`
 	Cached      bool      `json:"cached" jsonschema:"This is a copy from memory"`
+	ContentHash string    `json:"content_hash,omitempty" jsonschema:"Stands for the text of the content. The same options and the same text give the same hash"`
+	Unchanged   bool      `json:"unchanged" jsonschema:"The page is as it was, so the content is left out"`
 
 	Markdown       *string             `json:"markdown,omitempty"`
 	Text           *string             `json:"text,omitempty"`

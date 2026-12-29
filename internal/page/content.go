@@ -285,6 +285,9 @@ func (c *Content) HTML() string {
 // Text returns the cleaned page as plain text.
 func (c *Content) Text() string { return plainText(c.root) }
 
+// RoughText is Text with white space as it comes. It is for those who only look at the words.
+func (c *Content) RoughText() string { return roughText(c.root) }
+
 var toMarkdown = converter.NewConverter(converter.WithPlugins(
 	base.NewBasePlugin(),
 	commonmark.NewCommonmarkPlugin(commonmark.WithLinkEmptyContentBehavior(commonmark.LinkBehaviorSkip), commonmark.WithListEndComment(false)),

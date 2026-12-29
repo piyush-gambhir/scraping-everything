@@ -53,6 +53,8 @@ type Job struct {
 	Follow bool
 	// ForModel asks for the page as a model should see it, up to this many bytes.
 	ForModel int
+	// HashKey is what the content depends on besides the page. It goes into Answer.Hash.
+	HashKey string
 	// EvenShell asks for the content of a page that is an empty shell too, or lacks something.
 	EvenShell bool
 	// MaxAnswer is what the answer may weigh. See Weigh. 0 is no limit.
@@ -79,6 +81,8 @@ type Answer struct {
 	Images int
 
 	Content *Content
+	// Hash stands for the text of the content. See Hash.
+	Hash string
 	// Warnings are about the cleaned page.
 	Warnings []page.Warning
 	Follow   []string
@@ -145,6 +149,7 @@ func do(job *Job, source string) (answer *Answer) {
 	if answer.Content, err = job.content(p, cleaned); err != nil {
 		return &Answer{Panic: err.Error()}
 	}
+	answer.Hash = job.hash(answer.Content, func() string { return cleaned().RoughText() })
 	if job.Follow {
 		answer.Follow = []string{}
 		for _, l := range p.Links() {

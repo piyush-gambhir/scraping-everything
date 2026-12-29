@@ -278,6 +278,7 @@ images do. They pin its version with a SHA-256, and the program works without it
 | `timeout_ms` | `30000` | 1000 to 120000, for the whole read. In a crawl or batch it starts when the page's turn comes |
 | `max_bytes` | `5000000` | Up to 20000000 per page. A longer page is cut and marked `truncated`, and so is one with more parts than we take on; longer JSON or a longer PDF is `too_large` |
 | `max_age_ms` | `0` | Accept an in-memory copy up to this old |
+| `if_hash` | none | The `content_hash` of an earlier result. If the page still has it, the answer is `unchanged`. For scrape and extract only |
 
 ## Result
 
@@ -285,12 +286,31 @@ images do. They pin its version with a SHA-256, and the program works without it
       "ok": true,
       "url": "...", "final_url": "...", "status": 200, "content_type": "text/html",
       "engine": "http", "fetched_at": "RFC 3339", "truncated": false, "cached": false,
+      "content_hash": "0f3a...", "unchanged": false,
       "markdown": "...", "metadata": {...}, ...only the formats asked for...
       "warnings": [],
       "attempts": [{"engine":"http","proxied":false,"status":200,"outcome":"ok","duration_ms":120,"bytes":48211}],
       "usage": {"duration_ms":131,"bytes":48211,"proxy_bytes":0},
       "error": null
     }
+
+### Has the page changed
+
+We keep nothing about earlier reads: the caller keeps the `content_hash` and sends it back as `if_hash`.
+
+- The hash stands for what the page says: the text of the content, in its order, with white space joined. So any other price, number, word or order is
+  another hash, and markup, scripts, tokens and tracking addresses are not. The texts of `selectors` count too. With `selectors` and no `formats`, only those count.
+- What a visitor sees and we cannot tell from content does count: a clock, "3 minutes ago", a counter, products in random order. Name the part that
+  matters with `selectors` then. We do not guess, because a guess could hide a price.
+- Measured on 29 December 2026: 1818 recorded pages of WCXB had the same hash in five reads, and in four more with other tokens, attributes, comments and
+  white space. Changing one digit of a price in the content gave another hash on all 708 pages with one. In Chromium, 16 of 17 generated and recorded pages had the same
+  hash in five reads. The other one has a clock.
+- What the text does not show does not count: the address of a link or image, `metadata`, `structured_data`, and with `main_content` a menu or footer.
+- All options that can change the content are in the hash. With other ones it is never the same. Another version of the program may read a page differently, and
+  give another hash once.
+- `unchanged: true` comes with `ok: true`, no content and no warnings. `extract` does not ask the model then, and `data` is null. A page that is `incomplete` is never `unchanged`.
+- Without any text there is no hash. For a page that was `truncated`, it stands for the part that was read.
+- Another hash means that this read was different. Read a second time before you act on it: a site can answer with a test version, another language or half a page.
 
 A page that cannot be read is still HTTP 200 with `ok: false` and
 `error: {code, message, retryable, retry_after_ms, missing}`, the last two only if the site named a time and

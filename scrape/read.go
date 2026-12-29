@@ -148,7 +148,10 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 		r.who = r
 	}
 	r.result = &Result{URL: req.URL, FetchedAt: r.started.UTC(), Warnings: []Warning{}, Attempts: []Attempt{}}
-	defer func() { r.finish(r.weight()) }()
+	defer func() {
+		r.compare()
+		r.finish(r.weight())
+	}()
 	if s.fromCache(ctx, r) {
 		return r
 	}
@@ -173,6 +176,20 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 		s.cache.put(r)
 	}
 	return r
+}
+
+// compare leaves out the content if the caller has it.
+func (r *reading) compare() {
+	old := r.result
+	if !old.OK || r.req.IfHash == "" || old.ContentHash != r.req.IfHash {
+		return
+	}
+	r.result = &Result{
+		OK: true, URL: old.URL, FinalURL: old.FinalURL, Status: old.Status, ContentType: old.ContentType, Engine: old.Engine,
+		FetchedAt: old.FetchedAt, Truncated: old.Truncated, Cached: old.Cached, ContentHash: old.ContentHash, Unchanged: true,
+		Warnings: []Warning{}, Attempts: old.Attempts, Usage: old.Usage,
+	}
+	r.kept = kept{}
 }
 
 // run waits for a place and reads the page.
@@ -628,7 +645,7 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 func (r *reading) job(d *document) *worker.Job {
 	job := &worker.Job{
 		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Marked: d.marked, PDF: d.pdf,
-		MainContent: r.req.MainContent, Selectors: r.req.Selectors, Follow: r.how.links,
+		MainContent: r.req.MainContent, Selectors: r.req.Selectors, Follow: r.how.links, HashKey: r.req.hashKey(),
 		Contains: r.req.Expect.Contains, Has: r.req.Expect.Selectors,
 	}
 	for _, f := range r.req.Formats {
@@ -777,6 +794,7 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	}
 	out.Truncated = out.Truncated || d.answer.Cut
 	r.kept = kept{links: d.answer.Follow, model: d.answer.Model, cut: d.answer.ModelCut}
+	out.ContentHash = d.answer.Hash
 	c := d.answer.Content
 	out.Markdown, out.Text, out.HTML, out.Links, out.Images = c.Markdown, c.Text, c.HTML, c.Links, c.Images
 	out.StructuredData, out.Forms, out.Tables, out.Selectors = c.StructuredData, c.Forms, c.Tables, c.Selectors
@@ -804,6 +822,9 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 func (r *reading) fillText(d *document) {
 	out := r.result
 	text := page.CleanText(d.source)
+	if len(r.req.Formats) > 0 {
+		out.ContentHash = worker.Hash(r.req.hashKey(), text)
+	}
 	if r.how.model {
 		r.model, r.cut = worker.Cut(text, llm.MaxPage)
 	}

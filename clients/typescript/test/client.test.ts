@@ -58,6 +58,7 @@ const page = (url: string, more: object = {}) => ({
   fetched_at: "2026-12-28T09:30:00Z",
   truncated: false,
   cached: false,
+  unchanged: false,
   markdown: "# Hi",
   metadata: { noindex: false },
   warnings: [],
@@ -126,6 +127,27 @@ test("without formats the defaults are typed as present", async (t) => {
   assert.equal(result.metadata.noindex, false);
   // @ts-expect-error text was not asked for
   void result.text;
+});
+
+test("a page that is still the same has no content", async (t) => {
+  const { client, calls } = await engine(t, (_, response) => {
+    const { markdown, metadata, ...rest } = page("https://a.test/");
+    reply(response, 200, { ...rest, content_hash: "h1", unchanged: true });
+  });
+  const known: { content_hash?: string } = { content_hash: "h1" };
+  const result = await client.scrape({
+    url: "https://a.test/",
+    if_hash: known.content_hash,
+  });
+  assert.equal(calls[0]!.body.if_hash, "h1");
+  assert.ok(result.ok);
+  // These lines also check the types: only a page that has changed has its content.
+  if (result.unchanged) {
+    // @ts-expect-error there is no content
+    assert.equal(result.markdown, undefined);
+  } else {
+    assert.fail(result.markdown);
+  }
 });
 
 test("a page that could not be read is a result", async (t) => {

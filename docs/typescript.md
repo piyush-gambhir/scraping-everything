@@ -45,6 +45,19 @@ if (page.ok) {
 
 After the check on `ok`, TypeScript knows that `markdown` and `links` are there, because you asked for them.
 
+## See if it changed
+
+Keep `content_hash`, and send it back as `if_hash`:
+
+```ts
+const again = await client.scrape({ url: "https://example.com", if_hash: page.content_hash });
+
+if (again.ok && again.unchanged) console.log("Nothing new");
+else if (again.ok) console.log(again.markdown);
+```
+
+Only requests with `if_hash` can come back unchanged, so other code does not have to check. [What the hash covers](results.md#see-if-a-page-changed).
+
 ## Read many pages
 
 `crawl` and `batch` give you each page as soon as it is done:

@@ -44,6 +44,8 @@ curl http://127.0.0.1:8080/v1/extract \
 
 Check `valid` before you use `data`.
 
+To pay only when a page has changed, send its last `page.content_hash` as [`if_hash`](results.md#see-if-a-page-changed). If it is the same, `ok` and `page.unchanged` are `true`, `data` is `null`, and the model is not asked.
+
 ## Options
 
 You can send every [scrape option](scrape.md), and these:

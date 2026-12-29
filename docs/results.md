@@ -17,6 +17,8 @@ Check `ok` first. It says whether the page was read.
   "fetched_at": "2026-12-28T09:30:00Z",
   "truncated": false,
   "cached": false,
+  "content_hash": "5f2b1c0e9a7d4836b1e0c4f7a2d95e38",
+  "unchanged": false,
   "markdown": "# Example Domains\n\nA number of domains such as ...",
   "warnings": [],
   "attempts": [
@@ -34,6 +36,8 @@ Check `ok` first. It says whether the page was read.
 | `engine` | What read it: `http`, `blood` or `chromium` |
 | `truncated` | Not all of the page is here: it was longer than `max_bytes`, had more in it than the engine takes on, or the server stopped in the middle |
 | `cached` | This is a copy from memory |
+| `content_hash` | Stands for the text of the content. See [below](#see-if-a-page-changed) |
+| `unchanged` | The page is as you know it, so its content is left out |
 | `warnings` | What may be wrong with the content |
 | `attempts` | Every try, in order |
 | `usage` | Time and bytes in total, and bytes through the proxy. In a browser, what the page sends counts too, with addresses and headers |
@@ -49,6 +53,25 @@ The page was read, but look at the content before you rely on it.
 | `main_content_fallback` | No part of the page is clearly the main one. The content is the whole page without menus, footers and notices |
 | `hidden_text_removed` | The page holds text that visitors do not see. It was left out, and `count` says how many parts there were. Most pages have some, such as closed menus |
 | `pages_without_text` | Some pages of a PDF are only pictures, such as scans. `count` says how many |
+
+## See if a page changed
+
+Keep the `content_hash` of a page. Next time, send it as `if_hash` with the same options:
+
+```json
+{ "url": "https://example.com/pricing", "if_hash": "5f2b1c0e9a7d4836b1e0c4f7a2d95e38" }
+```
+
+If the text is still the same, `ok` and `unchanged` are both `true`, and there is no content. `extract` does not ask the model then, so it costs nothing.
+
+- Any other price, number, word or order of the text changes the hash. White space, markup and scripts do not.
+- Links, image addresses and `metadata` are not part of it. Neither are menus and footers, unless you send `"main_content": false`.
+- The options are part of it. With other `formats`, for example, a page never counts as unchanged.
+- A clock, a visitor counter or "3 minutes ago" changes it each time. Watch only what matters: send `selectors` for it and `"formats": []`.
+- **Read the page once more before you act on a change.** A site may show a test version for a moment, or only half a page.
+- After an update of the engine, a hash can change once although the page did not.
+
+In a batch or crawl, compare the `content_hash` of each line yourself.
 
 ## A page that could not be read
 

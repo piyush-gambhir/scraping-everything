@@ -43,6 +43,10 @@ func (s *Scraper) extract(ctx context.Context, req ExtractRequest, schema *llm.S
 		out.Error = out.Page.Error
 		return out
 	}
+	if out.Page.Unchanged {
+		out.OK = true // the caller has the data too
+		return out
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, modelTimeout)
 	defer cancel()

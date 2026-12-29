@@ -95,6 +95,11 @@ func pageFailed(e *scrape.Error) error {
 	return errFailed
 }
 
+const (
+	ifHashHelp = "the content_hash of an earlier read. Print nothing if the page still has it"
+	notChanged = "scrape: the page has not changed"
+)
+
 func fetch(ctx context.Context, args []string) error {
 	f := newFlags("fetch", "URL")
 	s, err := addSettings(f)
@@ -104,6 +109,7 @@ func fetch(ctx context.Context, args []string) error {
 	read := addReadFlags(f, false)
 	asJSON := f.Bool("json", false, "print the whole result")
 	output := f.String("output", "", "write to this file, for example a screenshot")
+	ifHash := f.String("if-hash", "", ifHashHelp)
 	url, err := parseURL(f, args)
 	if err != nil {
 		return err
@@ -113,7 +119,7 @@ func fetch(ctx context.Context, args []string) error {
 		return err
 	}
 	defer scraper.Close()
-	req := scrape.Request{URL: url, Options: read.result()}
+	req := scrape.Request{URL: url, Options: read.result(), IfHash: *ifHash}
 	if read.formats == "" && !*asJSON {
 		req.Formats = []scrape.Format{scrape.Markdown}
 	}
@@ -123,6 +129,10 @@ func fetch(ctx context.Context, args []string) error {
 	}
 	if !result.OK && !*asJSON {
 		return pageFailed(result.Error)
+	}
+	if result.Unchanged && !*asJSON {
+		fmt.Fprintln(os.Stderr, notChanged)
+		return nil
 	}
 	text, single := onlyText(req, result)
 	switch {
@@ -185,6 +195,7 @@ func extract(ctx context.Context, args []string) error {
 	instructions := f.String("instructions", "", "extra guidance for the model")
 	provider := f.String("provider", "", "anthropic, openai or openai_compatible")
 	model := f.String("model", "", "the model to use instead of the default")
+	ifHash := f.String("if-hash", "", ifHashHelp)
 	asJSON := f.Bool("json", false, "print the whole result, not just the data")
 	url, err := parseURL(f, args)
 	if err != nil {
@@ -207,7 +218,7 @@ func extract(ctx context.Context, args []string) error {
 	}
 	defer scraper.Close()
 	result, err := scraper.Extract(ctx, scrape.ExtractRequest{
-		Request: scrape.Request{URL: url, Options: read.result()},
+		Request: scrape.Request{URL: url, Options: read.result(), IfHash: *ifHash},
 		Schema:  schema, Instructions: *instructions, Provider: *provider, Model: *model,
 	})
 	if err != nil {
@@ -218,12 +229,15 @@ func extract(ctx context.Context, args []string) error {
 		err = printJSON(result, true)
 	case !result.OK:
 		return pageFailed(result.Error)
+	case result.Page.Unchanged:
+		fmt.Fprintln(os.Stderr, notChanged)
+		return nil
 	case result.Valid:
 		err = printJSON(result.Data, true)
 	default:
 		fmt.Fprintln(os.Stderr, "scrape: the model's answer does not match the schema:", strings.Join(result.Problems, "; "))
 	}
-	if err == nil && !result.Valid {
+	if err == nil && !result.Valid && !result.Page.Unchanged {
 		return errFailed
 	}
 	return err

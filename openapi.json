@@ -48,6 +48,14 @@
             "type": "boolean",
             "description": "This is a copy from memory"
           },
+          "content_hash": {
+            "type": "string",
+            "description": "Stands for the text of the content. The same options and the same text give the same hash"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "The page is as it was, so the content is left out"
+          },
           "markdown": {
             "type": [
               "null",
@@ -548,6 +556,7 @@
           "fetched_at",
           "truncated",
           "cached",
+          "unchanged",
           "warnings",
           "attempts",
           "usage",
@@ -601,6 +610,14 @@
           "cached": {
             "type": "boolean",
             "description": "This is a copy from memory"
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "Stands for the text of the content. The same options and the same text give the same hash"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "The page is as it was, so the content is left out"
           },
           "markdown": {
             "type": [
@@ -1102,6 +1119,7 @@
           "fetched_at",
           "truncated",
           "cached",
+          "unchanged",
           "warnings",
           "attempts",
           "usage",
@@ -1175,6 +1193,14 @@
               "cached": {
                 "type": "boolean",
                 "description": "This is a copy from memory"
+              },
+              "content_hash": {
+                "type": "string",
+                "description": "Stands for the text of the content. The same options and the same text give the same hash"
+              },
+              "unchanged": {
+                "type": "boolean",
+                "description": "The page is as it was, so the content is left out"
               },
               "markdown": {
                 "type": [
@@ -1675,6 +1701,7 @@
               "fetched_at",
               "truncated",
               "cached",
+              "unchanged",
               "warnings",
               "attempts",
               "usage",
@@ -1950,6 +1977,14 @@
           "cached": {
             "type": "boolean",
             "description": "This is a copy from memory"
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "Stands for the text of the content. The same options and the same text give the same hash"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "The page is as it was, so the content is left out"
           },
           "markdown": {
             "type": [
@@ -2450,6 +2485,7 @@
           "fetched_at",
           "truncated",
           "cached",
+          "unchanged",
           "warnings",
           "attempts",
           "usage",
@@ -3009,6 +3045,10 @@
                     "type": "integer",
                     "description": "Accept a copy from memory up to this old"
                   },
+                  "if_hash": {
+                    "type": "string",
+                    "description": "The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"
+                  },
                   "limit": {
                     "type": "integer",
                     "description": "The most pages to read, up to 10000",
@@ -3293,6 +3333,10 @@
                   "max_age_ms": {
                     "type": "integer",
                     "description": "Accept a copy from memory up to this old"
+                  },
+                  "if_hash": {
+                    "type": "string",
+                    "description": "The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"
                   },
                   "schema": {
                     "type": [
@@ -3679,6 +3723,10 @@
                   "max_age_ms": {
                     "type": "integer",
                     "description": "Accept a copy from memory up to this old"
+                  },
+                  "if_hash": {
+                    "type": "string",
+                    "description": "The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"
                   }
                 },
                 "required": [

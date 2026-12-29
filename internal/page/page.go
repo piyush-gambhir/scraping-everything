@@ -155,10 +155,11 @@ func (p *Page) absolute(ref string) string {
 
 // tidy joins runs of white space, and drops characters that only look like nothing.
 func tidy(s string) string {
-	return strings.Join(strings.FieldsFunc(s, func(r rune) bool {
-		return unicode.IsSpace(r) || r == '\u200b' || r == '\ufeff'
-	}), " ")
+	return strings.Join(strings.FieldsFunc(s, IsSpace), " ")
 }
+
+// IsSpace reports whether a character is white space, or only looks like nothing.
+func IsSpace(r rune) bool { return unicode.IsSpace(r) || r == '\u200b' || r == '\ufeff' }
 
 // Metadata collects what the page says about itself.
 func (p *Page) Metadata() *Metadata {
