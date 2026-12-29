@@ -76,6 +76,9 @@ func (p *Page) Content(mainOnly bool) *Content {
 	return content
 }
 
+// carriesContent matches addresses that hold a program or a document instead of naming one.
+var carriesContent = regexp.MustCompile(`(?i)^(javascript|vbscript|data):`)
+
 // resolve makes addresses absolute and drops the ones that lead nowhere.
 func (p *Page) resolve(doc *goquery.Document) {
 	doc.Find("a").Each(func(_ int, s *goquery.Selection) {
@@ -84,7 +87,7 @@ func (p *Page) resolve(doc *goquery.Document) {
 			return
 		}
 		abs := p.absolute(href)
-		if strings.HasPrefix(strings.TrimSpace(href), "#") || abs == "" || strings.HasPrefix(strings.ToLower(abs), "javascript:") {
+		if strings.HasPrefix(strings.TrimSpace(href), "#") || abs == "" || carriesContent.MatchString(abs) {
 			s.RemoveAttr("href")
 			return
 		}

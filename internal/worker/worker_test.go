@@ -165,6 +165,9 @@ func children(t *testing.T) string {
 }
 
 func TestBadWork(t *testing.T) {
+	if withRaceDetector && runtime.GOOS == "linux" {
+		t.Skip("the race detector needs more memory than the system gives a worker. The test image runs this without it")
+	}
 	p := newPool(t)
 	for source, want := range map[string]fault.Code{
 		"memory": fault.TooLarge, "at once": fault.TooLarge, "long": fault.TooLarge, "stack": fault.Internal, "exit": fault.Internal,

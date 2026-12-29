@@ -165,6 +165,7 @@ func TestServeRefusesUnsafeSettings(t *testing.T) {
 		"every interface":         {nil, []string{"--listen", ":0"}, "SCRAPE_TOKEN"},
 		"private networks, open":  {[]string{"SCRAPE_TOKEN=x", "SCRAPE_ALLOW_PRIVATE_NETWORKS=true"}, []string{"--listen", "0.0.0.0:0"}, "private networks"},
 		"nonsense in environment": {[]string{"SCRAPE_CONCURRENCY=many"}, nil, "SCRAPE_CONCURRENCY"},
+		"too much in environment": {[]string{"SCRAPE_CONCURRENCY=4294967297"}, nil, "SCRAPE_CONCURRENCY"},
 		"proxy without a country": {[]string{"SCRAPE_PROXY_URL=http://u-{country}:s3cret@p.example"}, nil, "country"},
 	} {
 		out, errOut, code := scrapeCLI(t, tc.env, "", append([]string{"serve"}, tc.args...)...)

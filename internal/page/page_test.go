@@ -175,8 +175,8 @@ func TestLongCookieNoticeIsNotTheMainPart(t *testing.T) {
 func TestHTMLIsClean(t *testing.T) {
 	out := load(t, "broken").Content(false).HTML()
 	lacks(t, out, "onclick", "<script")
-	out = parse(t, `<body><p style="x" class="y" onmouseover="evil()">Hi <!-- c --><a href="javascript:evil()">there</a> <a href="../up">up</a><script>evil()</script></p>`).Content(false).HTML()
-	if want := `<p>Hi there <a href="https://site.example/up">up</a></p>`; out != want {
+	out = parse(t, `<body><p style="x" class="y" onmouseover="evil()">Hi <!-- c --><a href="javascript:evil()">there</a> <a href=" VBScript:evil()">and</a> <a href="data:text/html,<b>evil</b>">everywhere</a> <a href="../up">up</a><script>evil()</script></p>`).Content(false).HTML()
+	if want := `<p>Hi there and everywhere <a href="https://site.example/up">up</a></p>`; out != want {
 		t.Errorf("got %s, want %s", out, want)
 	}
 }
