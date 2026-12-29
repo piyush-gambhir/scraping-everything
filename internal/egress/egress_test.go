@@ -198,7 +198,8 @@ func TestProxyByteLimit(t *testing.T) {
 // TestUploadsCount sends far more than the limit through a tunnel and as the body of a request.
 func TestUploadsCount(t *testing.T) {
 	n := testnet.New(t)
-	var got atomic.Int64
+	var got atomic.Pointer[atomic.Int64] // of the case that runs, as the one before may still arrive
+	got.Store(new(atomic.Int64))
 	sink, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -210,11 +211,12 @@ func TestUploadsCount(t *testing.T) {
 			if err != nil {
 				return
 			}
+			count := got.Load()
 			go func() {
 				defer conn.Close()
 				for buf := make([]byte, 32<<10); ; {
 					k, err := conn.Read(buf)
-					got.Add(int64(k))
+					count.Add(int64(k))
 					if err != nil {
 						return
 					}
@@ -228,7 +230,8 @@ func TestUploadsCount(t *testing.T) {
 	for name, request := range map[string]string{
 		"tunnel": "CONNECT sink.example:80 HTTP/1.1", "body": "POST http://sink.example/ HTTP/1.1\r\nContent-Length: 300000000",
 	} {
-		got.Store(0)
+		count := new(atomic.Int64)
+		got.Store(count)
 		p, s := open(t, egress.Route{Guard: n.Guard}, limit)
 		conn, err := net.Dial("tcp", p.Addr())
 		if err != nil {
@@ -245,8 +248,8 @@ func TestUploadsCount(t *testing.T) {
 			}
 		}
 		conn.Close()
-		if !s.Full() || got.Load() > 2*limit {
-			t.Errorf("%s: %d bytes went out, and %d were counted", name, got.Load(), s.Bytes())
+		if !s.Full() || count.Load() > 2*limit {
+			t.Errorf("%s: %d bytes went out, and %d were counted", name, count.Load(), s.Bytes())
 		}
 	}
 }
