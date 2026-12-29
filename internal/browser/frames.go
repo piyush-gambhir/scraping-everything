@@ -20,6 +20,12 @@ const (
 	// once, but one with a script that never ends does not answer.
 	frameTime  = 2 * time.Second
 	framesTime = 6 * time.Second
+	// maxFramesOfSite is how many frames of one other site are loaded, and maxRequestsOfSite how many pages they
+	// may ask it for, redirects included.
+	maxFramesOfSite   = 5
+	maxRequestsOfSite = 3 * maxFramesOfSite
+	// frameWait is how long a frame of another site may take to get its turn there.
+	frameWait = 5 * time.Second
 )
 
 // maxOwners bounds the frames that are remembered. A page can make them without an end.
@@ -75,6 +81,72 @@ type frameCount struct {
 	taken int
 	// stuck are the hosts whose frames did not answer. The others of the same host will not either.
 	stuck map[string]bool
+	// out is how many a visitor sees and we did not read, because we may not.
+	out int
+}
+
+// asked is what became of the frames of other sites, by their ids. The mutex of the tab guards it.
+type asked struct {
+	refused map[string]bool // also those that still wait
+	sites   map[string]*askedSite
+	loaded  int
+	waiting int
+}
+
+type askedSite struct {
+	frames   map[string]bool
+	requests int
+}
+
+// askForFrame notes that a frame wants a page of another site. It is false if there were too many of them.
+func (t *tab) askForFrame(frame, site string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	a := &t.asked
+	if a.refused == nil {
+		a.refused, a.sites = map[string]bool{}, map[string]*askedSite{}
+	}
+	if len(a.refused) < maxOwners {
+		a.refused[frame] = true
+	}
+	s := a.sites[site]
+	if s == nil {
+		s = &askedSite{frames: map[string]bool{}}
+	}
+	if s.requests == maxRequestsOfSite || !s.frames[frame] && (a.loaded == maxFrames || len(s.frames) == maxFramesOfSite) {
+		return false
+	}
+	if !s.frames[frame] {
+		s.frames[frame] = true
+		a.loaded++
+	}
+	a.sites[site] = s
+	s.requests++
+	a.waiting++
+	return true
+}
+
+func (t *tab) answerForFrame(frame string, ok bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.asked.waiting--
+	t.changed = time.Now()
+	if ok {
+		delete(t.asked.refused, frame)
+	}
+}
+
+// framesAsked is how many frames wait for their turn.
+func (t *tab) framesAsked() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.asked.waiting
+}
+
+func (t *tab) refusedFrame(id string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.asked.refused[id]
 }
 
 // counters are the hosts of scripts that only watch visitors, show adverts or open a chat. A page reads the
@@ -124,7 +196,7 @@ func (t *tab) children(ctx context.Context, session, frame string) []child {
 	var find func(n node)
 	find = func(n node) {
 		for _, c := range n.ChildFrames {
-			if n.Frame.ID == frame && c.Frame.UnreachableURL == "" {
+			if n.Frame.ID == frame && (c.Frame.UnreachableURL == "" || t.refusedFrame(c.Frame.ID)) {
 				list = append(list, child{c.Frame.ID, session, c.Frame.URL})
 			}
 			find(c)
@@ -161,6 +233,10 @@ func (t *tab) fillFrames(ctx context.Context, d *document, session, frame string
 			i := t.number(ctx, session, c.id, d.world)
 			if i < 0 || i >= len(d.Frames) || !page.OwnFrame(at, u, d.Frames[i]) {
 				continue // a visitor does not see it
+			}
+			if t.refusedFrame(c.id) {
+				t.frames.out++
+				continue
 			}
 			inner, err := t.frame(ctx, c, u.Host)
 			if err != nil {

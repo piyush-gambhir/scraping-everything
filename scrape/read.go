@@ -663,6 +663,7 @@ func (r *reading) open(ctx context.Context, engine Engine, route egress.Route) (
 		Engine: installed, URL: r.url, Caller: r.who, Route: route, Headers: r.req.Headers, MaxBytes: r.req.MaxBytes,
 		WaitFor: r.req.WaitFor, Scroll: r.req.Scroll, Screenshot: r.req.wants(Screenshot),
 		OnNavigate: func(ctx context.Context, to *url.URL) error { return r.follow(ctx, to, route) },
+		OnFrame:    func(ctx context.Context, to *url.URL) error { return r.frame(ctx, to, route) },
 	})
 	if err != nil {
 		return nil, size, err
@@ -683,6 +684,32 @@ func (r *reading) follow(ctx context.Context, to *url.URL, route egress.Route) e
 		return tooSoon(wait)
 	}
 	return r.permit(ctx, to, route)
+}
+
+// frame waits until a page may show a page of another site in a frame. That is a read of the other site like any
+// other, for its robots.txt and its pace.
+func (r *reading) frame(ctx context.Context, to *url.URL, route egress.Route) error {
+	if err := r.s.guard.CheckURL(to); err != nil {
+		return err
+	}
+	var delay time.Duration
+	if r.req.RespectRobots {
+		rules, err := r.s.rules(ctx, r.who, to, route)
+		if err != nil {
+			return err
+		}
+		if !rules.Allowed(to) {
+			return fault.New(fault.RobotsDisallowed, "robots.txt does not allow %s", to.Path)
+		}
+		delay = rules.CrawlDelay
+	}
+	turn, err := r.s.pacer.Wait(ctx, to.Hostname(), r.lane(route.Upstream != nil), delay)
+	if err != nil {
+		return err
+	}
+	// The browser may be done with the page long before it is closed, so nobody waits for that.
+	turn.Done()
+	return nil
 }
 
 // mediaType is what a file is. Its first bytes count when the server does not say, says something that

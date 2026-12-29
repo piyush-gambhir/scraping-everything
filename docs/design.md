@@ -124,6 +124,9 @@ Visitors see the parts of a page as one, so we return them as one.
 - **Which frames count.** All frames from the page's own site. Those of others too, unless they are known by their address or name as
   an advert, a counter, a chat, a video or audio player, a map, a consent tool, a CAPTCHA or a payment field. Those are not loaded
   either, unless a screenshot is asked for.
+- **Frames of other sites are reads of those sites.** They obey the robots.txt of their host, and start as far apart as other reads of
+  it. One waits up to 5 seconds for that, and at most 5 frames of one other site are loaded, with 15 pages in all. What we may not read is left out, with the warning
+  `frames_left_out`, and the page itself is read all the same. Scripts, styles and data are parts of the page, as in any browser, and have no robots.txt.
 
 The rules on hidden text hold in both, and links are resolved against the frame's own address. All parts together stay
 within `max_bytes`, and at most 100 frames of a page are looked at. One gets 2 seconds to answer, and all together 6, because a script in
@@ -302,6 +305,7 @@ Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `i
 | --- | --- |
 | `main_content_fallback` | No part of the page is clearly the main one, so the content is all of it without menus, footers and notices |
 | `hidden_text_removed` | The page holds text that visitors do not see. `count` is how many parts were left out |
+| `frames_left_out` | Frames of other sites are missing, because their robots.txt does not allow them, there were too many, or their turn did not come. `count` is how many |
 | `hidden_text_unchecked` | The browser could not work out what visitors do not see, so the content may hold such text |
 
 An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error codes are `invalid_url`, `address_not_allowed`, `robots_disallowed`, `robots_unavailable`,

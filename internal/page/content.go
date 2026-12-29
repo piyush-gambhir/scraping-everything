@@ -39,6 +39,8 @@ const (
 	HiddenTextRemoved = "hidden_text_removed"
 	// HiddenTextUnchecked warns that the browser could not work out what visitors do not see.
 	HiddenTextUnchecked = "hidden_text_unchecked"
+	// FramesLeftOut warns that frames of other sites are missing, because we may not read them.
+	FramesLeftOut = "frames_left_out"
 )
 
 // Content cleans the page. It leaves out what visitors do not see. With mainOnly it also leaves out

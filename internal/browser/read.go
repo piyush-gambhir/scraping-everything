@@ -55,6 +55,8 @@ type Request struct {
 	Screenshot bool
 	// OnNavigate may refuse an address that the page goes on to, by returning an error.
 	OnNavigate func(ctx context.Context, to *url.URL) error
+	// OnFrame is the same for the address of a frame of another site. It may wait for that site's turn.
+	OnFrame func(ctx context.Context, to *url.URL) error
 }
 
 // Response is the page as the browser shows it.
@@ -138,6 +140,7 @@ type tab struct {
 	loading   map[string]bool
 	apart     map[string]*apart // frames in processes of their own, by session
 	owners    owners
+	asked     asked
 	changed   time.Time // when a request last started or ended
 }
 
@@ -365,6 +368,24 @@ func (t *tab) paused(session string, params json.RawMessage) {
 			answer["headers"] = t.headersFor(own && byOwn, e.Request.Headers)
 		}
 		t.pipe.send(session, "Fetch.continueRequest", answer, nil)
+	}
+	if inner && u.Host != "" && t.request.OnFrame != nil && !page.SameSite(t.current(), u) {
+		if !t.askForFrame(e.FrameID, page.Site(u)) {
+			t.pipe.send(session, "Fetch.failRequest", object{"requestId": e.RequestID, "errorReason": "AccessDenied"}, nil)
+			return
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(t.ctx, frameWait)
+			defer cancel()
+			err := t.request.OnFrame(ctx, u)
+			t.answerForFrame(e.FrameID, err == nil)
+			if err != nil {
+				t.pipe.send(session, "Fetch.failRequest", object{"requestId": e.RequestID, "errorReason": "AccessDenied"}, nil)
+				return
+			}
+			proceed()
+		}()
+		return
 	}
 	if e.ResourceType != "Document" || e.FrameID != t.targetID {
 		proceed()
@@ -667,11 +688,11 @@ func (t *tab) settle() error {
 			}
 		} else {
 			running, since := t.quiet()
-			calm := running == 0 || since > 1500*time.Millisecond
+			calm := t.framesAsked() == 0 && (running == 0 || since > 1500*time.Millisecond)
 			// Pages that load slowly also make longer pauses.
 			enough := 3 + min(int(waited/(2*time.Second)), 5)
 			// Some pages never stop asking for something. If that has changed nothing for long, it will not.
-			restless := !calm && last.Text >= 200
+			restless := !calm && last.Text >= 200 && t.framesAsked() == 0
 			loaded := last.Ready == "complete" || restless && steady >= 2*enough
 			if want := min(now.Height, maxWindow); err == nil && loaded && stretched < 2 && want > height && waited < limit {
 				stretched++
@@ -901,14 +922,18 @@ func (t *tab) take() (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(t.ctx, framesTime)
-	defer cancel()
-	t.fillFrames(ctx, d, t.session, t.targetID, 0)
 	at, err := url.Parse(d.URL)
 	if err != nil || (at.Scheme != "http" && at.Scheme != "https") {
 		return nil, fault.New(fault.BrowserFailed, "the browser ended up on something that is not a web page")
 	}
-	resp := &Response{URL: at, HTML: d.HTML, Truncated: d.Truncated}
+	resp := &Response{URL: at}
+	ctx, cancel := context.WithTimeout(t.ctx, framesTime)
+	defer cancel()
+	t.fillFrames(ctx, d, t.session, t.targetID, 0)
+	if t.frames.out > 0 {
+		resp.Warnings = append(resp.Warnings, page.Warning{Code: page.FramesLeftOut, Message: "frames of other sites were left out, because their robots.txt does not allow them, there were too many, or their turn did not come in time", Count: t.frames.out})
+	}
+	resp.HTML, resp.Truncated = d.HTML, d.Truncated
 	if d.Marked {
 		resp.Mark = t.mark
 	} else {

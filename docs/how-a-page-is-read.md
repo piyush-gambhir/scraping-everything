@@ -12,7 +12,7 @@ With the default settings, a read goes down these steps and stops as soon as it 
 
 In a browser, a page is done when nothing loads and its text has stopped changing. Parts that wait for a reader to scroll down load too. Ask for `"scroll": true` if a list goes on without an end.
 
-A browser also brings what is in the page's own components and frames, such as a booking form or reviews from another site. Adverts, chats, videos, maps and consent tools in frames stay out.
+A browser also brings what is in the page's own components and frames, such as a booking form or reviews from another site. Adverts, chats, videos, maps and consent tools in frames stay out. Frames of other sites obey the `robots.txt` of their site.
 
 A refusal is never tried again in a browser. If the plain download brings a CAPTCHA, the result is `captcha`, and the read ends there, also with `auto`. That is on purpose: the site asked for a person. The same goes for `blocked` and `login_required`.
 
