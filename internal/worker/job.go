@@ -39,6 +39,7 @@ type Job struct {
 	URL       *url.URL // the address of the page
 	Status    int
 	Header    http.Header
+	Robot     string // our name in robots directives
 	// Mark is what a browser wrote its marks with, if the page comes from one.
 	Mark page.Mark
 	// PDF is true when the source is a PDF file.
@@ -187,7 +188,7 @@ func (job *Job) content(p *page.Page, cleaned func() *page.Content) (*Content, e
 		case Images:
 			out.Images = p.Images()
 		case Metadata:
-			out.Metadata = p.Metadata()
+			out.Metadata = p.Metadata(job.Robot)
 		case StructuredData:
 			out.StructuredData = p.StructuredData()
 		case Forms:
@@ -210,7 +211,7 @@ func (job *Job) content(p *page.Page, cleaned func() *page.Content) (*Content, e
 func (job *Job) forModel(p *page.Page, body *page.Content, plain string) (text string, cut bool) {
 	var b strings.Builder
 	b.WriteString("Address: " + job.URL.String() + "\n")
-	m := p.Metadata()
+	m := p.Metadata(job.Robot)
 	b.WriteString("Title: " + m.Title + "\n")
 	if m.Description != "" {
 		b.WriteString("Description: " + m.Description + "\n")
@@ -220,7 +221,7 @@ func (job *Job) forModel(p *page.Page, body *page.Content, plain string) (text s
 		content = plain
 	}
 	b.WriteString("\n" + content + "\n")
-	if data := p.SeenData(); len(data) > 0 {
+	if data := p.StructuredData(); len(data) > 0 {
 		if raw, err := json.Marshal(data); err == nil && len(raw) <= maxStructuredData {
 			b.WriteString("\nStructured data:\n" + string(raw) + "\n")
 		}

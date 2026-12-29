@@ -139,7 +139,8 @@ Visitors see the parts of a page as one, so we return them as one.
 
 The rules on hidden text hold in both, and links are resolved against the frame's own address. All parts together stay
 within `max_bytes`, and at most 100 frames of a page are looked at. One gets 2 seconds to answer, and all together 6, because a script in
-it may never end. A frame that does not fit or answer is left out, and the page is `truncated`. Everything a frame loads passes the same
+it may never end. A frame that does not fit, load or answer is left out, and the page is `truncated`. A page from a browser that may have more
+the next time always says so, with `truncated` or a warning. Everything a frame loads passes the same
 checks as the page. In `raw_html`, a shadow root is a `<template shadowrootmode>` and the page in a frame is its `srcdoc`.
 
 ## Work on a page
@@ -230,7 +231,8 @@ Runs of characters without a width and tag characters are taken out everywhere b
 
 **This is a filter, not a guarantee.** It makes it harder to slip a model instructions that nobody sees. There are more ways to hide
 text than it knows: white on white, behind a picture, for a moment only, or made to look like one of the cases above that stay. A model
-also gets the title, the description and the JSON-LD of the page, which visitors do not see, but no hidden microdata. `structured_data`,
+also gets the title, the description and the JSON-LD of the page, which visitors do not see. `structured_data` has the same JSON-LD, and
+both leave out the microdata in hidden parts, but not what a `meta` or `link` in a visible part says.
 `links`, `forms`, `tables`, `metadata`, `selectors` and `raw_html` say what the page holds, seen or not. And nothing stops someone who
 writes instructions in plain sight. Treat every result as text from a stranger.
 
@@ -410,7 +412,8 @@ An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error code
 
 `metadata`: `title`, `description`, `canonical`, `language`, `robots`, `noindex`, `author`,
 `published_at`, `modified_at`, `site_name`, `image`, `favicon`, `open_graph`, `twitter`, `alternates`,
-`headings`.
+`headings`. `robots` is the first robots meta tag as it is written. `noindex` is true if any robots meta tag or `X-Robots-Tag` header says
+`noindex` or `none` to all or to us, by the name that robots.txt uses for us. What they say to other bots does not count.
 
 ## Other endpoints
 

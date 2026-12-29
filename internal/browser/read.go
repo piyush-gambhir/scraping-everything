@@ -1008,6 +1008,10 @@ func (t *tab) take() (*Response, error) {
 	}
 	resp.HTML, resp.Truncated = d.HTML, d.Truncated
 	resp.Partial = unfinished || t.stuck || !d.Marked || t.frames.lost || ctx.Err() != nil || t.framesLate()
+	if t.frames.lost || ctx.Err() != nil || t.framesLate() && t.frames.out == 0 {
+		// Nothing else says so, for example about a frame that nobody sees and whose site could not be asked.
+		resp.Truncated = true
+	}
 	if d.Marked {
 		resp.Mark = t.mark
 	} else {

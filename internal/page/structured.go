@@ -9,14 +9,12 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 // StructuredData returns what the page publishes for search engines, as a flat list of JSON-LD
-// objects. Microdata is written the same way.
-func (p *Page) StructuredData() []any { return p.structuredData(false) }
-
-// SeenData is StructuredData without the microdata in what visitors do not see.
-func (p *Page) SeenData() []any { return p.structuredData(true) }
+// objects. Microdata is written the same way, without what is in parts that visitors do not see.
+func (p *Page) StructuredData() []any { return p.structuredData(true) }
 
 func (p *Page) structuredData(seen bool) []any {
 	items := []any{}
@@ -106,7 +104,11 @@ func (m *microdata) item(scope *html.Node, depth int) (item map[string]any, size
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type != html.ElementNode || m.seen && attr(c, HiddenMark) != "" && attr(c, HiddenMark) != HiddenText {
+			if c.Type != html.ElementNode {
+				continue
+			}
+			// No browser shows a meta or a link, but they are how microdata says what is not in the text.
+			if mark := attr(c, HiddenMark); m.seen && mark != "" && mark != HiddenText && c.DataAtom != atom.Meta && c.DataAtom != atom.Link {
 				continue
 			}
 			names, isItem := strings.Fields(attribute(c, "itemprop")), hasAttribute(c, "itemscope")

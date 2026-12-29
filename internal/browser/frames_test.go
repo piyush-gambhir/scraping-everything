@@ -2,6 +2,7 @@ package browser
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/page"
 	"github.com/piyush-gambhir/scraping-everything/internal/testnet"
 )
@@ -265,6 +267,30 @@ func TestFramesThatDoNotCome(t *testing.T) {
 			}
 			if text, _ := textOf(t, resp); strings.Contains(text, "no page") || !strings.HasPrefix(text, "Bread. ") {
 				t.Errorf("%s: got %q", name, text)
+			}
+		}
+	})
+}
+
+// TestSaysThatAFrameIsMissing has a frame that nobody could ask for. Without a word about it, the caller only sees that the
+// page has no hash.
+func TestSaysThatAFrameIsMissing(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "other.test", testnet.Page("no"))
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testnet.Page(`<p>%s</p><iframe src="http://other.test/" %s></iframe>`, strings.Repeat("Bread. ", 40), r.URL.Query().Get("f"))(w, r)
+	}))
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		p := newPool(t, 1)
+		for _, attributes := range []string{"width=300 height=200", "width=1 height=1", "style=display:none"} {
+			r := request(n, e, "http://a.example/?f="+url.QueryEscape(attributes))
+			r.OnFrame = func(context.Context, *url.URL) error { return fault.New(fault.RobotsUnavailable, "busy") }
+			resp, _, err := p.Read(timeout(t, 30*time.Second), r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !resp.Partial || !resp.Truncated && len(resp.Warnings) == 0 {
+				t.Errorf("%s: partial %v, truncated %v, warnings %v", attributes, resp.Partial, resp.Truncated, resp.Warnings)
 			}
 		}
 	})

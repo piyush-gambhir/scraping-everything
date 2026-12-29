@@ -1314,3 +1314,23 @@ func TestProxyLimitAfterAWait(t *testing.T) {
 		t.Errorf("got %v", outcomes)
 	}
 }
+
+func TestNoIndexInHeaders(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header()["X-Robots-Tag"] = r.URL.Query()["tag"]
+		if r.URL.Path == "/text" {
+			w.Header().Set("Content-Type", "text/plain")
+		}
+		testnet.Page(words)(w, r)
+	}))
+	s := newScraper(t, n, Config{UserAgent: "ShopBot/2.0"})
+	for query, want := range map[string]bool{
+		"/?tag=none": true, "/?tag=nofollow&tag=noindex": true, "/?tag=shopbot:+noindex": true, "/text?tag=none": true,
+		"/?tag=googlebot:+noindex": false, "/": false,
+	} {
+		if r := get(t, s, NewRequest("http://a.example"+query)); !r.OK || r.Metadata.NoIndex != want {
+			t.Errorf("%s: got %+v, %v", query, r.Metadata, r.Error)
+		}
+	}
+}

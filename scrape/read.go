@@ -718,7 +718,7 @@ func (r *reading) process(ctx context.Context, d *document, evenShell bool) erro
 
 func (r *reading) job(d *document) *worker.Job {
 	job := &worker.Job{
-		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Mark: d.mark, PDF: d.pdf,
+		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Mark: d.mark, PDF: d.pdf, Robot: robots.Token(r.s.config.UserAgent),
 		MainContent: r.req.MainContent, Selectors: r.req.Selectors, Follow: r.how.links, HashKey: r.req.hashKey(),
 		Contains: r.req.Expect.Contains, Has: r.req.Expect.Selectors,
 	}
@@ -919,9 +919,8 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	out.Markdown, out.Text, out.HTML, out.Links, out.Images = c.Markdown, c.Text, c.HTML, c.Links, c.Images
 	out.StructuredData, out.Forms, out.Tables, out.Selectors = c.StructuredData, c.Forms, c.Tables, c.Selectors
 	out.Warnings = append(append(out.Warnings, d.answer.Warnings...), d.warnings...)
-	if out.Metadata = c.Metadata; out.Metadata != nil &&
-		strings.Contains(strings.ToLower(strings.Join(d.header.Values("X-Robots-Tag"), ",")), "noindex") {
-		out.Metadata.NoIndex = true
+	if out.Metadata = c.Metadata; out.Metadata != nil {
+		out.Metadata.NoIndex = out.Metadata.NoIndex || r.noIndex(d)
 	}
 	if r.req.wants(RawHTML) {
 		out.RawHTML = &d.source
@@ -936,6 +935,11 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 		out.Screenshot = &d.screenshot
 	}
 	return nil
+}
+
+// noIndex reports whether the answer itself asks not to be listed.
+func (r *reading) noIndex(d *document) bool {
+	return robots.NoIndex(d.header.Values("X-Robots-Tag"), robots.Token(r.s.config.UserAgent))
 }
 
 // fillText is fill for plain text, JSON and XML, which have no parts.
@@ -963,7 +967,7 @@ func (r *reading) fillText(d *document) {
 		case Images:
 			out.Images = []Image{}
 		case MetadataFormat:
-			out.Metadata = &Metadata{}
+			out.Metadata = &Metadata{NoIndex: r.noIndex(d)}
 		case StructuredData:
 			out.StructuredData = []any{}
 		case Forms:

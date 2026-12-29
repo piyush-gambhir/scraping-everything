@@ -26,7 +26,7 @@ If the server has a token, add `-H "Authorization: Bearer $SCRAPE_TOKEN"`.
 | `links` | Every link on the page, with its text |
 | `images` | Every image, with its description and size if the page gives them |
 | `metadata` | Title, description, language, author, dates and more |
-| `structured_data` | Data the page publishes for search engines |
+| `structured_data` | Data the page publishes for search engines, without microdata in hidden parts |
 | `forms` | The forms and the fields a person would fill in |
 | `tables` | The data tables, as headers and rows |
 | `screenshot` | A picture of the page: a PNG file in base64. This always needs a browser |
