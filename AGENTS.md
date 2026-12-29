@@ -1,20 +1,19 @@
-# Agent Guidance — `scraping-everything`
+# Notes for agents
 
-## Branch, Hosting & Deploy
+- `docs/design.md` is the contract. Change it in the same commit as the behaviour it describes.
+- Default branch: `main`. Merging does not publish anything. Pushing a `v*` tag publishes images and
+  binaries, so tag only when the owner asks.
+- The old static website is still live on Cloudflare at `projects.piyushgambhir.com/scraping-everything`.
+  It is no longer in this repository and is not deployed from here. Do not touch it, or any other
+  Worker on that domain.
+- Never bypass commit signing or hooks.
 
-- Default branch: `main`.
-- Hosting: **static Cloudflare Worker only** at `projects.piyushgambhir.com/scraping-everything` (**no API is hosted**; do not deploy `apps/api/`).
-- Merging to `main` does **NOT** auto-deploy; deploys are manual.
-- To deploy, run from `apps/web/`:
-  ```bash
-  CLOUDFLARE_ACCOUNT_ID=<piyushgambhir-account-id> pnpm run deploy
-  ```
-  - Always include **`run`** (`pnpm run deploy`, NOT `pnpm deploy`, which is pnpm's built-in packaging command).
-  - Run `wrangler whoami` and pick the `piyushgambhir` account (multiple accounts exist for other businesses).
-- **Shared hub safety:** Other workers on `projects.piyushgambhir.com` outside `apps/web/wrangler.jsonc` belong to separate projects — **never delete or modify them**.
+## Go
 
-## Git, Assets & Python Helpers
-
-- **Public PNG assets vs `.gitignore`:** Root `.gitignore` ignores `*.png` to keep temp screenshots untracked. To track public assets without deleting `*.png`, add scoped negations (e.g. `!apps/web/public/**` or `!apps/web/public/*.png`).
-- **Python scripts:** Prefer stdlib (e.g. `struct` + `zlib` for PNG headers) instead of `PIL`/`Pillow` when running helper checks under system `python3`.
-- **Git & SSH signing:** Never bypass signing or hooks (`--no-gpg-sign`, `--no-verify`, `commit.gpgsign=false`). If SSH signing fails (`No private key found`), tell the user to run `SSH_AUTH_SOCK=/run/user/$(id -u)/openssh_agent ssh-add`.
+- Every connection to a page goes through `internal/netguard`. Do not add an `http.Client` that does
+  not. The exceptions are the operator's own proxy and the model providers.
+- Tests never use the internet. They send public-looking names to local servers through the guard's
+  `Resolver` and `Dial` fields.
+- `openapi.json` is generated from the Go types: `go test ./internal/server -run TestOpenAPI -update`.
+- Never run Blood Browser directly on your own machine. It is unaudited. Use the Docker test image:
+  `docker build --target test -t scrape-test . && docker run --rm --network none scrape-test`.

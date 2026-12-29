@@ -1,9 +1,0 @@
-import type { Metadata } from "next";
-
-import { AuthForm } from "@/components/auth/auth-form";
-
-export const metadata: Metadata = { title: "Create an account" };
-
-export default function SignupPage() {
-  return <AuthForm title="Create an account" flow="signup" method="password" />;
-}

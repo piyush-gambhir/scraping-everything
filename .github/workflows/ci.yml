@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A release runs all of this first.
+  workflow_call:
+  # Debian's Chromium changes without a commit here. This shows when an image built today would fail.
+  schedule:
+    - cron: '17 5 * * 1'
 
 permissions:
   contents: read
@@ -13,102 +18,79 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  web:
-    name: Web
+  go:
+    name: Go
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Formatting
+        run: test -z "$(gofmt -l cmd scrape internal bench)" || { gofmt -d cmd scrape internal bench; exit 1; }
+      - name: Tidy modules
+        run: go mod tidy -diff
+      - run: go vet ./...
+      - run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      # Browser tests skip here. The job below runs them.
+      - run: go test -race ./...
+
+  browsers:
+    name: Browsers and images
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the test image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: test
+          load: true
+          tags: scrape-test
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Test with Chromium and Blood Browser, without a network
+        run: docker run --rm --network none scrape-test
+      # Full Chromium only tries WebRTC when the machine has a network. This one leads nowhere.
+      - name: Test that WebRTC stays inside
+        run: |
+          docker network create --internal nowhere
+          docker run --rm --network nowhere scrape-test go test -count=1 -run 'WebRTC|Canary' -v ./internal/browser
+      - name: Build the images
+        run: |
+          docker buildx build --load -t scrape .
+          docker buildx build --load -t scrape-lambda -f Dockerfile.lambda .
+      # Ubuntu 24.04 blocks user namespaces for every program, and Chromium's sandbox needs them.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Smoke test
+        run: docker/smoke.sh scrape scrape-lambda
+
+  client:
+    name: TypeScript client
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12.30.1
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.15.1
-      - name: Get pnpm store directory
-        shell: bash
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_ENV"
-      - name: Restore pnpm store cache
-        id: pnpm_cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-${{ runner.arch }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-pnpm-store-
+          node-version-file: .nvmrc
+          cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Save pnpm store cache
-        if: github.event_name == 'push' && steps.pnpm_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ steps.pnpm_cache.outputs.cache-primary-key }}
-      - name: Restore Next.js build cache
-        id: next_cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: apps/web/.next/cache
-          key: ${{ runner.os }}-${{ runner.arch }}-nextjs-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/app/**', 'apps/web/components/**', 'apps/web/lib/**', 'apps/web/content/**', 'apps/web/next.config.*') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-nextjs-${{ hashFiles('pnpm-lock.yaml') }}-
-      - name: Typegen
-        run: pnpm --dir apps/web exec next typegen
-      - name: Typecheck, lint, and audit in parallel
-        run: |
-          set -euo pipefail
-          pnpm typecheck > "$RUNNER_TEMP/typecheck.log" 2>&1 &
-          pid_tc=$!
-          pnpm lint > "$RUNNER_TEMP/lint.log" 2>&1 &
-          pid_lint=$!
-          pnpm audit --prod --audit-level high > "$RUNNER_TEMP/audit.log" 2>&1 &
-          pid_audit=$!
-
-          fail=0
-          for entry in "typecheck:$pid_tc:$RUNNER_TEMP/typecheck.log" \
-                       "lint:$pid_lint:$RUNNER_TEMP/lint.log" \
-                       "audit:$pid_audit:$RUNNER_TEMP/audit.log"; do
-            IFS=: read -r name pid log <<< "$entry"
-            if ! wait "$pid"; then
-              echo "::error::$name failed"
-              fail=1
-            fi
-            echo "::group::$name"
-            cat "$log"
-            echo "::endgroup::"
-          done
-          exit "$fail"
-      - run: pnpm build
-      - name: Save Next.js build cache
-        if: github.event_name == 'push' && steps.next_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: apps/web/.next/cache
-          key: ${{ steps.next_cache.outputs.cache-primary-key }}
-
-  api:
-    name: API
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: apps/api
-    services:
-      mongo:
-        image: mongo:8
-        ports: ['27017:27017']
-    env:
-      MONGO_DB_URI: mongodb://localhost:27017
-      MONGO_DB_NAME: scraping_everything_ci
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
-        with:
-          enable-cache: true
-      - run: uv sync --frozen
-      - run: uv run --frozen --no-sync pytest
+      - run: pnpm --filter @scraping-everything/client typecheck
+      - run: pnpm --filter @scraping-everything/client test
+      - run: pnpm --filter @scraping-everything/client build
+      - run: pnpm audit --audit-level high

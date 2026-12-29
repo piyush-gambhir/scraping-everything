@@ -1,0 +1,54 @@
+# Short snippets from pages that ../sites.txt lists, as they were on 28 December 2026.
+# "+" must be in the main content, "-" must not.
++ www.dishoom.com The legendary B. Merwan
++ www.dishoom.com For bookings and large groups
+- www.dishoom.com PerimeterX sets this cookie
++ www.tartinebakery.com Rise Each Day. Warm Every Table.
++ www.tartinebakery.com The final exploration in the series
+- www.tartinebakery.com Maximum Storage Duration
+- www.tartinebakery.com This website uses cookies
++ www.zingermansdeli.com You Really Can Taste The Difference
++ www.zingermansdeli.com Daily 7am-7pm
+- www.zingermansdeli.com Skip to content
++ katzsdelicatessen.com $28.95
++ katzsdelicatessen.com Starting at $260
+- katzsdelicatessen.com when cookies are disabled
++ www.flourbakery.com get flour delivered to your next event!
++ www.flourbakery.com Fort Point - Farnsworth Street
+- www.flourbakery.com Skip to Content
++ www.russanddaughters.com 212.475.4880
++ www.russanddaughters.com Look up your balance
++ www.franklinbbq.com (512) 653-1187
++ www.franklinbbq.com Austin, TX 78702
+- www.franklinbbq.com Manage cookies
++ www.rotorooter.com Special financing options available
++ www.rotorooter.com LEAVE PLUMBING TO THE PROS
+- www.rotorooter.com Skip to main content
+- www.barrys.com Unclassified cookies are cookies
+- www.puregym.com Used to share consent across domains
++ www.honestburgers.co.uk HONEST INSIDERS REWARDS APP
+- www.honestburgers.co.uk Customise Consent Preferences
++ www.mrrooter.com they scheduled me the same day
+- www.mrrooter.com Skip to Footer Content
++ www.lw.com More than 100 #1 rankings
+- www.lw.com Targeting Cookies
++ linear.app/pricing Free for everyone
++ linear.app/pricing Unlimited file uploads
++ linear.app/pricing IP restrictions
+- linear.app/pricing Skip to content
++ www.notion.com/pricing One tool to run your company.
++ www.notion.com/pricing Domain verification
++ www.notion.com/pricing How does Notion AI use my data?
+- www.notion.com/pricing Download the Notion app
++ www.typeform.com/pricing 1,000 responses/mo included
++ www.typeform.com/pricing Multiple endings per form
+- www.typeform.com/pricing Skip to main content
++ www.toasttab.com Instant inventory syncing
+- www.toasttab.com Essential cookies and services
+- www.glossier.com Performance/Analytical Cookies
++ www.lush.com/uk/en Sticky Dates Body Care Discovery Set
+- www.lush.com/uk/en Manage your consent preferences
++ www.gailsbread.co.uk Chocolate Sourdough Panettone 1kg
+- www.gailsbread.co.uk Your basket is empty
++ www.bluebottlecoffee.com Crafted for every cup
+- www.bluebottlecoffee.com Country Selector

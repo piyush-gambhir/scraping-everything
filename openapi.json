@@ -1,0 +1,3886 @@
+{
+  "components": {
+    "schemas": {
+      "BatchResult": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "description": "The place of the address in urls, from 0"
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the page was read"
+          },
+          "url": {
+            "type": "string",
+            "description": "The address in the request"
+          },
+          "final_url": {
+            "type": "string",
+            "description": "The address after redirects"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status of the page"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string",
+            "description": "What read the page",
+            "enum": [
+              "auto",
+              "http",
+              "blood",
+              "chromium"
+            ]
+          },
+          "fetched_at": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "The page was cut at a limit, or the server stopped in the middle"
+          },
+          "cached": {
+            "type": "boolean",
+            "description": "This is a copy from memory"
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "Stands for the text of the content. The same options and the same text give the same hash. Missing if the page came only in part or with an error, because it cannot be compared then"
+          },
+          "etag": {
+            "type": "string",
+            "description": "The site's own mark for this version of the page, from a plain read"
+          },
+          "last_modified": {
+            "type": "string",
+            "description": "When the page changed, as the site says, from a plain read"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "The page is as it was, so the content is left out"
+          },
+          "markdown": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "html": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Cleaned HTML"
+          },
+          "raw_html": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "HTML as it was read"
+          },
+          "links": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "rel": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "images": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "alt": {
+                  "type": "string"
+                },
+                "width": {
+                  "type": "integer"
+                },
+                "height": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "url",
+                "alt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "metadata": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "canonical": {
+                "type": "string"
+              },
+              "language": {
+                "type": "string"
+              },
+              "robots": {
+                "type": "string",
+                "description": "The page's robots meta tag"
+              },
+              "noindex": {
+                "type": "boolean",
+                "description": "The page asks search engines not to list it"
+              },
+              "author": {
+                "type": "string"
+              },
+              "published_at": {
+                "type": "string",
+                "description": "As the page writes it"
+              },
+              "modified_at": {
+                "type": "string",
+                "description": "As the page writes it"
+              },
+              "site_name": {
+                "type": "string"
+              },
+              "image": {
+                "type": "string"
+              },
+              "favicon": {
+                "type": "string"
+              },
+              "open_graph": {
+                "type": "object",
+                "description": "og: tags without the prefix",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "twitter": {
+                "type": "object",
+                "description": "twitter: tags without the prefix",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "alternates": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Other languages and feeds"
+              },
+              "headings": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "integer"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "noindex"
+            ],
+            "additionalProperties": false
+          },
+          "structured_data": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": true,
+            "description": "JSON-LD objects. Microdata is written the same way"
+          },
+          "forms": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "fields": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "required": {
+                        "type": "boolean"
+                      },
+                      "options": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "type",
+                      "required"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "action",
+                "method",
+                "fields"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "tables": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "caption": {
+                  "type": "string"
+                },
+                "headers": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "rows": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "required": [
+                "headers",
+                "rows"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "screenshot": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "PNG in base64"
+          },
+          "selectors": {
+            "type": "object",
+            "description": "The matching texts, by the names in the request",
+            "additionalProperties": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "warnings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "What to act on"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The same in words"
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How often, if that can be counted"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What may be wrong with the content"
+          },
+          "attempts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "engine": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "http",
+                    "blood",
+                    "chromium"
+                  ]
+                },
+                "proxied": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "integer"
+                },
+                "outcome": {
+                  "type": "string",
+                  "description": "ok, needs_browser or an error code"
+                },
+                "duration_ms": {
+                  "type": "integer"
+                },
+                "bytes": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "engine",
+                "proxied",
+                "outcome",
+                "duration_ms",
+                "bytes"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every try, in order"
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "duration_ms": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer",
+                "description": "Downloaded for the page by all attempts, and sent by its scripts"
+              },
+              "proxy_bytes": {
+                "type": "integer",
+                "description": "Sent and received through the operator's proxy"
+              }
+            },
+            "required": [
+              "duration_ms",
+              "bytes",
+              "proxy_bytes"
+            ],
+            "additionalProperties": false
+          },
+          "error": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Why the page could not be read",
+                "enum": [
+                  "invalid_url",
+                  "address_not_allowed",
+                  "robots_disallowed",
+                  "robots_unavailable",
+                  "dns_failed",
+                  "connect_failed",
+                  "tls_failed",
+                  "timeout",
+                  "too_large",
+                  "too_many_redirects",
+                  "http_error",
+                  "blocked",
+                  "captcha",
+                  "login_required",
+                  "rate_limited",
+                  "empty_page",
+                  "not_found_page",
+                  "incomplete",
+                  "unsupported_content",
+                  "browser_unavailable",
+                  "browser_failed",
+                  "proxy_unavailable",
+                  "proxy_failed",
+                  "cancelled",
+                  "internal",
+                  "model_unavailable",
+                  "model_failed"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "description": "The same in words"
+              },
+              "retryable": {
+                "type": "boolean",
+                "description": "True when the same request may work later"
+              },
+              "retry_after_ms": {
+                "type": "integer",
+                "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "index",
+          "ok",
+          "url",
+          "fetched_at",
+          "truncated",
+          "cached",
+          "unchanged",
+          "warnings",
+          "attempts",
+          "usage",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "CrawlResult": {
+        "type": "object",
+        "properties": {
+          "depth": {
+            "type": "integer",
+            "description": "How many links away from the first page"
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the page was read"
+          },
+          "url": {
+            "type": "string",
+            "description": "The address in the request"
+          },
+          "final_url": {
+            "type": "string",
+            "description": "The address after redirects"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status of the page"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string",
+            "description": "What read the page",
+            "enum": [
+              "auto",
+              "http",
+              "blood",
+              "chromium"
+            ]
+          },
+          "fetched_at": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "The page was cut at a limit, or the server stopped in the middle"
+          },
+          "cached": {
+            "type": "boolean",
+            "description": "This is a copy from memory"
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "Stands for the text of the content. The same options and the same text give the same hash. Missing if the page came only in part or with an error, because it cannot be compared then"
+          },
+          "etag": {
+            "type": "string",
+            "description": "The site's own mark for this version of the page, from a plain read"
+          },
+          "last_modified": {
+            "type": "string",
+            "description": "When the page changed, as the site says, from a plain read"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "The page is as it was, so the content is left out"
+          },
+          "markdown": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "html": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Cleaned HTML"
+          },
+          "raw_html": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "HTML as it was read"
+          },
+          "links": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "rel": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "images": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "alt": {
+                  "type": "string"
+                },
+                "width": {
+                  "type": "integer"
+                },
+                "height": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "url",
+                "alt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "metadata": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "canonical": {
+                "type": "string"
+              },
+              "language": {
+                "type": "string"
+              },
+              "robots": {
+                "type": "string",
+                "description": "The page's robots meta tag"
+              },
+              "noindex": {
+                "type": "boolean",
+                "description": "The page asks search engines not to list it"
+              },
+              "author": {
+                "type": "string"
+              },
+              "published_at": {
+                "type": "string",
+                "description": "As the page writes it"
+              },
+              "modified_at": {
+                "type": "string",
+                "description": "As the page writes it"
+              },
+              "site_name": {
+                "type": "string"
+              },
+              "image": {
+                "type": "string"
+              },
+              "favicon": {
+                "type": "string"
+              },
+              "open_graph": {
+                "type": "object",
+                "description": "og: tags without the prefix",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "twitter": {
+                "type": "object",
+                "description": "twitter: tags without the prefix",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "alternates": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Other languages and feeds"
+              },
+              "headings": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "integer"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "noindex"
+            ],
+            "additionalProperties": false
+          },
+          "structured_data": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": true,
+            "description": "JSON-LD objects. Microdata is written the same way"
+          },
+          "forms": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "fields": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "required": {
+                        "type": "boolean"
+                      },
+                      "options": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "type",
+                      "required"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "action",
+                "method",
+                "fields"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "tables": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "caption": {
+                  "type": "string"
+                },
+                "headers": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "rows": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "required": [
+                "headers",
+                "rows"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "screenshot": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "PNG in base64"
+          },
+          "selectors": {
+            "type": "object",
+            "description": "The matching texts, by the names in the request",
+            "additionalProperties": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "warnings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "What to act on"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The same in words"
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How often, if that can be counted"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What may be wrong with the content"
+          },
+          "attempts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "engine": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "http",
+                    "blood",
+                    "chromium"
+                  ]
+                },
+                "proxied": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "integer"
+                },
+                "outcome": {
+                  "type": "string",
+                  "description": "ok, needs_browser or an error code"
+                },
+                "duration_ms": {
+                  "type": "integer"
+                },
+                "bytes": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "engine",
+                "proxied",
+                "outcome",
+                "duration_ms",
+                "bytes"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every try, in order"
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "duration_ms": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer",
+                "description": "Downloaded for the page by all attempts, and sent by its scripts"
+              },
+              "proxy_bytes": {
+                "type": "integer",
+                "description": "Sent and received through the operator's proxy"
+              }
+            },
+            "required": [
+              "duration_ms",
+              "bytes",
+              "proxy_bytes"
+            ],
+            "additionalProperties": false
+          },
+          "error": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Why the page could not be read",
+                "enum": [
+                  "invalid_url",
+                  "address_not_allowed",
+                  "robots_disallowed",
+                  "robots_unavailable",
+                  "dns_failed",
+                  "connect_failed",
+                  "tls_failed",
+                  "timeout",
+                  "too_large",
+                  "too_many_redirects",
+                  "http_error",
+                  "blocked",
+                  "captcha",
+                  "login_required",
+                  "rate_limited",
+                  "empty_page",
+                  "not_found_page",
+                  "incomplete",
+                  "unsupported_content",
+                  "browser_unavailable",
+                  "browser_failed",
+                  "proxy_unavailable",
+                  "proxy_failed",
+                  "cancelled",
+                  "internal",
+                  "model_unavailable",
+                  "model_failed"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "description": "The same in words"
+              },
+              "retryable": {
+                "type": "boolean",
+                "description": "True when the same request may work later"
+              },
+              "retry_after_ms": {
+                "type": "integer",
+                "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "depth",
+          "ok",
+          "url",
+          "fetched_at",
+          "truncated",
+          "cached",
+          "unchanged",
+          "warnings",
+          "attempts",
+          "usage",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "ExtractResult": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the page was read and the model answered"
+          },
+          "data": {
+            "description": "Null unless it matches the schema"
+          },
+          "valid": {
+            "type": "boolean",
+            "description": "Whether the answer matches the schema"
+          },
+          "problems": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "What does not match"
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "description": "Whether the page was read"
+              },
+              "url": {
+                "type": "string",
+                "description": "The address in the request"
+              },
+              "final_url": {
+                "type": "string",
+                "description": "The address after redirects"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status of the page"
+              },
+              "content_type": {
+                "type": "string"
+              },
+              "engine": {
+                "type": "string",
+                "description": "What read the page",
+                "enum": [
+                  "auto",
+                  "http",
+                  "blood",
+                  "chromium"
+                ]
+              },
+              "fetched_at": {
+                "type": "string"
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "The page was cut at a limit, or the server stopped in the middle"
+              },
+              "cached": {
+                "type": "boolean",
+                "description": "This is a copy from memory"
+              },
+              "content_hash": {
+                "type": "string",
+                "description": "Stands for the text of the content. The same options and the same text give the same hash. Missing if the page came only in part or with an error, because it cannot be compared then"
+              },
+              "etag": {
+                "type": "string",
+                "description": "The site's own mark for this version of the page, from a plain read"
+              },
+              "last_modified": {
+                "type": "string",
+                "description": "When the page changed, as the site says, from a plain read"
+              },
+              "unchanged": {
+                "type": "boolean",
+                "description": "The page is as it was, so the content is left out"
+              },
+              "markdown": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "text": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "html": {
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "description": "Cleaned HTML"
+              },
+              "raw_html": {
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "description": "HTML as it was read"
+              },
+              "links": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "rel": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "images": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "alt": {
+                      "type": "string"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "alt"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "metadata": {
+                "type": [
+                  "null",
+                  "object"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "canonical": {
+                    "type": "string"
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "robots": {
+                    "type": "string",
+                    "description": "The page's robots meta tag"
+                  },
+                  "noindex": {
+                    "type": "boolean",
+                    "description": "The page asks search engines not to list it"
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "published_at": {
+                    "type": "string",
+                    "description": "As the page writes it"
+                  },
+                  "modified_at": {
+                    "type": "string",
+                    "description": "As the page writes it"
+                  },
+                  "site_name": {
+                    "type": "string"
+                  },
+                  "image": {
+                    "type": "string"
+                  },
+                  "favicon": {
+                    "type": "string"
+                  },
+                  "open_graph": {
+                    "type": "object",
+                    "description": "og: tags without the prefix",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "twitter": {
+                    "type": "object",
+                    "description": "twitter: tags without the prefix",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "alternates": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        },
+                        "language": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Other languages and feeds"
+                  },
+                  "headings": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "integer"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "level",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "noindex"
+                ],
+                "additionalProperties": false
+              },
+              "structured_data": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": true,
+                "description": "JSON-LD objects. Microdata is written the same way"
+              },
+              "forms": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "required": {
+                            "type": "boolean"
+                          },
+                          "options": {
+                            "type": [
+                              "null",
+                              "array"
+                            ],
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "type",
+                          "required"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "method",
+                    "fields"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "tables": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "caption": {
+                      "type": "string"
+                    },
+                    "headers": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "rows": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "headers",
+                    "rows"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "screenshot": {
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "description": "PNG in base64"
+              },
+              "selectors": {
+                "type": "object",
+                "description": "The matching texts, by the names in the request",
+                "additionalProperties": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "warnings": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "What to act on"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same in words"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "description": "How often, if that can be counted"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "What may be wrong with the content"
+              },
+              "attempts": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "engine": {
+                      "type": "string",
+                      "enum": [
+                        "auto",
+                        "http",
+                        "blood",
+                        "chromium"
+                      ]
+                    },
+                    "proxied": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "description": "ok, needs_browser or an error code"
+                    },
+                    "duration_ms": {
+                      "type": "integer"
+                    },
+                    "bytes": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "engine",
+                    "proxied",
+                    "outcome",
+                    "duration_ms",
+                    "bytes"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Every try, in order"
+              },
+              "usage": {
+                "type": "object",
+                "properties": {
+                  "duration_ms": {
+                    "type": "integer"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "description": "Downloaded for the page by all attempts, and sent by its scripts"
+                  },
+                  "proxy_bytes": {
+                    "type": "integer",
+                    "description": "Sent and received through the operator's proxy"
+                  }
+                },
+                "required": [
+                  "duration_ms",
+                  "bytes",
+                  "proxy_bytes"
+                ],
+                "additionalProperties": false
+              },
+              "error": {
+                "type": [
+                  "null",
+                  "object"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "description": "Why the page could not be read",
+                    "enum": [
+                      "invalid_url",
+                      "address_not_allowed",
+                      "robots_disallowed",
+                      "robots_unavailable",
+                      "dns_failed",
+                      "connect_failed",
+                      "tls_failed",
+                      "timeout",
+                      "too_large",
+                      "too_many_redirects",
+                      "http_error",
+                      "blocked",
+                      "captcha",
+                      "login_required",
+                      "rate_limited",
+                      "empty_page",
+                      "not_found_page",
+                      "incomplete",
+                      "unsupported_content",
+                      "browser_unavailable",
+                      "browser_failed",
+                      "proxy_unavailable",
+                      "proxy_failed",
+                      "cancelled",
+                      "internal",
+                      "model_unavailable",
+                      "model_failed"
+                    ]
+                  },
+                  "message": {
+                    "type": "string",
+                    "description": "The same in words"
+                  },
+                  "retryable": {
+                    "type": "boolean",
+                    "description": "True when the same request may work later"
+                  },
+                  "retry_after_ms": {
+                    "type": "integer",
+                    "description": "How long to wait before the next try, when the site has said so"
+                  },
+                  "missing": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "What an incomplete page lacks, in the words of the request"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message",
+                  "retryable"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "ok",
+              "url",
+              "fetched_at",
+              "truncated",
+              "cached",
+              "unchanged",
+              "warnings",
+              "attempts",
+              "usage",
+              "error"
+            ],
+            "additionalProperties": false
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "input_tokens": {
+                "type": "integer"
+              },
+              "output_tokens": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "input_tokens",
+              "output_tokens"
+            ],
+            "additionalProperties": false
+          },
+          "error": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Why the page could not be read",
+                "enum": [
+                  "invalid_url",
+                  "address_not_allowed",
+                  "robots_disallowed",
+                  "robots_unavailable",
+                  "dns_failed",
+                  "connect_failed",
+                  "tls_failed",
+                  "timeout",
+                  "too_large",
+                  "too_many_redirects",
+                  "http_error",
+                  "blocked",
+                  "captcha",
+                  "login_required",
+                  "rate_limited",
+                  "empty_page",
+                  "not_found_page",
+                  "incomplete",
+                  "unsupported_content",
+                  "browser_unavailable",
+                  "browser_failed",
+                  "proxy_unavailable",
+                  "proxy_failed",
+                  "cancelled",
+                  "internal",
+                  "model_unavailable",
+                  "model_failed"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "description": "The same in words"
+              },
+              "retryable": {
+                "type": "boolean",
+                "description": "True when the same request may work later"
+              },
+              "retry_after_ms": {
+                "type": "integer",
+                "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data",
+          "valid",
+          "problems",
+          "page",
+          "usage",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "MapResult": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "urls": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses, from the sitemaps first"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "There were more than the limit"
+          },
+          "error": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Why the page could not be read",
+                "enum": [
+                  "invalid_url",
+                  "address_not_allowed",
+                  "robots_disallowed",
+                  "robots_unavailable",
+                  "dns_failed",
+                  "connect_failed",
+                  "tls_failed",
+                  "timeout",
+                  "too_large",
+                  "too_many_redirects",
+                  "http_error",
+                  "blocked",
+                  "captcha",
+                  "login_required",
+                  "rate_limited",
+                  "empty_page",
+                  "not_found_page",
+                  "incomplete",
+                  "unsupported_content",
+                  "browser_unavailable",
+                  "browser_failed",
+                  "proxy_unavailable",
+                  "proxy_failed",
+                  "cancelled",
+                  "internal",
+                  "model_unavailable",
+                  "model_failed"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "description": "The same in words"
+              },
+              "retryable": {
+                "type": "boolean",
+                "description": "True when the same request may work later"
+              },
+              "retry_after_ms": {
+                "type": "integer",
+                "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "url",
+          "urls",
+          "truncated",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "Refusal": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "invalid_request, unauthorized, forbidden, not_found, too_busy or too_large"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "retryable"
+        ],
+        "additionalProperties": false
+      },
+      "Result": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the page was read"
+          },
+          "url": {
+            "type": "string",
+            "description": "The address in the request"
+          },
+          "final_url": {
+            "type": "string",
+            "description": "The address after redirects"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status of the page"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string",
+            "description": "What read the page",
+            "enum": [
+              "auto",
+              "http",
+              "blood",
+              "chromium"
+            ]
+          },
+          "fetched_at": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "The page was cut at a limit, or the server stopped in the middle"
+          },
+          "cached": {
+            "type": "boolean",
+            "description": "This is a copy from memory"
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "Stands for the text of the content. The same options and the same text give the same hash. Missing if the page came only in part or with an error, because it cannot be compared then"
+          },
+          "etag": {
+            "type": "string",
+            "description": "The site's own mark for this version of the page, from a plain read"
+          },
+          "last_modified": {
+            "type": "string",
+            "description": "When the page changed, as the site says, from a plain read"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "The page is as it was, so the content is left out"
+          },
+          "markdown": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "html": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Cleaned HTML"
+          },
+          "raw_html": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "HTML as it was read"
+          },
+          "links": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "rel": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "url",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "images": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "alt": {
+                  "type": "string"
+                },
+                "width": {
+                  "type": "integer"
+                },
+                "height": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "url",
+                "alt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "metadata": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "canonical": {
+                "type": "string"
+              },
+              "language": {
+                "type": "string"
+              },
+              "robots": {
+                "type": "string",
+                "description": "The page's robots meta tag"
+              },
+              "noindex": {
+                "type": "boolean",
+                "description": "The page asks search engines not to list it"
+              },
+              "author": {
+                "type": "string"
+              },
+              "published_at": {
+                "type": "string",
+                "description": "As the page writes it"
+              },
+              "modified_at": {
+                "type": "string",
+                "description": "As the page writes it"
+              },
+              "site_name": {
+                "type": "string"
+              },
+              "image": {
+                "type": "string"
+              },
+              "favicon": {
+                "type": "string"
+              },
+              "open_graph": {
+                "type": "object",
+                "description": "og: tags without the prefix",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "twitter": {
+                "type": "object",
+                "description": "twitter: tags without the prefix",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "alternates": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Other languages and feeds"
+              },
+              "headings": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "integer"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "noindex"
+            ],
+            "additionalProperties": false
+          },
+          "structured_data": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": true,
+            "description": "JSON-LD objects. Microdata is written the same way"
+          },
+          "forms": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "fields": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "required": {
+                        "type": "boolean"
+                      },
+                      "options": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "type",
+                      "required"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "action",
+                "method",
+                "fields"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "tables": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "caption": {
+                  "type": "string"
+                },
+                "headers": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "rows": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "required": [
+                "headers",
+                "rows"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "screenshot": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "PNG in base64"
+          },
+          "selectors": {
+            "type": "object",
+            "description": "The matching texts, by the names in the request",
+            "additionalProperties": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "warnings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "What to act on"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The same in words"
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How often, if that can be counted"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What may be wrong with the content"
+          },
+          "attempts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "engine": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "http",
+                    "blood",
+                    "chromium"
+                  ]
+                },
+                "proxied": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "integer"
+                },
+                "outcome": {
+                  "type": "string",
+                  "description": "ok, needs_browser or an error code"
+                },
+                "duration_ms": {
+                  "type": "integer"
+                },
+                "bytes": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "engine",
+                "proxied",
+                "outcome",
+                "duration_ms",
+                "bytes"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every try, in order"
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "duration_ms": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer",
+                "description": "Downloaded for the page by all attempts, and sent by its scripts"
+              },
+              "proxy_bytes": {
+                "type": "integer",
+                "description": "Sent and received through the operator's proxy"
+              }
+            },
+            "required": [
+              "duration_ms",
+              "bytes",
+              "proxy_bytes"
+            ],
+            "additionalProperties": false
+          },
+          "error": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Why the page could not be read",
+                "enum": [
+                  "invalid_url",
+                  "address_not_allowed",
+                  "robots_disallowed",
+                  "robots_unavailable",
+                  "dns_failed",
+                  "connect_failed",
+                  "tls_failed",
+                  "timeout",
+                  "too_large",
+                  "too_many_redirects",
+                  "http_error",
+                  "blocked",
+                  "captcha",
+                  "login_required",
+                  "rate_limited",
+                  "empty_page",
+                  "not_found_page",
+                  "incomplete",
+                  "unsupported_content",
+                  "browser_unavailable",
+                  "browser_failed",
+                  "proxy_unavailable",
+                  "proxy_failed",
+                  "cancelled",
+                  "internal",
+                  "model_unavailable",
+                  "model_failed"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "description": "The same in words"
+              },
+              "retryable": {
+                "type": "boolean",
+                "description": "True when the same request may work later"
+              },
+              "retry_after_ms": {
+                "type": "integer",
+                "description": "How long to wait before the next try, when the site has said so"
+              },
+              "missing": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "What an incomplete page lacks, in the words of the request"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "url",
+          "fetched_at",
+          "truncated",
+          "cached",
+          "unchanged",
+          "warnings",
+          "attempts",
+          "usage",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "SummaryLine": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "object",
+            "properties": {
+              "pages": {
+                "type": "integer",
+                "description": "How many pages were tried"
+              },
+              "ok": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "found": {
+                "type": "integer",
+                "description": "How many addresses the crawl knows of"
+              },
+              "limit_reached": {
+                "type": "boolean",
+                "description": "There were more pages to read"
+              },
+              "duration_ms": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer"
+              },
+              "proxy_bytes": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "pages",
+              "ok",
+              "failed",
+              "found",
+              "limit_reached",
+              "duration_ms",
+              "bytes",
+              "proxy_bytes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "token": {
+        "description": "SCRAPE_TOKEN, if the server has one",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Reads web pages safely and returns clean content.",
+    "license": {
+      "identifier": "MIT",
+      "name": "MIT"
+    },
+    "title": "Scraping Everything",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "healthz",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {}
+              }
+            },
+            "description": "The program runs"
+          }
+        },
+        "summary": "The program runs"
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "metrics",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {}
+              }
+            },
+            "description": "Counters for Prometheus"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "No token, or the wrong one"
+          }
+        },
+        "summary": "Counters for Prometheus"
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "openapi.json",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "This description"
+          }
+        },
+        "summary": "This description"
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "readyz",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {}
+              }
+            },
+            "description": "It can take more work"
+          },
+          "503": {
+            "description": "Busy, or shutting down"
+          }
+        },
+        "summary": "It can take more work"
+      }
+    },
+    "/v1/batch": {
+      "post": {
+        "operationId": "batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "urls": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Page addresses, up to 1000"
+                  },
+                  "formats": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "markdown",
+                        "text",
+                        "html",
+                        "raw_html",
+                        "links",
+                        "images",
+                        "metadata",
+                        "structured_data",
+                        "forms",
+                        "tables",
+                        "screenshot"
+                      ]
+                    },
+                    "description": "What to return",
+                    "default": [
+                      "markdown",
+                      "metadata"
+                    ]
+                  },
+                  "main_content": {
+                    "type": "boolean",
+                    "description": "Leave out menus, footers and cookie notices from markdown, text and html",
+                    "default": true
+                  },
+                  "selectors": {
+                    "type": "object",
+                    "description": "Names and CSS selectors. Returns the matching texts",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "expect": {
+                    "type": "object",
+                    "properties": {
+                      "contains": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Texts that a visitor must see. Upper and lower case are the same"
+                      },
+                      "selectors": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "CSS selectors that must match something that is not empty"
+                      }
+                    },
+                    "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
+                    "additionalProperties": false
+                  },
+                  "render": {
+                    "type": "string",
+                    "description": "When to open a browser",
+                    "default": "auto",
+                    "enum": [
+                      "auto",
+                      "never",
+                      "always"
+                    ]
+                  },
+                  "engine": {
+                    "type": "string",
+                    "description": "Naming one turns the fallback off",
+                    "default": "auto",
+                    "enum": [
+                      "auto",
+                      "http",
+                      "blood",
+                      "chromium"
+                    ]
+                  },
+                  "proxy": {
+                    "type": "string",
+                    "description": "When to use the operator's proxy",
+                    "default": "auto",
+                    "enum": [
+                      "auto",
+                      "never",
+                      "always"
+                    ]
+                  },
+                  "country": {
+                    "type": "string",
+                    "description": "Two-letter country code for the proxy"
+                  },
+                  "wait_for": {
+                    "type": "string",
+                    "description": "CSS selector to wait for in a browser, for up to 30 seconds"
+                  },
+                  "scroll": {
+                    "type": "boolean",
+                    "description": "Scroll to the end to load more"
+                  },
+                  "headers": {
+                    "type": "object",
+                    "description": "Extra headers for the page's own origin",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "respect_robots": {
+                    "type": "boolean",
+                    "description": "Turn off only for sites you own",
+                    "default": true
+                  },
+                  "timeout_ms": {
+                    "type": "integer",
+                    "description": "Time for the whole read, from 1000 to 120000",
+                    "default": 30000
+                  },
+                  "max_bytes": {
+                    "type": "integer",
+                    "description": "Largest page, up to 20000000. A longer one is cut",
+                    "default": 5000000
+                  },
+                  "max_age_ms": {
+                    "type": "integer",
+                    "description": "Accept a copy from memory up to this old"
+                  }
+                },
+                "required": [
+                  "urls"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
+                }
+              }
+            },
+            "description": "The request was carried out. A page that could not be read has ok: false"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The request is wrong"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "No token, or the wrong one"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too much work at the moment",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          }
+        ],
+        "summary": "Read a list of pages. One JSON value per line, in the order they finish"
+      }
+    },
+    "/v1/crawl": {
+      "post": {
+        "operationId": "crawl",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "Page address"
+                  },
+                  "formats": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "markdown",
+                        "text",
+                        "html",
+                        "raw_html",
+                        "links",
+                        "images",
+                        "metadata",
+                        "structured_data",
+                        "forms",
+                        "tables",
+                        "screenshot"
+                      ]
+                    },
+                    "description": "What to return",
+                    "default": [
+                      "markdown",
+                      "metadata"
+                    ]
+                  },
+                  "main_content": {
+                    "type": "boolean",
+                    "description": "Leave out menus, footers and cookie notices from markdown, text and html",
+                    "default": true
+                  },
+                  "selectors": {
+                    "type": "object",
+                    "description": "Names and CSS selectors. Returns the matching texts",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "expect": {
+                    "type": "object",
+                    "properties": {
+                      "contains": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Texts that a visitor must see. Upper and lower case are the same"
+                      },
+                      "selectors": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "CSS selectors that must match something that is not empty"
+                      }
+                    },
+                    "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
+                    "additionalProperties": false
+                  },
+                  "render": {
+                    "type": "string",
+                    "description": "When to open a browser",
+                    "default": "auto",
+                    "enum": [
+                      "auto",
+                      "never",
+                      "always"
+                    ]
+                  },
+                  "engine": {
+                    "type": "string",
+                    "description": "Naming one turns the fallback off",
+                    "default": "auto",
+                    "enum": [
+                      "auto",
+                      "http",
+                      "blood",
+                      "chromium"
+                    ]
+                  },
+                  "proxy": {
+                    "type": "string",
+                    "description": "When to use the operator's proxy",
+                    "default": "auto",
+                    "enum": [
+                      "auto",
+                      "never",
+                      "always"
+                    ]
+                  },
+                  "country": {
+                    "type": "string",
+                    "description": "Two-letter country code for the proxy"
+                  },
+                  "wait_for": {
+                    "type": "string",
+                    "description": "CSS selector to wait for in a browser, for up to 30 seconds"
+                  },
+                  "scroll": {
+                    "type": "boolean",
+                    "description": "Scroll to the end to load more"
+                  },
+                  "headers": {
+                    "type": "object",
+                    "description": "Extra headers for the page's own origin",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "respect_robots": {
+                    "type": "boolean",
+                    "description": "Turn off only for sites you own",
+                    "default": true
+                  },
+                  "timeout_ms": {
+                    "type": "integer",
+                    "description": "Time for the whole read, from 1000 to 120000",
+                    "default": 30000
+                  },
+                  "max_bytes": {
+                    "type": "integer",
+                    "description": "Largest page, up to 20000000. A longer one is cut",
+                    "default": 5000000
+                  },
+                  "max_age_ms": {
+                    "type": "integer",
+                    "description": "Accept a copy from memory up to this old"
+                  },
+                  "if_hash": {
+                    "type": "string",
+                    "description": "The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"
+                  },
+                  "etag": {
+                    "type": "string",
+                    "description": "The etag of an earlier result. If the site says that it is still the same, the answer is unchanged and has no content. Not for a crawl or a browser"
+                  },
+                  "last_modified": {
+                    "type": "string",
+                    "description": "The last_modified of an earlier result. It works like etag"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "The most pages to read, up to 10000",
+                    "default": 50
+                  },
+                  "max_depth": {
+                    "type": "integer",
+                    "description": "How many links away from the first page to go",
+                    "default": 3
+                  },
+                  "include": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Only follow addresses that match one of these. A star stands for anything, as in /blog/*"
+                  },
+                  "exclude": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Do not follow addresses that match one of these"
+                  },
+                  "include_subdomains": {
+                    "type": "boolean",
+                    "description": "Also follow links to subdomains"
+                  },
+                  "include_pdfs": {
+                    "type": "boolean",
+                    "description": "Also read PDF files"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CrawlResult"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SummaryLine"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The request was carried out. A page that could not be read has ok: false"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The request is wrong"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "No token, or the wrong one"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too much work at the moment",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          }
+        ],
+        "summary": "Follow the links of a site. One JSON value per line, then a summary"
+      }
+    },
+    "/v1/extract": {
+      "post": {
+        "operationId": "extract",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "Page address"
+                  },
+                  "formats": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "markdown",
+                        "text",
+                        "html",
+                        "raw_html",
+                        "links",
+                        "images",
+                        "metadata",
+                        "structured_data",
+                        "forms",
+                        "tables",
+                        "screenshot"
+                      ]
+                    },
+                    "description": "What to return",
+                    "default": [
+                      "markdown",
+                      "metadata"
+                    ]
+                  },
+                  "main_content": {
+                    "type": "boolean",
+                    "description": "Leave out menus, footers and cookie notices from markdown, text and html"
+                  },
+                  "selectors": {
+                    "type": "object",
+                    "description": "Names and CSS selectors. Returns the matching texts",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "expect": {
+                    "type": "object",
+                    "properties": {
+                      "contains": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Texts that a visitor must see. Upper and lower case are the same"
+                      },
+                      "selectors": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "CSS selectors that must match something that is not empty"
+                      }
+                    },
+                    "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
+                    "additionalProperties": false
+                  },
+                  "render": {
+                    "type": "string",
+                    "description": "When to open a browser",
+                    "default": "auto",
+                    "enum": [
+                      "auto",
+                      "never",
+                      "always"
+                    ]
+                  },
+                  "engine": {
+                    "type": "string",
+                    "description": "Naming one turns the fallback off",
+                    "default": "auto",
+                    "enum": [
+                      "auto",
+                      "http",
+                      "blood",
+                      "chromium"
+                    ]
+                  },
+                  "proxy": {
+                    "type": "string",
+                    "description": "When to use the operator's proxy",
+                    "default": "auto",
+                    "enum": [
+                      "auto",
+                      "never",
+                      "always"
+                    ]
+                  },
+                  "country": {
+                    "type": "string",
+                    "description": "Two-letter country code for the proxy"
+                  },
+                  "wait_for": {
+                    "type": "string",
+                    "description": "CSS selector to wait for in a browser, for up to 30 seconds"
+                  },
+                  "scroll": {
+                    "type": "boolean",
+                    "description": "Scroll to the end to load more"
+                  },
+                  "headers": {
+                    "type": "object",
+                    "description": "Extra headers for the page's own origin",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "respect_robots": {
+                    "type": "boolean",
+                    "description": "Turn off only for sites you own",
+                    "default": true
+                  },
+                  "timeout_ms": {
+                    "type": "integer",
+                    "description": "Time for the whole read, from 1000 to 120000",
+                    "default": 30000
+                  },
+                  "max_bytes": {
+                    "type": "integer",
+                    "description": "Largest page, up to 20000000. A longer one is cut",
+                    "default": 5000000
+                  },
+                  "max_age_ms": {
+                    "type": "integer",
+                    "description": "Accept a copy from memory up to this old"
+                  },
+                  "if_hash": {
+                    "type": "string",
+                    "description": "The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"
+                  },
+                  "etag": {
+                    "type": "string",
+                    "description": "The etag of an earlier result. If the site says that it is still the same, the answer is unchanged and has no content. Not for a crawl or a browser"
+                  },
+                  "last_modified": {
+                    "type": "string",
+                    "description": "The last_modified of an earlier result. It works like etag"
+                  },
+                  "schema": {
+                    "type": [
+                      "object",
+                      "boolean"
+                    ],
+                    "description": "JSON Schema of the data"
+                  },
+                  "instructions": {
+                    "type": "string",
+                    "description": "Extra guidance for the model"
+                  },
+                  "provider": {
+                    "type": "string",
+                    "description": "Who runs the model",
+                    "default": "anthropic",
+                    "enum": [
+                      "anthropic",
+                      "openai",
+                      "openai_compatible"
+                    ]
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "The model to use instead of the default"
+                  }
+                },
+                "required": [
+                  "url",
+                  "schema"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractResult"
+                }
+              }
+            },
+            "description": "The request was carried out. A page that could not be read has ok: false"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The request is wrong"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "No token, or the wrong one"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too much work at the moment",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          }
+        ],
+        "summary": "Read one page and fill in a JSON Schema with a model"
+      }
+    },
+    "/v1/map": {
+      "post": {
+        "operationId": "map",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "Any page of the site"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "description": "The most addresses to return, up to 50000",
+                    "default": 1000
+                  },
+                  "search": {
+                    "type": "string",
+                    "description": "Only addresses that contain all these words"
+                  },
+                  "include_subdomains": {
+                    "type": "boolean",
+                    "description": "Also list subdomains"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapResult"
+                }
+              }
+            },
+            "description": "The request was carried out. A page that could not be read has ok: false"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The request is wrong"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "No token, or the wrong one"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too much work at the moment",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the addresses of a site"
+      }
+    },
+    "/v1/scrape": {
+      "post": {
+        "operationId": "scrape",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "Page address"
+                  },
+                  "formats": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "markdown",
+                        "text",
+                        "html",
+                        "raw_html",
+                        "links",
+                        "images",
+                        "metadata",
+                        "structured_data",
+                        "forms",
+                        "tables",
+                        "screenshot"
+                      ]
+                    },
+                    "description": "What to return",
+                    "default": [
+                      "markdown",
+                      "metadata"
+                    ]
+                  },
+                  "main_content": {
+                    "type": "boolean",
+                    "description": "Leave out menus, footers and cookie notices from markdown, text and html",
+                    "default": true
+                  },
+                  "selectors": {
+                    "type": "object",
+                    "description": "Names and CSS selectors. Returns the matching texts",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "expect": {
+                    "type": "object",
+                    "properties": {
+                      "contains": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Texts that a visitor must see. Upper and lower case are the same"
+                      },
+                      "selectors": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "CSS selectors that must match something that is not empty"
+                      }
+                    },
+                    "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
+                    "additionalProperties": false
+                  },
+                  "render": {
+                    "type": "string",
+                    "description": "When to open a browser",
+                    "default": "auto",
+                    "enum": [
+                      "auto",
+                      "never",
+                      "always"
+                    ]
+                  },
+                  "engine": {
+                    "type": "string",
+                    "description": "Naming one turns the fallback off",
+                    "default": "auto",
+                    "enum": [
+                      "auto",
+                      "http",
+                      "blood",
+                      "chromium"
+                    ]
+                  },
+                  "proxy": {
+                    "type": "string",
+                    "description": "When to use the operator's proxy",
+                    "default": "auto",
+                    "enum": [
+                      "auto",
+                      "never",
+                      "always"
+                    ]
+                  },
+                  "country": {
+                    "type": "string",
+                    "description": "Two-letter country code for the proxy"
+                  },
+                  "wait_for": {
+                    "type": "string",
+                    "description": "CSS selector to wait for in a browser, for up to 30 seconds"
+                  },
+                  "scroll": {
+                    "type": "boolean",
+                    "description": "Scroll to the end to load more"
+                  },
+                  "headers": {
+                    "type": "object",
+                    "description": "Extra headers for the page's own origin",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "respect_robots": {
+                    "type": "boolean",
+                    "description": "Turn off only for sites you own",
+                    "default": true
+                  },
+                  "timeout_ms": {
+                    "type": "integer",
+                    "description": "Time for the whole read, from 1000 to 120000",
+                    "default": 30000
+                  },
+                  "max_bytes": {
+                    "type": "integer",
+                    "description": "Largest page, up to 20000000. A longer one is cut",
+                    "default": 5000000
+                  },
+                  "max_age_ms": {
+                    "type": "integer",
+                    "description": "Accept a copy from memory up to this old"
+                  },
+                  "if_hash": {
+                    "type": "string",
+                    "description": "The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"
+                  },
+                  "etag": {
+                    "type": "string",
+                    "description": "The etag of an earlier result. If the site says that it is still the same, the answer is unchanged and has no content. Not for a crawl or a browser"
+                  },
+                  "last_modified": {
+                    "type": "string",
+                    "description": "The last_modified of an earlier result. It works like etag"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "The request was carried out. A page that could not be read has ok: false"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The request is wrong"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "No token, or the wrong one"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Refusal"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too much work at the moment",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": []
+          }
+        ],
+        "summary": "Read one page"
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8080"
+    }
+  ]
+}

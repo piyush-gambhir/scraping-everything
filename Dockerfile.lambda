@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+
+# The same program for AWS Lambda, called directly with {"path": "/v1/scrape", "body": {...}}.
+#   docker build -t scrape-lambda -f Dockerfile.lambda .
+
+FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /scrape ./cmd/scrape
+
+# Blood Browser is pre-alpha and unaudited. The version and its checksum are pinned here.
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS blood
+ARG TARGETARCH
+ADD --checksum=sha256:8280d911ca4b123d770bdae730066028b949377da358ce9e8a40d217397af449 \
+    https://github.com/context-dot-dev/blood-browser/releases/download/v0.1.12/blood-browser-linux-arm64.gz /arm64.gz
+ADD --checksum=sha256:8671c280575f8b568869f02c2dc51c84338bcbe4a8cd6ff359641ea9d3a6fd2c \
+    https://github.com/context-dot-dev/blood-browser/releases/download/v0.1.12/blood-browser-linux-x64.gz /amd64.gz
+RUN gunzip -c "/$TARGETARCH.gz" > /blood-browser && chmod 755 /blood-browser
+
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates chromium-headless-shell \
+        fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=blood /blood-browser /usr/local/bin/blood-browser
+COPY --from=build /scrape /usr/local/bin/scrape
+COPY LICENSE THIRD_PARTY_NOTICES /usr/share/doc/scrape/
+ENV SCRAPE_BLOOD_PATH=/usr/local/bin/blood-browser
+ENTRYPOINT ["scrape"]
+CMD ["lambda"]
