@@ -63,6 +63,7 @@ func TestContentHash(t *testing.T) {
 	for name, change := range map[string]func(*Request){
 		"formats":      func(r *Request) { r.Formats = []Format{Text} },
 		"main_content": func(r *Request) { r.MainContent = false },
+		"frames":       func(r *Request) { r.Frames = false },
 		"selectors":    func(r *Request) { r.Selectors = map[string]string{"price": "b"} },
 	} {
 		if hashOf(t, html, change) == before {

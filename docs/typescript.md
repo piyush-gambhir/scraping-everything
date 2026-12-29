@@ -57,7 +57,7 @@ else if (!again.content_hash) console.log("Try again later: this read cannot be 
 else if (again.ok) console.log(again.markdown);
 ```
 
-`etag` and `last_modified` work the same way. Only requests with one of the three can come back unchanged, so other code does not have to check. [What the hash covers](results.md#see-if-a-page-changed).
+`etag` and `last_modified` work the same way. Use those options on scrape and extract. The engine refuses `If-None-Match` and `If-Modified-Since` in `headers`. Only requests with one of the three can come back unchanged, so other code does not have to check. [What the hash covers](results.md#see-if-a-page-changed).
 
 ## Read many pages
 
@@ -134,12 +134,12 @@ const page = await client.scrape(
 ```
 
 - `signal` stops the call. It then fails with your signal's own reason.
-- `timeout` is how long the client waits for each try, in milliseconds. For `crawl` and `batch` it is the longest silence between two pages. `0` turns it off, but `fetch` in Node.js still gives up after 5 minutes of silence.
+- `timeout` is how long the client waits for each try, in milliseconds. For `crawl` and `batch` it is the longest wait for a complete line. Partial chunks do not restart it. Time spent processing a page is excluded. `0` turns it off, but `fetch` in Node.js still gives up after 5 minutes of silence.
 - `maxRetries` is how often to try again after a 429 or a failed connection. The default is 2. If the engine asks for a wait of more than 30 seconds, the error is thrown instead.
 
 `extract` never tries again unless you set `maxRetries` on that call, because each call costs money.
 
-A stream is not started again after its first page, so you never get a page twice.
+A repeated or invalid batch index, missing pages, a wrong summary count or data after the crawl summary raises `ProtocolError`. A stream is not started again after its first page, so you never get a page twice.
 
 ## Call AWS Lambda directly
 

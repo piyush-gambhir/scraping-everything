@@ -24,7 +24,7 @@ func everything(source string) error {
 	if err != nil {
 		return err
 	}
-	out := []any{p.Shape(), p.Metadata(), p.Links(), p.Images(), p.Forms(), p.Tables(), p.StructuredData()}
+	out := []any{p.Shape(), p.Metadata(""), p.Links(), p.Images(), p.Forms(), p.Tables(), p.StructuredData()}
 	for _, mainOnly := range []bool{true, false} {
 		c := p.Content(mainOnly)
 		text, err := c.Markdown()

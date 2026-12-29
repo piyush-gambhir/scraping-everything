@@ -13,12 +13,15 @@ import (
 	"github.com/PuerkitoBio/goquery"
 	"github.com/andybalholm/cascadia"
 	"golang.org/x/net/html"
+
+	"github.com/piyush-gambhir/scraping-everything/internal/robots"
 )
 
 // Page is a parsed HTML document.
 type Page struct {
-	doc  *goquery.Document
-	base *url.URL
+	Truncated bool
+	doc       *goquery.Document
+	base      *url.URL
 }
 
 // Metadata describes a page.
@@ -99,6 +102,16 @@ func Parse(source string, at *url.URL) (*Page, error) { return ParseRendered(sou
 
 // ParseRendered is Parse for a page from a browser that wrote its marks into it.
 func ParseRendered(source string, at *url.URL, mark Mark) (*Page, error) {
+	return parsePage(source, at, mark, 0)
+}
+
+// ParseWithoutFrames is ParseRendered for a page of which nobody wants what is in its frames.
+func ParseWithoutFrames(source string, at *url.URL, mark Mark) (*Page, error) {
+	return parsePage(source, at, mark, MaxFrameDepth)
+}
+
+// parsePage opens frames up to MaxFrameDepth, counted from depth.
+func parsePage(source string, at *url.URL, mark Mark, depth int) (*Page, error) {
 	parts := composer{mark: mark}
 	root, err := parts.parse(source)
 	if err != nil {
@@ -113,9 +126,10 @@ func ParseRendered(source string, at *url.URL, mark Mark) (*Page, error) {
 			p.base = base
 		}
 	}
-	if err := parts.compose(root, p.base, 0); err != nil {
+	if err := parts.compose(root, p.base, depth); err != nil {
 		return nil, err
 	}
+	p.Truncated = parts.cut
 	// Menus often have no white space between links, only styles that keep them apart.
 	p.doc.Find("a + a, a + button, button + a, button + button, label + label").Each(func(_ int, s *goquery.Selection) {
 		if n := s.Get(0); n.PrevSibling != nil && n.PrevSibling.Type == html.ElementNode {
@@ -219,16 +233,20 @@ func words(s string) iter.Seq[string] {
 // IsSpace reports whether a character is white space, or only looks like nothing.
 func IsSpace(r rune) bool { return unicode.IsSpace(r) || r == '\u200b' || r == '\ufeff' }
 
-// Metadata collects what the page says about itself.
-func (p *Page) Metadata() *Metadata {
+// Metadata collects what the page says about itself. The token is our name in robots directives.
+func (p *Page) Metadata(token string) *Metadata {
 	m := &Metadata{OpenGraph: map[string]string{}, Twitter: map[string]string{}}
 	meta := map[string]string{}
+	var directives []string
 	p.doc.Find("meta[content]").Each(func(_ int, s *goquery.Selection) {
 		content := tidy(s.AttrOr("content", ""))
 		for _, attr := range []string{"name", "property", "itemprop"} {
 			key := strings.ToLower(strings.TrimSpace(s.AttrOr(attr, "")))
 			if key == "" || content == "" {
 				continue
+			}
+			if key == "robots" || key == strings.ToLower(token) {
+				directives = append(directives, content)
 			}
 			if _, ok := meta[key]; !ok {
 				meta[key] = content
@@ -264,8 +282,7 @@ func (p *Page) Metadata() *Metadata {
 		m.Language = first("language", "og:locale")
 	}
 	m.Robots = first("robots")
-	robots := strings.ToLower(m.Robots)
-	m.NoIndex = strings.Contains(robots, "noindex") || robots == "none"
+	m.NoIndex = robots.NoIndex(directives, token)
 	m.Author = first("author", "article:author", "dc.creator")
 	m.PublishedAt = first("article:published_time", "datepublished", "date", "dc.date", "pubdate")
 	m.ModifiedAt = first("article:modified_time", "datemodified", "og:updated_time", "last-modified")
@@ -320,7 +337,7 @@ func isAnchorSign(text string) bool {
 
 // fillFromStructuredData uses an article's JSON-LD where the meta tags say nothing.
 func (p *Page) fillFromStructuredData(m *Metadata) {
-	for _, item := range p.StructuredData() {
+	for _, item := range p.structuredData(false) {
 		o, ok := item.(map[string]any)
 		if !ok {
 			continue
@@ -553,11 +570,14 @@ func (p *Page) Lacks(texts, selectors []string) []string {
 	}
 	for _, selector := range selectors {
 		found := p.doc.Find(selector).FilterFunction(func(_ int, s *goquery.Selection) bool {
-			if s.Closest("["+HiddenMark+"]").Length() > 0 {
+			const hidden = "[" + HiddenMark + "]:not([" + HiddenMark + "=" + HiddenText + "])"
+			if s.Closest(hidden).Length() > 0 {
 				return false
 			}
 			const things = "img, picture, video, iframe, input, select, textarea, meta[content]"
-			return s.Is(things) || hasText(0, s) || s.Find(things).Length() > 0
+			return s.Is(things) || visibleText(s) != "" || s.Find(things).FilterFunction(func(_ int, child *goquery.Selection) bool {
+				return child.Closest(hidden).Length() == 0
+			}).Length() > 0
 		})
 		if found.Length() == 0 {
 			missing = append(missing, selector)

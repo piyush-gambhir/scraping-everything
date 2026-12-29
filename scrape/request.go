@@ -77,6 +77,7 @@ const (
 type Options struct {
 	Formats       []Format          `json:"formats,omitempty" jsonschema:"What to return"`
 	MainContent   bool              `json:"main_content,omitempty" jsonschema:"Leave out menus, footers and cookie notices from markdown, text and html"`
+	Frames        bool              `json:"frames,omitempty" jsonschema:"Read the pages in frames as parts of the page. If false, nothing in a frame counts, and only raw_html keeps what the page itself holds of it"`
 	Selectors     map[string]string `json:"selectors,omitempty" jsonschema:"Names and CSS selectors. Returns the matching texts"`
 	Expect        Expect            `json:"expect,omitzero" jsonschema:"What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete"`
 	Render        Mode              `json:"render,omitempty" jsonschema:"When to open a browser"`
@@ -85,7 +86,7 @@ type Options struct {
 	Country       string            `json:"country,omitempty" jsonschema:"Two-letter country code for the proxy"`
 	WaitFor       string            `json:"wait_for,omitempty" jsonschema:"CSS selector to wait for in a browser, for up to 30 seconds"`
 	Scroll        bool              `json:"scroll,omitempty" jsonschema:"Scroll to the end to load more"`
-	Headers       map[string]string `json:"headers,omitempty" jsonschema:"Extra headers for the page's own origin"`
+	Headers       map[string]string `json:"headers,omitempty" jsonschema:"Extra headers for the page's own origin. If-None-Match and If-Modified-Since are refused. Use etag and last_modified on scrape and extract only"`
 	RespectRobots bool              `json:"respect_robots,omitempty" jsonschema:"Turn off only for sites you own"`
 	TimeoutMS     int               `json:"timeout_ms,omitempty" jsonschema:"Time for the whole read, from 1000 to 120000"`
 	MaxBytes      int64             `json:"max_bytes,omitempty" jsonschema:"Largest page, up to 20000000. A longer one is cut"`
@@ -95,13 +96,13 @@ type Options struct {
 // Expect is what must be on a page.
 type Expect struct {
 	Contains  []string `json:"contains,omitempty" jsonschema:"Texts that a visitor must see. Upper and lower case are the same"`
-	Selectors []string `json:"selectors,omitempty" jsonschema:"CSS selectors that must match something that is not empty"`
+	Selectors []string `json:"selectors,omitempty" jsonschema:"CSS selectors that must match an element with visible content"`
 }
 
 // DefaultOptions returns the options that a request without any gets.
 func DefaultOptions() Options {
 	return Options{
-		Formats: []Format{Markdown, MetadataFormat}, MainContent: true, Render: Auto, Engine: AutoEngine, Proxy: Auto,
+		Formats: []Format{Markdown, MetadataFormat}, MainContent: true, Frames: true, Render: Auto, Engine: AutoEngine, Proxy: Auto,
 		RespectRobots: true, TimeoutMS: 30_000, MaxBytes: 5_000_000,
 	}
 }
@@ -129,7 +130,7 @@ type BatchRequest struct {
 type CrawlRequest struct {
 	Request
 	Limit             int      `json:"limit,omitempty" jsonschema:"The most pages to read, up to 10000"`
-	MaxDepth          int      `json:"max_depth,omitempty" jsonschema:"How many links away from the first page to go"`
+	MaxDepth          int      `json:"max_depth,omitempty" jsonschema:"How many links away from the first page to go. Zero reads just the first page"`
 	Include           []string `json:"include,omitempty" jsonschema:"Only follow addresses that match one of these. A star stands for anything, as in /blog/*"`
 	Exclude           []string `json:"exclude,omitempty" jsonschema:"Do not follow addresses that match one of these"`
 	IncludeSubdomains bool     `json:"include_subdomains,omitempty" jsonschema:"Also follow links to subdomains"`
@@ -204,6 +205,12 @@ func (o Options) validate() error {
 	if o.WaitFor != "" && page.CheckSelector(o.WaitFor) != nil {
 		return bad("wait_for is not a CSS selector")
 	}
+	for name := range o.Headers {
+		switch http.CanonicalHeaderKey(name) {
+		case "If-None-Match", "If-Modified-Since":
+			return bad("headers: use etag or last_modified instead of %s on scrape and extract only", name)
+		}
+	}
 	if err := fetch.CheckHeaders(o.Headers); err != nil {
 		return bad("headers: %v", err)
 	}
@@ -246,8 +253,13 @@ func (o Options) validate() error {
 func (o Options) hashKey() string {
 	o.Formats = slices.Compact(slices.Sorted(slices.Values(o.Formats)))
 	o.Expect, o.Headers, o.RespectRobots, o.TimeoutMS, o.MaxAgeMS = Expect{}, nil, false, 0, 0
+	version := "1 "
+	if !o.Frames {
+		version = "1 without frames "
+	}
+	o.Frames = false // so that a hash from before there was a choice still counts
 	key, _ := json.Marshal(o)
-	return "1 " + string(key)
+	return version + string(key)
 }
 
 func (o Options) wants(f Format) bool { return slices.Contains(o.Formats, f) }
@@ -315,6 +327,9 @@ func (r BatchRequest) Validate() error {
 
 // Validate checks a crawl without reading anything.
 func (r CrawlRequest) Validate() error {
+	if _, err := parseURL(r.URL); err != nil {
+		return bad("url cannot be read")
+	}
 	switch {
 	case r.Limit < 1 || r.Limit > MaxCrawl:
 		return bad("limit must be from 1 to %d", MaxCrawl)

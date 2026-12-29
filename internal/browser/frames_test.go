@@ -1,13 +1,19 @@
 package browser
 
 import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/page"
 	"github.com/piyush-gambhir/scraping-everything/internal/testnet"
 )
@@ -75,7 +81,7 @@ func TestShadowRootsAndFrames(t *testing.T) {
 		if asked["ad.doubleclick.net/"] {
 			t.Error("an advert was loaded")
 		}
-		if raw := resp.Mark.Clean(resp.HTML); strings.Contains(raw, string(resp.Mark)) || !strings.Contains(raw, `shadowrootmode="open"`) {
+		if raw := resp.Mark.Clean(resp.HTML); strings.Contains(raw, "no-2") || strings.Contains(raw, string(resp.Mark)) || !strings.Contains(raw, `shadowrootmode="open"`) {
 			t.Errorf("the raw page: %s", raw)
 		}
 	})
@@ -161,4 +167,168 @@ func TestWhatIsNotDownloaded(t *testing.T) {
 			t.Errorf("%s: got %v", tc.address, got)
 		}
 	}
+}
+
+func TestLostFrames(t *testing.T) {
+	const failedTree = `{"frameTree":{"frame":{"id":"root"},"childFrames":[{"frame":{"id":"x","url":"chrome-error://chromewebdata/","unreachableURL":"https://a.example/prices"}}]}}`
+	const blankTree = `{"frameTree":{"frame":{"id":"root"},"childFrames":[{"frame":{"id":"x","url":"about:blank"}}]}}`
+	const owner = `{"backendNodeId":1}`
+	const node = `{"object":{"objectId":"x"}}`
+	const visible = `{"result":{"value":0}}`
+	for _, tc := range []struct {
+		name    string
+		replies []string
+		lost    bool
+	}{
+		{"tree failure", nil, true},
+		{"owner failure", []string{failedTree}, true},
+		{"network failure", []string{blankTree, owner, node, visible}, true},
+		{"frame went away", []string{`{"frameTree":{"frame":{"id":"root"}}}`}, true},
+		{"owner script failed", []string{failedTree, owner, node, `{"exceptionDetails":{}}`}, true},
+		{"forbidden", []string{failedTree, owner, node, visible}, false},
+		{"hidden", []string{failedTree, owner, node, `{"result":{"value":-1}}`}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			replies, w := io.Pipe()
+			commands, out := io.Pipe()
+			p := newPipe(replies, out)
+			defer p.close()
+			defer replies.Close()
+			defer commands.Close()
+			go func() {
+				defer w.Close()
+				b := bufio.NewReader(commands)
+				for i, result := range tc.replies {
+					if _, err := b.ReadBytes(0); err != nil {
+						return
+					}
+					fmt.Fprintf(w, "{\"id\":%d,\"result\":%s}\x00", i+1, result)
+				}
+				b.ReadBytes(0)
+			}()
+			tab := tab{pipe: p, mark: "m", loading: map[string]asking{}, targetID: "root"}
+			if reason := map[string]string{"network failure": "net::ERR_EMPTY_RESPONSE", "forbidden": "net::ERR_BLOCKED_BY_RESPONSE"}[tc.name]; reason != "" {
+				tab.event("", "Network.requestWillBeSent", []byte(`{"requestId":"r","type":"Document","request":{"url":"https://a.example/prices"},"frameId":"x"}`))
+				tab.event("", "Network.loadingFailed", []byte(`{"requestId":"r","type":"Document","errorText":"`+reason+`"}`))
+			}
+			d := &document{URL: "https://a.example/", Frames: []string{"prices"}, HTML: `<iframe m-frame="0"></iframe>`}
+			tab.fillFrames(t.Context(), d, "", "root", 0)
+			if tc.name == "network failure" && p.lastID > 4 {
+				t.Error("tried to read a failed document")
+			}
+			if tab.frames.lost != tc.lost || d.Truncated != tc.lost {
+				t.Errorf("lost %v, truncated %v", tab.frames.lost, d.Truncated)
+			}
+		})
+	}
+}
+
+// TestFramesThatDoNotCome has frames whose page may come the next time, and others that never do.
+func TestFramesThatDoNotCome(t *testing.T) {
+	n := testnet.New(t)
+	hangUp := func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
+	n.Serve(t, "down.a.example", http.HandlerFunc(hangUp))
+	n.Serve(t, "deny.a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Frame-Options", "DENY")
+		testnet.Page("no page")(w, r)
+	}))
+	n.Serve(t, "gone.a.example", http.NotFoundHandler())
+	n.Serve(t, "csp.a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+		testnet.Page("no page")(w, r)
+	}))
+	n.Serve(t, "file.a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Disposition", "attachment")
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Write([]byte("no"))
+	}))
+	frames := map[string]string{
+		"down":            `<iframe src="http://down.a.example/" width=300 height=200></iframe>`,
+		"deny":            `<iframe src="http://deny.a.example/" width=300 height=200></iframe>`,
+		"csp":             `<iframe src="http://csp.a.example/" width=300 height=200></iframe>`,
+		"gone":            `<iframe src="http://gone.a.example/" width=300 height=200></iframe>`,
+		"file":            `<iframe src="http://file.a.example/" width=300 height=200></iframe>`,
+		"ad":              `<iframe src="http://ad.doubleclick.net/" width=300 height=200></iframe>`,
+		"lazy":            `<div style="height:30000px"></div><iframe loading=lazy src="http://gone.a.example/" width=300 height=200></iframe>`,
+		"none":            `<iframe width=300 height=200></iframe><object data="http://gone.a.example/" type="text/html" width=300 height=200></object>`,
+		"hidden and down": `<iframe src="http://down.a.example/" style="display:none"></iframe>`,
+	}
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testnet.Page("<p>%s</p>%s", strings.Repeat("Bread. ", 40), frames[r.URL.Query().Get("f")])(w, r)
+	}))
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		p := newPool(t, 1)
+		for name := range frames {
+			resp, _, err := p.Read(timeout(t, 30*time.Second), request(n, e, "http://a.example/?f="+url.QueryEscape(name)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if lost := name == "down"; resp.Partial != lost || resp.Truncated != lost {
+				t.Errorf("%s: partial %v, truncated %v", name, resp.Partial, resp.Truncated)
+			}
+			if text, _ := textOf(t, resp); strings.Contains(text, "no page") || !strings.HasPrefix(text, "Bread. ") {
+				t.Errorf("%s: got %q", name, text)
+			}
+		}
+	})
+}
+
+// TestSaysThatAFrameIsMissing has a frame that nobody could ask for. Without a word about it, the caller only sees that the
+// page has no hash.
+func TestSaysThatAFrameIsMissing(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "other.test", testnet.Page("no"))
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		testnet.Page(`<p>%s</p><iframe src="http://other.test/" %s></iframe>`, strings.Repeat("Bread. ", 40), r.URL.Query().Get("f"))(w, r)
+	}))
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		p := newPool(t, 1)
+		for _, attributes := range []string{"width=300 height=200", "width=1 height=1", "style=display:none"} {
+			r := request(n, e, "http://a.example/?f="+url.QueryEscape(attributes))
+			r.OnFrame = func(context.Context, *url.URL) error { return fault.New(fault.RobotsUnavailable, "busy") }
+			resp, _, err := p.Read(timeout(t, 30*time.Second), r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !resp.Partial || !resp.Truncated && len(resp.Warnings) == 0 {
+				t.Errorf("%s: partial %v, truncated %v, warnings %v", attributes, resp.Partial, resp.Truncated, resp.Warnings)
+			}
+		}
+	})
+}
+
+// TestWithoutFrames has a caller that wants only what the page says itself.
+func TestWithoutFrames(t *testing.T) {
+	n := testnet.New(t)
+	var asked atomic.Int32
+	count := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		testnet.Page("no")(w, r)
+	})
+	n.Serve(t, "other.test", count)
+	n.Serve(t, "in.a.example", count)
+	n.Serve(t, "a.example", testnet.Page(`<p>%s</p><iframe src="http://other.test/" width=300 height=200></iframe><iframe src="http://in.a.example/" width=300 height=200></iframe>
+		<iframe srcdoc="<p>no</p>" width=300 height=200></iframe><p>end</p>`, strings.Repeat("Bread. ", 40)))
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		p := newPool(t, 1)
+		for _, screenshot := range []bool{false, true} {
+			asked.Store(0)
+			r := request(n, e, "http://a.example/")
+			r.NoFrames, r.Screenshot = true, screenshot
+			r.OnFrame = func(context.Context, *url.URL) error { return fault.New(fault.RobotsUnavailable, "busy") }
+			resp, _, err := p.Read(timeout(t, 30*time.Second), r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if text, _ := textOf(t, resp); strings.Contains(text, "no") || !strings.HasSuffix(text, "end") {
+				t.Errorf("got %q", text)
+			}
+			if resp.Partial || resp.Truncated || len(resp.Warnings) > 0 || !screenshot && asked.Load() > 0 {
+				t.Errorf("partial %v, truncated %v, warnings %v, %d frames loaded", resp.Partial, resp.Truncated, resp.Warnings, asked.Load())
+			}
+			if raw := resp.Mark.Clean(resp.HTML); !strings.Contains(raw, `src="http://other.test/"`) || !strings.Contains(raw, "srcdoc=") {
+				t.Errorf("the raw page: %s", raw)
+			}
+		}
+	})
 }

@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -191,8 +192,45 @@ func escape(query string) string {
 	return b.String()
 }
 
+var prefixRange = regexp.MustCompile(`(?i)^bytes 0-([0-9]+)/([0-9]+|\*)$`)
+
+// RangeSize returns the full length for a complete 206 range, or zero for one that is cut or does not say.
+// We never ask for a part, but some servers send one.
+func RangeSize(h http.Header) (int64, error) {
+	invalid := fault.New(fault.HTTPError, "the server sent a range that is not the start of a page")
+	if h.Get("Content-Range") == "" {
+		return 0, nil
+	}
+	span := prefixRange.FindStringSubmatch(h.Get("Content-Range"))
+	if span == nil {
+		return 0, invalid
+	}
+	end, err := strconv.ParseInt(span[1], 10, 64)
+	if err != nil {
+		return 0, invalid
+	}
+	if span[2] == "*" {
+		return 0, nil
+	}
+	size, err := strconv.ParseInt(span[2], 10, 64)
+	if err != nil || end >= size {
+		return 0, invalid
+	}
+	if end < size-1 {
+		return 0, nil
+	}
+	return size, nil
+}
+
 func (r Request) read(ctx context.Context, at *url.URL, resp *http.Response) (*Response, error) {
 	out := &Response{URL: at, Status: resp.StatusCode, Header: resp.Header, Asked: len(r.Headers) > 0}
+	var size int64
+	if out.Status == http.StatusPartialContent {
+		var err error
+		if size, err = RangeSize(resp.Header); err != nil {
+			return out, err
+		}
+	}
 	if r.Accept != nil && resp.StatusCode < 300 {
 		if err := r.Accept(at, resp.Header.Get("Content-Type")); err != nil {
 			return out, err
@@ -209,6 +247,9 @@ func (r Request) read(ctx context.Context, at *url.URL, resp *http.Response) (*R
 		out.Body, out.Truncated, out.Broken, err = trimPartialRune(out.Body), true, true, nil
 	}
 	out.Bytes = wire.n
+	if out.Status == http.StatusPartialContent && (size == 0 || size != wire.n) {
+		out.Truncated, out.Broken = true, true
+	}
 	if int64(len(out.Body)) > r.MaxBytes {
 		out.Body, out.Truncated, err = trimPartialRune(out.Body[:r.MaxBytes]), true, nil
 	}

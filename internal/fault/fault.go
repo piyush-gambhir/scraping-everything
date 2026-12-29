@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // Code says why a page could not be read.
@@ -86,10 +87,12 @@ func retryable(code Code) bool {
 	return false
 }
 
-// From returns the Error inside err. Anything else becomes a timeout, a cancellation or fallback.
+// From returns a copy of the Error inside err. Anything else becomes a timeout, a cancellation or fallback.
 func From(err error, fallback Code) *Error {
 	if e, ok := errors.AsType[*Error](err); ok {
-		return e
+		owned := *e
+		owned.Missing = slices.Clone(e.Missing)
+		return &owned
 	}
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):

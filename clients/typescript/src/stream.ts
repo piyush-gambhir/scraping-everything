@@ -43,13 +43,15 @@ export class ResultStream<T, S = undefined> implements AsyncIterableIterator<
     open: (closed: AbortSignal) => AsyncIterable<unknown>,
     sort: LineSorter<T, S>,
   ): AsyncGenerator<T, void, void> {
+    let summary: S | undefined;
     try {
       for await (const line of open(this.#closed.signal)) {
         const sorted = sort.line(line);
-        if ("summary" in sorted) this.#summary = sorted.summary;
+        if ("summary" in sorted) summary = sorted.summary;
         else yield sorted.result;
       }
       sort.end();
+      this.#summary = summary;
     } catch (error) {
       if (!this.#closed.signal.aborted) throw error;
     }

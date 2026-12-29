@@ -409,3 +409,13 @@ func TestDoctor(t *testing.T) {
 		t.Errorf("exit %d, %s%s", code, out, errOut)
 	}
 }
+
+func TestNoFramesFlag(t *testing.T) {
+	address, local := site(t, `<p>We bake bread.</p><iframe srcdoc="<p>Book a table.</p>"></iframe>`)
+	if out, errOut, _ := scrapeCLI(t, nil, "", append([]string{"fetch", address}, local...)...); !strings.Contains(out, "Book a table.") {
+		t.Errorf("got %s%s", out, errOut)
+	}
+	if out, errOut, _ := scrapeCLI(t, nil, "", append([]string{"fetch", address, "--no-frames"}, local...)...); out != "We bake bread.\n" {
+		t.Errorf("got %s%s", out, errOut)
+	}
+}

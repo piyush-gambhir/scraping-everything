@@ -39,6 +39,7 @@ type Job struct {
 	URL       *url.URL // the address of the page
 	Status    int
 	Header    http.Header
+	Robot     string // our name in robots directives
 	// Mark is what a browser wrote its marks with, if the page comes from one.
 	Mark page.Mark
 	// PDF is true when the source is a PDF file.
@@ -46,7 +47,9 @@ type Job struct {
 
 	Formats     []string
 	MainContent bool
-	Selectors   map[string]string
+	// NoFrames leaves out what is in frames, wherever it comes from.
+	NoFrames  bool
+	Selectors map[string]string
 	// The texts and selectors that must be on the page.
 	Contains, Has []string
 	// Follow asks for the addresses that the page links to.
@@ -125,11 +128,18 @@ func do(job *Job, source string) (answer *Answer) {
 			answer = &Answer{Panic: fmt.Sprintf("panic: %v", p)}
 		}
 	}()
-	p, err := page.ParseRendered(source, job.URL, job.Mark)
+	parse := page.ParseRendered
+	if job.NoFrames {
+		parse = page.ParseWithoutFrames
+	}
+	p, err := parse(source, job.URL, job.Mark)
 	if err != nil {
 		return &Answer{Refusal: fault.From(err, fault.Internal)}
 	}
 	shape := p.Shape()
+	if job.NoFrames {
+		shape.Frames = 0 // a browser would bring nothing for them
+	}
 	shell := detect.Shell
 	if job.Mark != "" {
 		shell = detect.Unfinished
@@ -138,6 +148,7 @@ func do(job *Job, source string) (answer *Answer) {
 		Refusal: detect.Refusal(job.Status, job.Header, &shape),
 		Shell:   shell(shape) || sendsOn(p, shape, job.URL), EmptyRoot: shape.EmptyRoot,
 		Characters: utf8.RuneCountInString(shape.Text), Hidden: shape.Hidden, Links: shape.Links, Images: shape.Images,
+		Cut:     p.Truncated,
 		Missing: p.Lacks(job.Contains, job.Has),
 	}
 	if answer.Refusal != nil {
@@ -192,7 +203,7 @@ func (job *Job) content(p *page.Page, cleaned func() *page.Content) (*Content, e
 		case Images:
 			out.Images = p.Images()
 		case Metadata:
-			out.Metadata = p.Metadata()
+			out.Metadata = p.Metadata(job.Robot)
 		case StructuredData:
 			out.StructuredData = p.StructuredData()
 		case Forms:
@@ -215,7 +226,7 @@ func (job *Job) content(p *page.Page, cleaned func() *page.Content) (*Content, e
 func (job *Job) forModel(p *page.Page, body *page.Content, plain string) (text string, cut bool) {
 	var b strings.Builder
 	b.WriteString("Address: " + job.URL.String() + "\n")
-	m := p.Metadata()
+	m := p.Metadata(job.Robot)
 	b.WriteString("Title: " + m.Title + "\n")
 	if m.Description != "" {
 		b.WriteString("Description: " + m.Description + "\n")
@@ -225,7 +236,7 @@ func (job *Job) forModel(p *page.Page, body *page.Content, plain string) (text s
 		content = plain
 	}
 	b.WriteString("\n" + content + "\n")
-	if data := p.SeenData(); len(data) > 0 {
+	if data := p.StructuredData(); len(data) > 0 {
 		if raw, err := json.Marshal(data); err == nil && len(raw) <= maxStructuredData {
 			b.WriteString("\nStructured data:\n" + string(raw) + "\n")
 		}

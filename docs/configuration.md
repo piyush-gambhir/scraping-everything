@@ -39,7 +39,7 @@ Pages and results that are not yet delivered share 96 MB for each page of `SCRAP
 | --- | --- |
 | `SCRAPE_PROXY_URL` | Secret. The address of your [proxy](proxies.md) |
 | `SCRAPE_PROXY_COUNTRY` | The country for the proxy when a request names none. Required if the address has `{country}` |
-| `SCRAPE_PROXY_MAX_BYTES` | Stop using the proxy after this many bytes |
+| `SCRAPE_PROXY_MAX_BYTES` | Start no more reads through the proxy after this many bytes. Reads that have begun go on, so the total can be higher |
 
 ## Models
 

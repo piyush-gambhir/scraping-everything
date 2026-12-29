@@ -173,11 +173,20 @@ func TestDataOfWhatIsNotSeen(t *testing.T) {
 	const page = `<div itemscope><b itemprop=price>12</b><i itemprop=note hidden>no</i><i itemprop=name>Lamp <u hidden>no</u></i></div>
 		<div hidden><div itemscope itemtype=x/Thing><b itemprop=name>no</b></div></div>`
 	p := parse(t, page)
-	if got := len(p.StructuredData()); got != 2 {
-		t.Errorf("got %d items", got)
-	}
-	raw, _ := json.Marshal(p.SeenData())
+	raw, _ := json.Marshal(p.StructuredData())
 	if string(raw) != `[{"name":"Lamp","price":"12"}]` {
 		t.Errorf("got %s", raw)
+	}
+	// A browser shows no meta or link either, but those are made to hold data.
+	p, err := ParseRendered(`<body><div itemscope><meta itemprop=price content=12 m1-hidden=all><link itemprop=url href=/lamp m1-hidden=all><i itemprop=note m1-hidden=all>no</i></div>
+		<div m1-hidden=all><p itemscope><b itemprop=name>no</b><time itemprop=datePublished datetime=2026-05-04></time></p></div></body>`, &url.URL{Scheme: "https", Host: "a.example"}, "m1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := json.Marshal(p.StructuredData()); string(raw) != `[{"price":"12","url":"https://a.example/lamp"}]` {
+		t.Errorf("from a browser: got %s", raw)
+	}
+	if got := p.Metadata("").PublishedAt; got != "2026-05-04" {
+		t.Errorf("metadata says %q", got)
 	}
 }

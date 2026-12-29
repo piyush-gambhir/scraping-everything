@@ -64,6 +64,10 @@ that is wrong, unknown or a character set, `deflate` that nobody asked for, and 
 transfer that ends too early gives what came, marked `truncated`; if nothing came, it is `connect_failed`. A name's IPv6 and
 IPv4 addresses are tried in turns, 300 ms apart, and the first connection wins.
 
+For HTTP 206, a byte range starting at zero is truncated unless the range and the downloaded byte count
+prove it is complete. So is one without a range. Any other range is `http_error`. In a browser, the length
+is not known, so a 206 is always truncated.
+
 If nobody answers at an address as it was written, one more is tried: https when only http fails to connect, and the
 name with or without `www.` when it does not exist or its certificate is for the other one. `final_url` shows it. That goes for maps too. This does not
 happen when the request has `headers`, because they are for the origin that it named. An `etag` does go there: the site gave it out itself.
@@ -90,7 +94,8 @@ content comes with the error, as with `incomplete`:
 
 - `not_found_page`: the title or the first `h1` says so, with 404 only as a word by itself, and the page has little
   text besides links and menus. A question, a page about such errors and a 404 between two other parts of a title do not count. Or the site
-  sent us from a page's address to its home page. Addresses like `/en-gb/`, `/home/en` and `/app` are home pages too.
+  sent us from a page's address to its home page, or to one like `/en-gb/` or `/home`. That does not count if the address that was asked for
+  is a home page too, also one like `/app`.
 - `login_required`: a password field in the page itself, with signing in named by the title or the first `h1` and little
   other text, or by the address of the form and next to no text beside it. Or the site sent us to the address of such a page.
 
@@ -132,9 +137,14 @@ Visitors see the parts of a page as one, so we return them as one.
   it. One waits up to 5 seconds for that, and at most 5 frames of one other site are loaded, with 15 pages in all. What we may not read is left out, with the warning
   `frames_left_out`, and the page itself is read all the same. Scripts, styles and data are parts of the page, as in any browser, and have no robots.txt.
 
+With `frames: false`, nothing in a frame counts, in plain reads and in a browser, for a caller that wants only what the page says itself. No
+warning says so. A browser loads frames with an address only for a screenshot then, a frame is no reason to open one, and `raw_html` keeps the frames as the page
+has them. `content_hash` is another one than with frames.
+
 The rules on hidden text hold in both, and links are resolved against the frame's own address. All parts together stay
 within `max_bytes`, and at most 100 frames of a page are looked at. One gets 2 seconds to answer, and all together 6, because a script in
-it may never end. A frame that does not fit or answer is left out, and the page is `truncated`. Everything a frame loads passes the same
+it may never end. A frame that does not fit, load or answer is left out, and the page is `truncated`. A page from a browser that may have more
+the next time always says so, with `truncated` or a warning. Everything a frame loads passes the same
 checks as the page. In `raw_html`, a shadow root is a `<template shadowrootmode>` and the page in a frame is its `srcdoc`.
 
 ## Work on a page
@@ -225,7 +235,8 @@ Runs of characters without a width and tag characters are taken out everywhere b
 
 **This is a filter, not a guarantee.** It makes it harder to slip a model instructions that nobody sees. There are more ways to hide
 text than it knows: white on white, behind a picture, for a moment only, or made to look like one of the cases above that stay. A model
-also gets the title, the description and the JSON-LD of the page, which visitors do not see, but no hidden microdata. `structured_data`,
+also gets the title, the description and the JSON-LD of the page, which visitors do not see. `structured_data` has the same JSON-LD, and
+both leave out the microdata in hidden parts, but not what a `meta` or `link` in a visible part says.
 `links`, `forms`, `tables`, `metadata`, `selectors` and `raw_html` say what the page holds, seen or not. And nothing stops someone who
 writes instructions in plain sight. Treat every result as text from a stranger.
 
@@ -306,15 +317,16 @@ images do. They pin its version with a SHA-256, and the program works without it
 | `url` | required | Page address |
 | `formats` | `["markdown","metadata"]` | `markdown`, `text`, `html` (cleaned), `raw_html`, `links`, `images`, `metadata`, `structured_data`, `forms`, `tables`, `screenshot` |
 | `main_content` | `true`, for extract `false` | Leave out menus, footers and cookie notices from `markdown`, `text` and `html` |
+| `frames` | `true` | `false` leaves what is in frames out of everything but `raw_html` and `screenshot`: [components and frames](#components-and-frames) |
 | `selectors` | none | Map of name to CSS selector; returns the matching texts |
-| `expect` | none | `contains`: texts that a visitor must see. `selectors`: CSS selectors that must match something that is not empty. Up to 100 together. If one is still missing after the last engine, the error is `incomplete`, `error.missing` lists them, and the content is there all the same |
+| `expect` | none | `contains`: texts that a visitor must see. `selectors`: CSS selectors that must match an element with visible content. Up to 100 together. If one is still missing after the last engine, the error is `incomplete`, `error.missing` lists them, and the content is there all the same |
 | `render` | `auto` | `auto`, `never`, `always` |
 | `engine` | `auto` | `auto`, `http`, `blood`, `chromium`. Naming one turns the fallback off |
 | `proxy` | `auto` | `auto`, `never`, `always` |
 | `country` | none | Two-letter code, sent to the proxy template; needs a proxy |
 | `wait_for` | none | CSS selector to wait for in a browser, for up to 30 seconds |
 | `scroll` | `false` | Scroll to the end to load more, within limits |
-| `headers` | none | Extra request headers for the page's own origin. A browser sends them only with what the page itself asks for, and its frames of the same origin, not with what others in it ask for. A page that has moved to another origin gets them no more, also if it comes back. In a crawl they go to the first page's origin only, and in a batch to every address in the list. Hop-by-hop, Host, User-Agent and proxy headers are refused |
+| `headers` | none | Extra request headers for the page's own origin. A browser sends them only with what the page itself asks for, and its frames of the same origin, not with what others in it ask for. A page that has moved to another origin gets them no more, also if it comes back. In a crawl they go to the first page's origin only, and in a batch to every address in the list. Hop-by-hop, Host, User-Agent and proxy headers are refused. So are `If-None-Match` and `If-Modified-Since`. Use `etag` and `last_modified` on scrape and extract only |
 | `respect_robots` | `true` | Turn off only for sites you own |
 | `timeout_ms` | `30000` | 1000 to 120000, for the whole read. In a crawl or batch it starts when the page's turn comes |
 | `max_bytes` | `5000000` | Up to 20000000 per page. A longer page is cut and marked `truncated`, and so is one with more parts than we take on; longer JSON or a longer PDF is `too_large` |
@@ -341,7 +353,7 @@ images do. They pin its version with a SHA-256, and the program works without it
 We keep nothing about earlier reads: the caller keeps the `content_hash` and sends it back as `if_hash`.
 
 - The hash stands for what the page says: the text of the content, in its order, with white space joined. So any other price, number, word or order is
-  another hash, and markup, scripts, tokens and tracking addresses are not. The texts of `selectors` count too. With `selectors` and no `formats`, only those count.
+  another hash, and markup, scripts, tokens and tracking addresses are not. The texts of `selectors` count too, each under its own name. With `selectors` and no `formats`, only those count.
 - What a visitor sees and we cannot tell from content does count: a clock, "3 minutes ago", a counter, products in random order. Name the part that
   matters with `selectors` then. We do not guess, because a guess could hide a price.
 - Measured on 29 December 2026: 1818 recorded pages of WCXB had the same hash in five reads, and in four more with other tokens, attributes, comments and
@@ -405,7 +417,8 @@ An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error code
 
 `metadata`: `title`, `description`, `canonical`, `language`, `robots`, `noindex`, `author`,
 `published_at`, `modified_at`, `site_name`, `image`, `favicon`, `open_graph`, `twitter`, `alternates`,
-`headings`.
+`headings`. `robots` is the first robots meta tag as it is written. `noindex` is true if any robots meta tag or `X-Robots-Tag` header says
+`noindex` or `none` to all or to us, by the name that robots.txt uses for us. What they say to other bots does not count.
 
 ## Other endpoints
 
@@ -416,6 +429,13 @@ An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error code
 | `POST /v1/crawl` | A scrape request plus `limit`, `max_depth`, `include`, `exclude`, `include_subdomains`, `include_pdfs`. Streams one JSON result per line, each with its `depth` (links away from the first page), then a summary line |
 | `POST /v1/batch` | `urls` (up to 1000) plus scrape options. Streams results per line as they finish, each with its `index` |
 | `GET /healthz` `GET /readyz` `GET /metrics` `GET /openapi.json` | Operations |
+
+A crawl checks that the starting URL parses before opening the stream. It visits pages nearest first,
+concurrently within each depth. A depth of zero reads only the starting page. MCP defaults to two links,
+the HTTP API to three. A crawl ends with exactly one summary whose `pages` counts all page lines.
+A batch has each integer index from zero to one less than the number of URLs exactly once.
+The TypeScript client checks both rules. Its stream timeout runs until a complete line arrives and pauses
+while the caller processes the result.
 
 `include` and `exclude` are patterns for the path and query, in which `*` stands for anything. The summary
 line of a crawl is
@@ -441,7 +461,8 @@ Environment variables, each with a CLI flag except secrets: `SCRAPE_LISTEN`, `SC
 `SCRAPE_CONCURRENCY`, `SCRAPE_BROWSERS`, `SCRAPE_BLOOD_PATH`, `SCRAPE_CHROMIUM_PATH`,
 `SCRAPE_CHROMIUM_NO_SANDBOX`, `SCRAPE_PROXY_URL` (may hold `{country}` and `{session}`),
 `SCRAPE_PROXY_COUNTRY` (for `{country}` when a request names none; required if the address holds it),
-`SCRAPE_PROXY_MAX_BYTES` (stop using the proxy after this many bytes per process),
+`SCRAPE_PROXY_MAX_BYTES` (once finished reads of the process have used this many bytes, no more begin through the proxy.
+Those that have begun go on to their end, so the total can be higher),
 `SCRAPE_USER_AGENT`, `SCRAPE_ALLOWED_PORTS` (besides 80 and 443), `SCRAPE_ALLOW_PRIVATE_NETWORKS`, `SCRAPE_CACHE_BYTES`,
 `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `SCRAPE_LLM_BASE_URL`, `SCRAPE_LLM_API_KEY`, `SCRAPE_LLM_MODEL`.
 

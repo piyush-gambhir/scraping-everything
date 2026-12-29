@@ -20,10 +20,15 @@ import (
 // MaxFrameDepth is how deep frames in frames are followed.
 const MaxFrameDepth = 2
 
+// MaxFrames limits the whole page, including frames within frames.
+const MaxFrames = 100
+
 // composer puts one page together.
 type composer struct {
-	mark  Mark
-	added int // how much of the frames' own addresses went into those on the page
+	mark   Mark
+	frames int
+	cut    bool
+	added  int // how much of the frames' own addresses went into those on the page
 }
 
 // parse reads a page, or the one in a frame.
@@ -62,7 +67,7 @@ func (p *composer) compose(root *html.Node, base *url.URL, depth int) error {
 		if n.DataAtom == atom.Template {
 			continue
 		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
+		for c := n.LastChild; c != nil; c = c.PrevSibling {
 			list = append(list, c)
 		}
 	}
@@ -157,6 +162,11 @@ func (p *composer) openFrame(n *html.Node, base *url.URL, depth int) error {
 	if source == "" || p.mark == "" && smallFrame(n) {
 		return nil
 	}
+	if p.frames == MaxFrames {
+		p.cut = true
+		return nil
+	}
+	p.frames++
 	inner, err := p.parse(source)
 	if err != nil {
 		return err
@@ -189,7 +199,17 @@ func (p *composer) openFrame(n *html.Node, base *url.URL, depth int) error {
 	}
 	n.Data, n.DataAtom = "div", atom.Div
 	n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool { return a.Key == name || a.Key == "srcdoc" || a.Key == "src" })
-	moveChildren(body, n, nil)
+	// The body may be hidden. Its other attributes, such as a class, say nothing about the page around it.
+	body.Attr = slices.DeleteFunc(body.Attr, func(a html.Attribute) bool {
+		return a.Key != "hidden" && a.Key != "style" && (p.mark == "" || a.Key != p.mark.Hidden())
+	})
+	if len(body.Attr) == 0 {
+		moveChildren(body, n, nil)
+		return nil
+	}
+	body.Parent.RemoveChild(body)
+	body.Data, body.DataAtom = "div", atom.Div
+	n.AppendChild(body)
 	return nil
 }
 

@@ -17,7 +17,7 @@ import (
 
 const (
 	// maxFrames is how many frames of one page are looked at. Every one costs a few milliseconds.
-	maxFrames = 100
+	maxFrames = page.MaxFrames
 	// frameTime is how long one of them may take, and framesTime all together. Nearly all of them are there at
 	// once, but one with a script that never ends does not answer.
 	frameTime  = 2 * time.Second
@@ -80,7 +80,7 @@ func (o *owners) own(frame, page string) bool {
 
 // frameCount is what we know of the frames of a page while we take them.
 type frameCount struct {
-	taken int
+	taken, marked int
 	// stuck are the hosts whose frames did not answer. The others of the same host will not either.
 	stuck map[string]bool
 	// out is how many a visitor sees and we did not read, because we may not.
@@ -92,6 +92,7 @@ type frameCount struct {
 // asked is what became of the frames of other sites, by their ids. The mutex of the tab guards it.
 type asked struct {
 	refused map[string]bool // also those that still wait
+	failed  map[string]bool // those that may come the next time. Not every browser says in the tree that one has failed
 	sites   map[string]*askedSite
 	loaded  int
 	waiting int
@@ -197,10 +198,12 @@ type document struct {
 type child struct {
 	id, session string
 	url         string
+	// gone is true when there is an error of the browser in its place, and failed when its page may come the next time.
+	gone, failed bool
 }
 
 // children lists the frames directly in a frame.
-func (t *tab) children(ctx context.Context, session, frame string) []child {
+func (t *tab) children(ctx context.Context, session, frame string) ([]child, error) {
 	type node struct {
 		Frame struct {
 			ID, URL, UnreachableURL string
@@ -208,17 +211,22 @@ func (t *tab) children(ctx context.Context, session, frame string) []child {
 		ChildFrames []node
 	}
 	var tree struct{ FrameTree node }
-	if t.pipe.call(ctx, session, "Page.getFrameTree", object{}, &tree) != nil {
-		return nil
+	if err := t.pipe.call(ctx, session, "Page.getFrameTree", object{}, &tree); err != nil {
+		return nil, err
 	}
 	var list []child
 	var find func(n node)
 	find = func(n node) {
 		for _, c := range n.ChildFrames {
-			if n.Frame.ID == frame && (c.Frame.UnreachableURL == "" || t.refusedFrame(c.Frame.ID)) {
-				list = append(list, child{c.Frame.ID, session, c.Frame.URL})
+			if n.Frame.ID == frame {
+				url := c.Frame.URL
+				if c.Frame.UnreachableURL != "" {
+					url = c.Frame.UnreachableURL
+				}
+				list = append(list, child{id: c.Frame.ID, session: session, url: url, gone: c.Frame.UnreachableURL != ""})
+			} else {
+				find(c)
 			}
-			find(c)
 		}
 	}
 	find(tree.FrameTree)
@@ -226,10 +234,13 @@ func (t *tab) children(ctx context.Context, session, frame string) []child {
 	defer t.mu.Unlock()
 	for id, a := range t.apart {
 		if a.parent == frame {
-			list = append(list, child{a.frame, id, a.url})
+			list = append(list, child{id: a.frame, session: id, url: a.url})
 		}
 	}
-	return list
+	for i, c := range list {
+		list[i].failed = t.asked.failed[c.id]
+	}
+	return list, nil
 }
 
 // fillFrames writes the pages in the frames of a document into its HTML, as far as they fit.
@@ -240,7 +251,11 @@ func (t *tab) fillFrames(ctx context.Context, d *document, session, frame string
 	marked := func(i int) string { return " " + t.mark.Frame() + `="` + strconv.Itoa(i) + `"` }
 	if depth < page.MaxFrameDepth {
 		at, _ := url.Parse(d.URL)
-		for _, c := range t.children(ctx, session, frame) {
+		children, err := t.children(ctx, session, frame)
+		if err != nil || len(children) < len(d.Frames) {
+			d.Truncated, t.frames.lost = true, true
+		}
+		for _, c := range children {
 			u, err := url.Parse(c.url)
 			if err != nil || at == nil || !page.OwnFrame(at, u, "") {
 				continue
@@ -249,7 +264,11 @@ func (t *tab) fillFrames(ctx context.Context, d *document, session, frame string
 				d.Truncated = true
 				break
 			}
-			i := t.number(ctx, session, c.id, d.world)
+			i, err := t.number(ctx, session, c.id, d.world)
+			if err != nil {
+				d.Truncated, t.frames.lost = true, true
+				continue
+			}
 			if i < 0 || i >= len(d.Frames) || !page.OwnFrame(at, u, d.Frames[i]) {
 				continue // a visitor does not see it
 			}
@@ -257,10 +276,16 @@ func (t *tab) fillFrames(ctx context.Context, d *document, session, frame string
 				t.frames.out++
 				continue
 			}
+			if c.failed {
+				d.Truncated, t.frames.lost = true, true
+				continue
+			}
+			if c.gone {
+				continue // a visitor sees no page there either
+			}
 			inner, err := t.frame(ctx, c, u.Host)
 			if err != nil {
-				d.Truncated = d.Truncated || errors.Is(err, context.DeadlineExceeded)
-				t.frames.lost = true
+				d.Truncated, t.frames.lost = true, true
 				continue // or it has just gone, or crashed
 			}
 			t.fillFrames(ctx, inner, c.session, c.id, depth+1)
@@ -303,19 +328,25 @@ func (t *tab) frame(ctx context.Context, c child, host string) (*document, error
 }
 
 // number returns which of the marked frames in a document holds this frame, or -1.
-func (t *tab) number(ctx context.Context, session, frame string, world int) int {
+func (t *tab) number(ctx context.Context, session, frame string, world int) (int, error) {
 	var owner struct{ BackendNodeID int }
 	var node struct{ Object struct{ ObjectID string } }
-	out := struct{ Result struct{ Value int } }{}
-	out.Result.Value = -1
-	if t.pipe.call(ctx, session, "DOM.getFrameOwner", object{"frameId": frame}, &owner) != nil ||
-		t.pipe.call(ctx, session, "DOM.resolveNode", object{"backendNodeId": owner.BackendNodeID, "executionContextId": world}, &node) != nil ||
-		t.pipe.call(ctx, session, "Runtime.callFunctionOn", object{
-			"objectId": node.Object.ObjectID, "returnByValue": true, "functionDeclaration": "function() { return self.scrapeFrames.indexOf(this) }",
-		}, &out) != nil {
-		return -1
+	var out struct{ Result struct{ Value *int } }
+	if err := t.pipe.call(ctx, session, "DOM.getFrameOwner", object{"frameId": frame}, &owner); err != nil {
+		return -1, err
 	}
-	return out.Result.Value
+	if err := t.pipe.call(ctx, session, "DOM.resolveNode", object{"backendNodeId": owner.BackendNodeID, "executionContextId": world}, &node); err != nil {
+		return -1, err
+	}
+	if err := t.pipe.call(ctx, session, "Runtime.callFunctionOn", object{
+		"objectId": node.Object.ObjectID, "returnByValue": true, "functionDeclaration": "function() { return self.scrapeFrames.indexOf(this) }",
+	}, &out); err != nil {
+		return -1, err
+	}
+	if out.Result.Value == nil {
+		return -1, errScript
+	}
+	return *out.Result.Value, nil
 }
 
 // apart is a frame that runs in a process of its own.

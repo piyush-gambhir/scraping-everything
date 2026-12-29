@@ -27,7 +27,7 @@ func work(job *Job, source string) *Answer {
 		if cut && answer.Refusal == nil && (answer.Characters == 0 || answer.Shell) || job.MaxAnswer > 0 && Weigh(answer) > job.MaxAnswer {
 			answer = &Answer{Refusal: fault.New(fault.TooLarge, "the page's content is longer than we take on")}
 		}
-		answer.Cut = cut
+		answer.Cut = cut || answer.Cut
 		if answer.Refusal == nil || answer.Refusal.Code != fault.TooLarge || len(source)/2 < smallestCut {
 			return answer
 		}

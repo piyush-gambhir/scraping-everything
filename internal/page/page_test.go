@@ -182,7 +182,7 @@ func TestHTMLIsClean(t *testing.T) {
 }
 
 func TestMetadata(t *testing.T) {
-	m := load(t, "article").Metadata()
+	m := load(t, "article").Metadata("")
 	want := &Metadata{
 		Title:       "Harbour bridge reopens after two years | The Port Courier",
 		Description: "Cyclists crossed first when the old bridge reopened on Monday.",
@@ -206,8 +206,19 @@ func TestMetadata(t *testing.T) {
 	if !reflect.DeepEqual(m, want) {
 		t.Errorf("got  %+v\nwant %+v", m, want)
 	}
-	if !parse(t, `<meta name="ROBOTS" content="NOINDEX, nofollow">`).Metadata().NoIndex {
+	if !parse(t, `<meta name="ROBOTS" content="NOINDEX, nofollow">`).Metadata("").NoIndex {
 		t.Error("noindex was missed")
+	}
+	for source, want := range map[string]bool{
+		`<meta name=robots content="index, follow"><meta name=robots content=noindex>`:   true,
+		`<meta name=robots content="nofollow, none">`:                                    true,
+		`<meta name=robots content=index><meta name=ScrapingEverything content=noindex>`: true,
+		`<meta name=robots content=index><meta name=googlebot content=noindex>`:          false,
+		`<meta name=robots content="max-image-preview:none">`:                            false,
+	} {
+		if m := parse(t, source).Metadata("ScrapingEverything"); m.NoIndex != want {
+			t.Errorf("%s: got %v", source, m.NoIndex)
+		}
 	}
 }
 

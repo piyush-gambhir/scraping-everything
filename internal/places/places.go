@@ -147,11 +147,11 @@ func (w *Place) Leave() {
 	case <-w.granted:
 		p.used -= w.amount
 		w.caller.held -= w.amount
-		p.next()
 	default:
 		i := slices.Index(p.waiting, w)
 		p.waiting = slices.Delete(p.waiting, i, i+1)
 	}
+	p.next()
 }
 
 // Shrink gives back all but an amount.

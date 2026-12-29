@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/page"
@@ -38,8 +39,13 @@ func (job *Job) hash(out *Content, main func() string) string {
 	if len(job.Formats) > 0 {
 		texts = append(texts, main())
 	}
+	key := job.HashKey
 	for _, name := range slices.Sorted(maps.Keys(out.Selectors)) {
+		if len(out.Selectors) > 1 {
+			// So that a text which moves from one name to another counts. With one name it cannot.
+			key += "/" + strconv.Itoa(len(out.Selectors[name]))
+		}
 		texts = append(texts, out.Selectors[name]...)
 	}
-	return Hash(job.HashKey, texts...)
+	return Hash(key, texts...)
 }

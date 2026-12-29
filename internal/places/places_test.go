@@ -146,3 +146,17 @@ func TestNothingGetsLost(t *testing.T) {
 		t.Errorf("%d are used, %d wait, %d callers", p.Used(), len(p.waiting), len(p.callers))
 	}
 }
+
+func TestCancelHead(t *testing.T) {
+	p := New(100)
+	defer p.Ask("a", 50).Leave()
+	b := p.Ask("b", 80)
+	c := p.Ask("c", 10)
+	defer c.Leave()
+	b.Leave()
+	select {
+	case <-c.Granted():
+	default:
+		t.Error("small request still waiting")
+	}
+}

@@ -548,3 +548,46 @@ test("a transport that ignores its signal still times out", async () => {
     TimeoutError,
   );
 });
+
+test("a batch needs every index exactly once", async () => {
+  for (const indices of [[0, 0], [0, 2], [0, -1], [0, 0.5], [0, 1, 2]]) {
+    const client = new ScrapeClient({
+      transport: async () => indices.map((index) => ({ index })),
+    });
+    await assert.rejects(collect(client.batch({ urls: ["a", "b"] })), ProtocolError);
+  }
+});
+
+test("a crawl needs one matching terminal summary", async () => {
+  const item = { ...page("https://a.test/"), depth: 0 };
+  for (const lines of [
+    [item, { summary: { ...summary, pages: 2 } }],
+    [item, { summary }, item],
+    [item, { summary }, { summary }],
+  ]) {
+    const client = new ScrapeClient({ transport: async () => lines });
+    const stream = client.crawl({ url: item.url });
+    await assert.rejects(collect(stream), ProtocolError);
+    assert.equal(stream.summary, undefined);
+  }
+});
+
+test("partial chunks do not restart a page timeout", async () => {
+  const client = new ScrapeClient({
+    baseUrl: "https://a.test",
+    fetch: async () => {
+      const parts = ['{"index"', ":", "0", "}\n"];
+      return new Response(new ReadableStream({
+        async pull(controller) {
+          await delay(40);
+          if (parts.length) controller.enqueue(new TextEncoder().encode(parts.shift()));
+          else controller.close();
+        },
+      }));
+    },
+  });
+  await assert.rejects(
+    collect(client.batch({ urls: ["a"] }, { timeout: 110 })),
+    TimeoutError,
+  );
+});

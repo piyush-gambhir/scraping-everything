@@ -34,7 +34,7 @@ Check `ok` first. It says whether the page was read.
 | `final_url` | The address after redirects |
 | `status` | The HTTP status of the page |
 | `engine` | What read it: `http`, `blood` or `chromium` |
-| `truncated` | Not all of the page is here: it was longer than `max_bytes`, had more in it than the engine takes on, or the server stopped in the middle |
+| `truncated` | Not all of the page is here: it was longer than `max_bytes`, had more in it than the engine takes on, the server stopped in the middle or sent a partial byte range, or a frame that a visitor sees did not come |
 | `cached` | This is a copy from memory |
 | `content_hash` | Stands for the text of the content. Missing if the page came only in part or with an error. See [below](#see-if-a-page-changed) |
 | `etag`, `last_modified` | How the site names this version of the page, if it does |
@@ -68,7 +68,7 @@ Keep the `content_hash` of a page. Next time, send it as `if_hash` with the same
 
 If the text is still the same, `ok` and `unchanged` are both `true`, and there is no content. `extract` does not ask the model then, so it costs nothing.
 
-- Any other price, number, word or order of the text changes the hash. White space, markup and scripts do not.
+- Any other price, number, word or order of the text changes the hash. So does a text that moves from one of your `selectors` to another. White space, markup and scripts do not.
 - Links, image addresses and `metadata` are not part of it. Neither are menus and footers, unless you send `"main_content": false`.
 - The options are part of it. With other `formats`, for example, a page never counts as unchanged.
 - **No `content_hash` means that this read cannot be compared.** The page was still loading, a part of it did not come, or it is probably the wrong page. That is not a change. Read it again later. If a page never has one, compare the content yourself.
