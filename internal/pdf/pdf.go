@@ -127,22 +127,14 @@ func Read(source []byte) (*File, error) {
 	characters := 0
 	for i := range min(count.PageCount, MaxPages) {
 		at := requests.Page{ByIndex: &requests.PageByIndex{Document: open.Document, Index: i}}
-		text, err := p.GetPageTextStructured(&requests.GetPageTextStructured{
-			Page: at, Mode: requests.GetPageTextStructuredModeChars, CollectFontInformation: true,
-		})
+		chars, err := charsOn(p, at)
 		if err != nil {
 			out.Cut = true
 			continue
 		}
-		if characters += len(text.Chars); characters > maxCharacters {
+		if characters += len(chars); characters > maxCharacters {
 			out.Cut = true
 			break
-		}
-		chars := make([]char, 0, len(text.Chars))
-		for _, c := range text.Chars {
-			r, _ := utf8.DecodeRuneInString(c.Text)
-			b := c.PointPosition
-			chars = append(chars, char{r, box{b.Left, b.Top, b.Right, b.Bottom}, math.Round(c.FontInformation.RenderedSize*2) / 2})
 		}
 		lines := layout(chars)
 		if len(lines) == 0 {
@@ -166,6 +158,37 @@ func Read(source []byte) (*File, error) {
 	}
 	out.HTML = write(title, author, pages)
 	return out, nil
+}
+
+// charsOn returns the characters of a page, each with its place and size.
+func charsOn(p pdfium.Pdfium, at requests.Page) ([]char, error) {
+	text, err := p.GetPageTextStructured(&requests.GetPageTextStructured{Page: at, Mode: requests.GetPageTextStructuredModeChars})
+	if err != nil {
+		return nil, err
+	}
+	// CollectFontInformation would give the size too, but takes longer, because it asks for the name of the font
+	// of every character.
+	page, err := p.FPDFText_LoadPage(&requests.FPDFText_LoadPage{Page: at})
+	if err != nil {
+		return nil, err
+	}
+	defer p.FPDFText_ClosePage(&requests.FPDFText_ClosePage{TextPage: page.TextPage})
+	chars := make([]char, 0, len(text.Chars))
+	for i, c := range text.Chars {
+		font, err := p.FPDFText_GetFontSize(&requests.FPDFText_GetFontSize{TextPage: page.TextPage, Index: i})
+		if err != nil {
+			return nil, err
+		}
+		size := font.FontSize
+		if m, err := p.FPDFText_GetMatrix(&requests.FPDFText_GetMatrix{TextPage: page.TextPage, Index: i}); err == nil {
+			c, d := float64(m.Matrix.C), float64(m.Matrix.D)
+			size *= math.Sqrt(c*c + d*d)
+		}
+		r, _ := utf8.DecodeRuneInString(c.Text)
+		b := c.PointPosition
+		chars = append(chars, char{r, box{b.Left, b.Top, b.Right, b.Bottom}, math.Round(size*2) / 2})
+	}
+	return chars, nil
 }
 
 func broken() error { return fault.New(fault.UnsupportedContent, "the PDF is broken") }
