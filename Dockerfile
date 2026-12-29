@@ -50,6 +50,7 @@ CMD ["go", "test", "-count=1", "-p=2", "./..."]
 
 FROM browsers
 COPY --from=build /scrape /usr/local/bin/scrape
+COPY LICENSE THIRD_PARTY_NOTICES /usr/share/doc/scrape/
 # Inside a container, loopback cannot be reached from outside. The program refuses to listen here
 # without SCRAPE_TOKEN.
 ENV SCRAPE_LISTEN=0.0.0.0:8080

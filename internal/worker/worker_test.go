@@ -357,7 +357,7 @@ func TestLongPagesAreCut(t *testing.T) {
 func TestLargePagesTakeTurns(t *testing.T) {
 	p := newPool(t)
 	large := "slow" + strings.Repeat("<a>x</a>", 200_000)
-	if n := need(large); n < maxMemory/2 || n > maxMemory {
+	if n := job().need(large); n < maxMemory/2 || n > maxMemory {
 		t.Fatalf("a page with %d tags needs %d MB", 400_000, n>>20)
 	}
 	start := time.Now()
@@ -397,5 +397,75 @@ func TestAWorkerThatIsKilled(t *testing.T) {
 	a, err := p.Do(t.Context(), t, job(), "killed the first time, "+t.TempDir()+"/x")
 	if err != nil || a.Model != "done" {
 		t.Errorf("got %+v, %v", a, err)
+	}
+}
+
+// TestPDFsTakeTurns gives the pool more PDF files at once than there is memory for, because each may have to
+// load the parser. A short file takes as much as a long one.
+func TestPDFsTakeTurns(t *testing.T) {
+	p := newPool(t)
+	start := time.Now()
+	var all sync.WaitGroup
+	for i := range 6 {
+		all.Go(func() {
+			j := job()
+			j.PDF = true
+			if _, err := p.Do(t.Context(), i, j, "slow"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	time.Sleep(100 * time.Millisecond)
+	if used := p.memory.Used(); used < 2*400<<20 || used > p.memory.Size() {
+		t.Errorf("%d MB are taken", used>>20)
+	}
+	if _, err := p.Do(t.Context(), "somebody else", job(), "slow"); err != nil || p.memory.Used() == 0 {
+		t.Errorf("an ordinary page came last, %v", err)
+	}
+	all.Wait()
+	if took := time.Since(start); took < 900*time.Millisecond {
+		t.Errorf("all of them were read at once, in %v", took)
+	}
+	if p.memory.Used() != 0 {
+		t.Error("memory was not given back")
+	}
+}
+
+// TestPDFsHaveTheirOwnWorkers is about the memory that the parser keeps, and the second that it takes to load.
+func TestPDFsHaveTheirOwnWorkers(t *testing.T) {
+	p := newPool(t)
+	id := func(pdf bool) string {
+		t.Helper()
+		j := job()
+		j.PDF = pdf
+		a, err := p.Do(t.Context(), t, j, "environment")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.Model
+	}
+	reader := id(true)
+	for range 3 {
+		if id(false) == reader {
+			t.Error("an ordinary page went to the worker that has the parser")
+		}
+		if id(true) != reader {
+			t.Error("the parser was loaded again")
+		}
+	}
+	// Only a few of them stay.
+	var all sync.WaitGroup
+	for i := range 4 {
+		all.Go(func() {
+			j := job()
+			j.PDF = true
+			p.Do(t.Context(), i, j, "slow")
+		})
+	}
+	all.Wait()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.readers) != 1 {
+		t.Errorf("%d workers with the parser wait", len(p.readers))
 	}
 }

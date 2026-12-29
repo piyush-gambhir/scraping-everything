@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,6 +47,7 @@ type reading struct {
 	started time.Time
 	result  *Result
 	kept
+	noStore bool // the page is not to be kept: the site does not want it, or it is only a part
 
 	proxyBytes atomic.Int64
 
@@ -72,6 +74,8 @@ type how struct {
 	undelivered *places.Places
 	// links asks for the addresses that the page links to, for a crawl.
 	links bool
+	// noPDF refuses PDF files before they are downloaded.
+	noPDF bool
 	// model asks for the page as a model should see it.
 	model bool
 }
@@ -92,20 +96,25 @@ type document struct {
 	header      http.Header
 	source      string
 	html        bool      // and not plain text or JSON
+	pdf         bool      // source is the file, and answer what is in it
 	mark        page.Mark // what a browser wrote its marks with
 	truncated   bool
 	screenshot  string
 	warnings    []Warning // of the browser
 	stuck       bool      // its scripts had to be stopped
+	// partial is true when something is missing or uncertain that may be there the next time.
+	partial bool
 	// missing is what the caller expects and the document lacks.
 	missing []string
-	// answer is what the page holds, if it is HTML.
+	// unchanged is true when the site says that the caller knows this version. Then there is no source.
+	unchanged bool
+	// answer is what the page holds, if it is HTML or a PDF.
 	answer *worker.Answer
 }
 
 // score says how much there is to read, and how much there is at all. It compares two versions of one page.
 func (d *document) score() (seen, all int) {
-	if !d.html {
+	if d.answer == nil {
 		return len(d.source), len(d.source)
 	}
 	seen = d.answer.Characters + 20*d.answer.Links
@@ -123,7 +132,9 @@ func (d *document) doubt() *fault.Error {
 }
 
 // wanting reports whether a browser is likely to bring something that is not here.
-func (d *document) wanting() bool { return d.doubt() == nil && (d.shell() || len(d.missing) > 0) }
+func (d *document) wanting() bool {
+	return !d.pdf && !d.unchanged && d.doubt() == nil && (d.shell() || len(d.missing) > 0)
+}
 
 // betterThan compares two versions of one page. The first thing that counts is what the caller expects.
 func (d *document) betterThan(other *document) bool {
@@ -140,7 +151,7 @@ func (d *document) betterThan(other *document) bool {
 }
 
 func (d *document) empty() bool {
-	return d.html && d.answer.Characters == 0 && d.answer.Images == 0 && d.screenshot == ""
+	return d.answer != nil && d.answer.Characters == 0 && d.answer.Images == 0 && d.screenshot == ""
 }
 
 // read reads one page. The request must be valid. The result takes memory until it is delivered.
@@ -155,7 +166,10 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 		r.who = r
 	}
 	r.result = &Result{URL: req.URL, FetchedAt: r.started.UTC(), Warnings: []Warning{}, Attempts: []Attempt{}}
-	defer func() { r.finish(r.weight()) }()
+	defer func() {
+		r.compare()
+		r.finish(r.weight())
+	}()
 	if s.fromCache(ctx, r) {
 		return r
 	}
@@ -180,6 +194,24 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 		s.cache.put(r)
 	}
 	return r
+}
+
+// compare leaves out the content if the caller has it. The warnings stay, because they also name what nobody has
+// read, and so cannot compare.
+func (r *reading) compare() {
+	old := r.result
+	same := r.req.IfHash != "" && old.ContentHash == r.req.IfHash ||
+		old.Cached && r.req.ETag != "" && old.ETag == r.req.ETag // the site would say so
+	if !old.OK || !same {
+		return
+	}
+	r.result = &Result{
+		OK: true, URL: old.URL, FinalURL: old.FinalURL, Status: old.Status, ContentType: old.ContentType, Engine: old.Engine,
+		FetchedAt: old.FetchedAt, Truncated: old.Truncated, Cached: old.Cached, ContentHash: old.ContentHash,
+		ETag: old.ETag, LastModified: old.LastModified, Unchanged: true,
+		Warnings: old.Warnings, Attempts: old.Attempts, Usage: old.Usage,
+	}
+	r.kept = kept{}
 }
 
 // run waits for a place and reads the page.
@@ -493,6 +525,7 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 
 	best := plain
 	var last error
+	partial := false
 	for i, engine := range rungs {
 		doc, err := r.try(ctx, engine, route, i < len(rungs)-1)
 		if err != nil {
@@ -502,12 +535,16 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 			}
 			continue
 		}
+		partial = partial || doc.partial
 		if doc.doubt() != nil || best == nil || doc.betterThan(best) {
 			best = doc
 		}
 		if !doc.wanting() {
 			break
 		}
+	}
+	if best == plain && plain != nil {
+		plain.partial = plain.partial || partial || last != nil // a browser may bring more the next time
 	}
 	switch {
 	case best == nil, last != nil && best.empty():
@@ -613,7 +650,23 @@ func (r *reading) try(ctx context.Context, engine Engine, route egress.Route, mo
 // inspect checks that the document is the page and not a refusal. If it is a page to keep, it also
 // takes the content, so that a page is parsed once.
 func (r *reading) inspect(ctx context.Context, d *document) error {
-	if d.html = isHTML(d.contentType); d.html {
+	if d.unchanged {
+		return nil
+	}
+	d.html, d.pdf = isHTML(d.contentType), d.contentType == pdfType
+	if d.pdf {
+		if refusal := detect.Refusal(d.status, d.header, nil); refusal != nil {
+			return refusal
+		}
+		if r.how.noPDF {
+			return noPDF()
+		}
+		if d.truncated {
+			// The list of what is in it comes last.
+			return fault.New(fault.TooLarge, "the PDF is larger than max_bytes, or came only in part")
+		}
+	}
+	if d.html || d.pdf {
 		var err error
 		if d.answer, err = r.s.workers.Do(ctx, r.who, r.job(d), d.source); err != nil {
 			return err
@@ -642,8 +695,8 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 
 func (r *reading) job(d *document) *worker.Job {
 	job := &worker.Job{
-		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Mark: d.mark,
-		MainContent: r.req.MainContent, Selectors: r.req.Selectors, Follow: r.how.links,
+		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Mark: d.mark, PDF: d.pdf,
+		MainContent: r.req.MainContent, Selectors: r.req.Selectors, Follow: r.how.links, HashKey: r.req.hashKey(),
 		Contains: r.req.Expect.Contains, Has: r.req.Expect.Selectors,
 	}
 	for _, f := range r.req.Formats {
@@ -653,7 +706,7 @@ func (r *reading) job(d *document) *worker.Job {
 		job.ForModel = llm.MaxPage
 	}
 	job.MaxAnswer = r.req.maxAnswer()
-	if r.req.wants(RawHTML) {
+	if r.req.wants(RawHTML) && !d.pdf {
 		job.MaxAnswer = max(1, job.MaxAnswer-worker.Weigh(d.source))
 	}
 	return job
@@ -661,17 +714,23 @@ func (r *reading) job(d *document) *worker.Job {
 
 func (r *reading) download(ctx context.Context, route egress.Route) (*document, int64, error) {
 	resp, err := r.s.get(ctx, fetch.Request{
-		URL: r.url, Headers: r.req.Headers, MaxBytes: r.req.MaxBytes, Route: route, Accept: accept,
+		URL: r.url, Headers: r.req.conditions(), MaxBytes: r.req.MaxBytes, Route: route, Accept: r.accept,
 		OnRedirect: func(ctx context.Context, to *url.URL) error { return r.follow(ctx, to, route) },
 	})
 	if resp == nil {
 		return nil, 0, err
 	}
 	doc := &document{
-		url: resp.URL, status: resp.Status, header: resp.Header, truncated: resp.Truncated,
+		url: resp.URL, status: resp.Status, header: resp.Header, truncated: resp.Truncated, partial: resp.Broken,
 		contentType: mediaType(resp.Header.Get("Content-Type"), resp.Body),
 	}
-	if err == nil {
+	if asked := r.req.conditions(); resp.Status == http.StatusNotModified && resp.Asked &&
+		(asked["If-None-Match"] != "" || asked["If-Modified-Since"] != "") {
+		doc.unchanged, doc.contentType = true, ""
+	}
+	if err == nil && doc.contentType == pdfType {
+		doc.source = string(resp.Body)
+	} else if err == nil {
 		// In UTF-8, a page is up to twice as long as in other alphabets' own encodings. Nonsense gets longer.
 		var cut bool
 		doc.source, cut = worker.Cut(resp.Text(), 2*int(r.req.MaxBytes))
@@ -700,7 +759,7 @@ func (r *reading) open(ctx context.Context, engine Engine, route egress.Route) (
 	// Whatever the browser opened, it shows it as HTML.
 	return &document{
 		url: resp.URL, status: resp.Status, header: resp.Header, contentType: "text/html", source: resp.HTML, mark: resp.Mark,
-		truncated: resp.Truncated, screenshot: resp.Screenshot, warnings: resp.Warnings, stuck: resp.Stuck,
+		truncated: resp.Truncated, screenshot: resp.Screenshot, warnings: resp.Warnings, stuck: resp.Stuck, partial: resp.Partial,
 	}, size, nil
 }
 
@@ -747,7 +806,7 @@ func mediaType(header string, body []byte) string {
 	named, params, _ := mime.ParseMediaType(header)
 	found, _, _ := mime.ParseMediaType(http.DetectContentType(body))
 	switch {
-	case !strings.Contains(named, "/"):
+	case !strings.Contains(named, "/"), found == pdfType && named != pdfType:
 		return found
 	case accept(named) != nil || accept(found) == nil:
 		return named
@@ -757,9 +816,29 @@ func mediaType(header string, body []byte) string {
 	return found
 }
 
+const pdfType = "application/pdf"
+
 func isHTML(media string) bool { return media == "text/html" || media == "application/xhtml+xml" }
 
-// accept refuses files before they are downloaded. An unnamed type is looked at later.
+// accept refuses files before they are downloaded. Many servers do not know the type of a PDF, so its name
+// counts too.
+func (r *reading) accept(at *url.URL, contentType string) error {
+	media, _, _ := mime.ParseMediaType(contentType)
+	unknown := media == "application/octet-stream" || media == "binary/octet-stream"
+	switch {
+	case media != pdfType && !(unknown && strings.EqualFold(path.Ext(at.Path), ".pdf")):
+		return accept(contentType)
+	case r.how.noPDF:
+		return noPDF()
+	}
+	return nil
+}
+
+func noPDF() error {
+	return fault.New(fault.UnsupportedContent, "a crawl reads PDF files only with include_pdfs")
+}
+
+// accept says which types are text. An unnamed type is looked at later.
 func accept(contentType string) error {
 	media, _, _ := mime.ParseMediaType(contentType)
 	switch {
@@ -775,10 +854,28 @@ func accept(contentType string) error {
 func (r *reading) fill(ctx context.Context, d *document) error {
 	out := r.result
 	out.FinalURL, out.Status, out.ContentType, out.Engine, out.Truncated = d.url.String(), d.status, d.contentType, d.engine, d.truncated
+	r.noStore = d.partial || strings.Contains(strings.ToLower(strings.Join(d.header.Values("Cache-Control"), ",")), "no-store")
+	if d.unchanged {
+		out.Unchanged = true
+		out.ETag = cmp.Or(d.header.Get("ETag"), r.req.ETag)
+		out.LastModified = cmp.Or(d.header.Get("Last-Modified"), r.req.LastModified)
+		return nil
+	}
 	if d.empty() && d.doubt() == nil {
 		return fault.New(fault.EmptyPage, "the page has nothing to read")
 	}
-	if !d.html {
+	defer func() {
+		// Whoever compares them next time must not take half a page or a wrong one for the page.
+		if d.partial || d.doubt() != nil || len(d.missing) > 0 {
+			r.result.ContentHash = ""
+			return
+		}
+		// These stand for what was downloaded. Whoever has less than the whole page should not send them back.
+		if d.engine == HTTP && !d.shell() && !r.result.Truncated {
+			r.result.ETag, r.result.LastModified = d.header.Get("ETag"), d.header.Get("Last-Modified")
+		}
+	}()
+	if d.answer == nil {
 		if r.fillText(d); r.weight() > r.req.maxAnswer() {
 			r.result = &Result{URL: out.URL, FetchedAt: out.FetchedAt, Warnings: out.Warnings, Attempts: out.Attempts, Usage: out.Usage,
 				FinalURL: out.FinalURL, Status: out.Status, ContentType: out.ContentType, Engine: out.Engine}
@@ -797,6 +894,7 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	}
 	out.Truncated = out.Truncated || d.answer.Cut
 	r.kept = kept{links: d.answer.Follow, model: d.answer.Model, cut: d.answer.ModelCut}
+	out.ContentHash = d.answer.Hash
 	c := d.answer.Content
 	out.Markdown, out.Text, out.HTML, out.Links, out.Images = c.Markdown, c.Text, c.HTML, c.Links, c.Images
 	out.StructuredData, out.Forms, out.Tables, out.Selectors = c.StructuredData, c.Forms, c.Tables, c.Selectors
@@ -807,8 +905,11 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	}
 	if r.req.wants(RawHTML) {
 		out.RawHTML = &d.source
-		if d.mark != "" {
+		switch {
+		case d.mark != "":
 			out.RawHTML = new(d.mark.Clean(d.source))
+		case d.pdf:
+			out.RawHTML = new(string)
 		}
 	}
 	if r.req.wants(Screenshot) {
@@ -821,6 +922,9 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 func (r *reading) fillText(d *document) {
 	out := r.result
 	text := page.CleanText(d.source)
+	if len(r.req.Formats) > 0 {
+		out.ContentHash = worker.Hash(r.req.hashKey(), text)
+	}
 	if r.how.model {
 		r.model, r.cut = worker.Cut(text, llm.MaxPage)
 	}

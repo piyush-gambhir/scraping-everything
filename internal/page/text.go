@@ -69,12 +69,17 @@ var (
 
 // plainText returns the text of a tree with a line per block and a tab between table cells.
 func plainText(n *html.Node) string {
-	w := textWriter{contacts: true}
-	w.node(n)
-	text := innerSpaces.ReplaceAllString(w.String(), " ")
+	text := innerSpaces.ReplaceAllString(roughText(n), " ")
 	text = cellSpaces.ReplaceAllString(text, "\t")
 	text = lineEdges.ReplaceAllString(text, "\n")
 	return strings.TrimSpace(manyLines.ReplaceAllString(text, "\n\n"))
+}
+
+// roughText is plainText with white space as it comes, which takes a fraction of the time.
+func roughText(n *html.Node) string {
+	w := textWriter{contacts: true}
+	w.node(n)
+	return w.String()
 }
 
 type textWriter struct {

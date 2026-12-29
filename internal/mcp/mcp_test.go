@@ -21,7 +21,7 @@ func connect(t *testing.T, c scrape.Config) (*mcp.ClientSession, string) {
 	web := httptest.NewServer(testnet.Page(`<h1>Bakery</h1><p>We bake bread every morning.</p><a href="/two">two</a><footer>Call 0113</footer>`))
 	t.Cleanup(web.Close)
 	u, _ := url.Parse(web.URL)
-	c.AllowPrivateNetworks, c.AllowedPorts = true, []uint16{netip.MustParseAddrPort(u.Host).Port()}
+	c.AllowPrivateNetworks, c.AllowedPorts = true, append(c.AllowedPorts, netip.MustParseAddrPort(u.Host).Port())
 	scraper, err := scrape.New(c)
 	if err != nil {
 		t.Fatal(err)
@@ -104,5 +104,50 @@ func TestExtractUsesTheProviderThatIsSetUp(t *testing.T) {
 	got, failed := call(t, s, "extract", map[string]any{"url": site, "schema": map[string]any{"type": "object"}})
 	if failed || !strings.Contains(got, `"data":{"name":"Bakery"}`) || !strings.Contains(got, `"provider":"openai_compatible"`) {
 		t.Errorf("got %s", got)
+	}
+}
+
+// TestPagesOfAllKinds is about pages in doubt, whose content comes with the error, about PDF files, and about pages
+// that the assistant has seen before.
+func TestPagesOfAllKinds(t *testing.T) {
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+		case "/":
+			testnet.Page(`<h1>Bakery</h1><p>We bake bread every morning.</p><a href="/list.pdf">Prices</a>`)(w, r)
+		case "/list.pdf":
+			w.Header().Set("Content-Type", "application/pdf")
+			w.Write(testnet.PDF("", testnet.PDFText(50, 700, 10, "Rye 4.20")))
+		case "/doubt":
+			testnet.Page(`<title>Page not found</title><h1>Page not found</h1><p>Our error page has a poem.</p>`)(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer web.Close()
+	u, _ := url.Parse(web.URL)
+	s, _ := connect(t, scrape.Config{AllowedPorts: []uint16{netip.MustParseAddrPort(u.Host).Port()}})
+	first, _ := call(t, s, "scrape", map[string]any{"url": web.URL})
+	_, hash, _ := strings.Cut(first, `"content_hash":"`)
+	hash, _, _ = strings.Cut(hash, `"`)
+	for _, tc := range []struct {
+		tool      string
+		arguments map[string]any
+		failed    bool
+		want      []string
+	}{
+		{"scrape", map[string]any{"url": web.URL + "/doubt"}, false, []string{`"ok":false`, `"not_found_page"`, "a poem"}},
+		{"scrape", map[string]any{"url": web.URL + "/none"}, true, []string{"http_error"}},
+		{"scrape", map[string]any{"url": web.URL + "/list.pdf"}, false, []string{"Rye 4.20"}},
+		{"scrape", map[string]any{"url": web.URL, "if_hash": hash}, false, []string{`"unchanged":true`}},
+		{"crawl", map[string]any{"url": web.URL, "include_pdfs": true}, false, []string{"Rye 4.20", `"pages":2`}},
+		{"crawl", map[string]any{"url": web.URL}, false, []string{`"pages":1`}},
+	} {
+		got, failed := call(t, s, tc.tool, tc.arguments)
+		for _, want := range tc.want {
+			if failed != tc.failed || !strings.Contains(got, want) {
+				t.Errorf("%s %v: failed %v, no %s in %s", tc.tool, tc.arguments, failed, want, got)
+			}
+		}
 	}
 }

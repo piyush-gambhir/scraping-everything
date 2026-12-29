@@ -53,8 +53,8 @@ func TestSaysWhenAPageWasNotDone(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := slices.ContainsFunc(resp.Warnings, func(w page.Warning) bool { return w.Code == page.PageUnfinished })
-			if got != want {
-				t.Errorf("%s: warned %v", name, got)
+			if got != want || resp.Partial != want {
+				t.Errorf("%s: warned %v, partial %v", name, got, resp.Partial)
 			}
 		}
 	})

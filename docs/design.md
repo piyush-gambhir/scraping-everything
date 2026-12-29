@@ -24,6 +24,7 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
     internal/browser/      DevTools driver; Blood Browser and Chromium launchers and pool
     internal/robots/ internal/sitemap/ internal/pace/
     internal/page/         HTML to content
+    internal/pdf/          PDF files to HTML
     internal/detect/       "needs a browser" and "blocked" decisions
     internal/worker/       the work on a page, in a child process that can be stopped
     internal/crawl/ internal/llm/ internal/server/ internal/mcp/
@@ -38,7 +39,7 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
 Add an internal package only when it has a job. Prefer the standard library, then the listed
 dependencies: goquery, html-to-markdown v2, go-readability v2, the official MCP Go SDK and its JSON Schema
 package, aws-lambda-go, the official Anthropic and OpenAI Go SDKs, brotli and zstd decoders,
-golang.org/x/net. The browsers need so few DevTools commands that the driver is our own. So is the
+go-pdfium with wazero, golang.org/x/net. The browsers need so few DevTools commands that the driver is our own. So is the
 robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26` is not `&`.
 
 ## How a page is read (`render: auto`)
@@ -56,7 +57,7 @@ robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26
    CAPTCHA pages never trigger a proxy.
 
 A file whose type is missing or makes no sense is what its first bytes say. One that calls itself a text, and
-begins like a PDF, an archive or another binary file, is `unsupported_content`.
+begins like an archive or another binary file, is `unsupported_content`. One that begins like a PDF is read as a [PDF](#pdf-files).
 
 The plain download copes with what real servers do, as browsers do: cookies set on a redirect, a `Content-Encoding`
 that is wrong, unknown or a character set, `deflate` that nobody asked for, and a character set that the page names late or not at all. A
@@ -65,7 +66,7 @@ IPv4 addresses are tried in turns, 300 ms apart, and the first connection wins.
 
 If nobody answers at an address as it was written, one more is tried: https when only http fails to connect, and the
 name with or without `www.` when it does not exist or its certificate is for the other one. `final_url` shows it. That goes for maps too. This does not
-happen when the request has `headers`, because they are for the origin that it named.
+happen when the request has `headers`, because they are for the origin that it named. An `etag` does go there: the site gave it out itself.
 
 The best complete read wins: the one that lacks least of `expect`, then the one from a browser, because it knows what is hidden
 and what scripts have changed. The plain read is kept if the browser has less than nine tenths of its text, seen or not. Of two browsers, the second has to show a tenth more. If no browser could open a
@@ -148,6 +149,10 @@ started with the argument `worker`. That is what makes `timeout_ms` and cancella
   needs more is `too_large`. If the system ends one for another reason, the work is done once more.
 - We estimate what a page needs from its length and its number of tags. Nearly every page needs 64 MB or less, and waits for nobody. The others
   share 192 MB for each of `SCRAPE_CONCURRENCY`, and 1 GB at least. A page with 200,000 links takes 600 MB, so pages like that wait for each other.
+- A PDF counts as 448 MB of the same share, however short it is, because its worker may have to load the parser. So by default three are read at once, and two of
+  one batch.
+- A worker that has read a PDF keeps the parser and 70 to 90 MB. It waits for the next PDF and gets no other pages. One stays for each GB of the share, begun or whole, which is two by
+  default. They fit into what the ordinary pages leave: it takes at least as many reads to use up the share.
 - It gets the page over a pipe. It has none of our environment, and its code opens no connections. Network
   and browsers stay in the parent.
 - On Linux the program finds itself through `/proc/self/exe`, so it can start workers also after an update has
@@ -158,6 +163,31 @@ started with the argument `worker`. That is what makes `timeout_ms` and cancella
   `Config.Worker` names the command, for example `{"/usr/local/bin/scrape", "worker"}`. Without it
   the work is done in the host's process: the limits on the work still count, but a page that is slow in a
   way we did not think of can go on after its time is up, and its memory is not limited. `New` logs a warning then.
+
+## PDF files
+
+A PDF with text in it is read like a page, by plain HTTP. It is known by its type, by its first bytes, or by a name that ends in `.pdf`
+when the server only says `application/octet-stream`. A browser does not open one: with `render: always`, `wait_for`, `scroll`,
+a screenshot or a browser as `engine`, it is `unsupported_content`. A crawl reads PDFs only with `include_pdfs`.
+
+- **What comes back.** The file becomes simple HTML, and `markdown`, `text`, `html`, `tables`, `selectors`, `expect` and what a model gets are
+  made from that. Pages come in order, with a rule between them in `markdown` and `html`. `main_content` changes nothing. `metadata` has the title and author that the file
+  names, `links` and `images` are empty, and so is `raw_html`.
+- **Lines, tables, headings.** A PDF only says where each character stands. Rows with cells below each other are a table,
+  larger type is a heading, and a price that stands alone belongs to the text on its left at the same height. That is a guess, and can be wrong on a
+  page with a free layout. Characters that the file does not name come out as `\uFFFD`.
+- **No text.** A scan is `empty_page`, and the message says "no text layer". There is no OCR. If only some pages are pictures, the warning
+  `pages_without_text` counts them. What people have filled in in a form is not read.
+- **Limits.** `max_bytes` holds for the file, and one that is longer or came only in part is `too_large`, because the list of what is in it comes last. The first
+  300 pages and 2,000,000 characters are read, and the rest is `truncated`. A file that is broken or locked with a password is `unsupported_content`.
+- **Where.** The parser runs in the worker above, under its limits on time and memory, and may take 256 MB of that for itself.
+
+The parser is PDFium, the one in Chrome, as WebAssembly: go-pdfium (MIT) on wazero (Apache-2.0). It has no files, network or clock,
+gets fresh memory for each file, and cannot touch the program's own. On 29 December 2026 it was compared with ledongthuc/pdf (BSD-3-Clause), which is
+smaller and starts at once, on 27 public files ([numbers](../bench/results/pdf-2026-12-29.md)). Of the 20 with text, ledongthuc/pdf gave no text or
+the wrong letters for six without an error, among them all three in Arabic, and it never came back from one broken file. PDFium found at least
+96% of the words in all but one, whose letters are set apart, which our own code repairs. The price is 11 MB more program, and about a second and 390 MB when a worker
+reads its first PDF. After that it keeps 70 to 90 MB, and most files take less than 0.2 seconds.
 
 ## Main content
 
@@ -279,8 +309,10 @@ images do. They pin its version with a SHA-256, and the program works without it
 | `headers` | none | Extra request headers for the page's own origin. A browser sends them only with what the page itself asks for, and its frames of the same origin, not with what others in it ask for. A page that has moved to another origin gets them no more, also if it comes back. In a crawl they go to the first page's origin only, and in a batch to every address in the list. Hop-by-hop, Host, User-Agent and proxy headers are refused |
 | `respect_robots` | `true` | Turn off only for sites you own |
 | `timeout_ms` | `30000` | 1000 to 120000, for the whole read. In a crawl or batch it starts when the page's turn comes |
-| `max_bytes` | `5000000` | Up to 20000000 per page. A longer page is cut and marked `truncated`, and so is one with more parts than we take on; longer JSON is `too_large` |
+| `max_bytes` | `5000000` | Up to 20000000 per page. A longer page is cut and marked `truncated`, and so is one with more parts than we take on; longer JSON or a longer PDF is `too_large` |
 | `max_age_ms` | `0` | Accept an in-memory copy up to this old |
+| `if_hash` | none | The `content_hash` of an earlier result. If the page still has it, the answer is `unchanged`. For scrape and extract only |
+| `etag`, `last_modified` | none | The same fields of an earlier result, for the site to say whether there is something new. For scrape and extract only, and for a plain read: a request that needs a browser cannot have them |
 
 ## Result
 
@@ -288,12 +320,54 @@ images do. They pin its version with a SHA-256, and the program works without it
       "ok": true,
       "url": "...", "final_url": "...", "status": 200, "content_type": "text/html",
       "engine": "http", "fetched_at": "RFC 3339", "truncated": false, "cached": false,
+      "content_hash": "0f3a...", "etag": "...", "last_modified": "...", "unchanged": false,
       "markdown": "...", "metadata": {...}, ...only the formats asked for...
       "warnings": [],
       "attempts": [{"engine":"http","proxied":false,"status":200,"outcome":"ok","duration_ms":120,"bytes":48211}],
       "usage": {"duration_ms":131,"bytes":48211,"proxy_bytes":0},
       "error": null
     }
+
+### Has the page changed
+
+We keep nothing about earlier reads: the caller keeps the `content_hash` and sends it back as `if_hash`.
+
+- The hash stands for what the page says: the text of the content, in its order, with white space joined. So any other price, number, word or order is
+  another hash, and markup, scripts, tokens and tracking addresses are not. The texts of `selectors` count too. With `selectors` and no `formats`, only those count.
+- What a visitor sees and we cannot tell from content does count: a clock, "3 minutes ago", a counter, products in random order. Name the part that
+  matters with `selectors` then. We do not guess, because a guess could hide a price.
+- Measured on 29 December 2026: 1818 recorded pages of WCXB had the same hash in five reads, and in four more with other tokens, attributes, comments and
+  white space. Changing one digit of a price in the content gave another hash on all 708 pages with one. In Chromium, 16 of 17 generated and recorded pages had the same
+  hash in five reads. The other one has a clock.
+- What the text does not show does not count: the address of a link or image, `metadata`, `structured_data`, and with `main_content` a menu or footer.
+- All options that can change the content are in the hash. With other ones it is never the same. Another version of the program may read a page differently, and
+  give another hash once.
+- `unchanged: true` comes with `ok: true` and no content. `extract` does not ask the model then, and `data` is null. A page that is `incomplete` is never `unchanged`.
+- **No hash means that nobody can say.** A read has no `content_hash` if it is no fair picture of the page, because comparing it would show a change that is none, or
+  hide one. It is never `unchanged` then, whatever `if_hash` says, and the content is there. That is a read
+  - with an error: `incomplete`, `not_found_page` or `login_required` with content. A guess about the wrong page says nothing about the right one;
+  - with the warning `page_unfinished` or `hidden_text_unchecked`;
+  - without a frame that may be there the next time, because its turn did not come, its site could not be asked or it did not answer. One that the site's robots.txt
+    forbids, or that is one too many, is missing every time, so the page keeps its hash;
+  - of which the server sent only the start, or that used up its 60 MB in a browser;
+  - by plain HTTP, when the page looked unfinished, and the browsers failed or brought only a part of it.
+- Without any text there is no hash either. For a page that was cut at a limit of ours, it stands for the part that was read, which ends at the same place each time.
+- `unchanged` speaks of what was read. The warnings stay for that reason, and so does `truncated`: a frame in `frames_left_out` or a page in `pages_without_text` may have changed.
+- Another hash means that this read was different. Read a second time before you act on it: a site can answer with a test version, another language or a part that its own server left out.
+
+A site can also say it itself, and save the download. `etag` and `last_modified` go to it as `If-None-Match` and `If-Modified-Since`.
+
+- A 304 is `ok: true`, `unchanged: true` and `status: 304`, without content, `content_hash` or a browser. It is the site's word, and nothing of the page was looked at, `expect` included.
+  A 304 that nobody asked for is `http_error`.
+- A 200 says nothing: many servers send one for the same page. The content is there, and `if_hash` can still show that it is the same.
+- They go to the scheme, host and port in `url` only, or to its other form with `www.` or https if nobody answers there. If the site redirects to another, use `final_url` next time.
+  If a redirect leads away and back, they are not sent again, and a 304 is `http_error`.
+- A result has them only if a plain read brought the whole page, and the right one. A page that needed a browser, was `truncated` or came with an error has none: its HTML can stay the
+  same while what a visitor sees does not, or the rest would never come.
+- They do not depend on the options. With other `formats`, leave them out.
+
+A page with `Cache-Control: no-store` is never kept in memory for `max_age_ms`. Neither is a read with an error, nor one that has no hash because a part may be missing: the next
+caller gets a new try, and an older copy that is whole stays.
 
 A page that cannot be read is still HTTP 200 with `ok: false` and
 `error: {code, message, retryable, retry_after_ms, missing}`, the last two only if the site named a time and
@@ -312,6 +386,7 @@ Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `i
 | `page_unfinished` | The page in the browser was still loading when we took it: it waited for data, or our time for it was up |
 | `frames_left_out` | Frames of other sites are missing, because their robots.txt does not allow them, there were too many, or their turn did not come. `count` is how many |
 | `hidden_text_unchecked` | The browser could not work out what visitors do not see, so the content may hold such text |
+| `pages_without_text` | Some pages of a PDF are only pictures. `count` is how many |
 
 An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error codes are `invalid_url`, `address_not_allowed`, `robots_disallowed`, `robots_unavailable`,
 `dns_failed`, `connect_failed`, `tls_failed`, `timeout`, `too_large`, `too_many_redirects`,
@@ -330,7 +405,7 @@ An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error code
 | --- | --- |
 | `POST /v1/extract` | A scrape request plus `schema` (JSON Schema), optional `instructions`, `provider`, `model`. The default of `main_content` is `false` here, because phone numbers, addresses and opening hours are often in the footer. Returns `ok`, `data`, `valid`, `problems`, `page`, `usage` (`provider`, `model`, `input_tokens`, `output_tokens`) and `error`. `data` is null unless it matches the schema |
 | `POST /v1/map` | `url`, `limit`, `search`, `include_subdomains`. Lists a site's addresses from robots.txt, sitemaps and the home page. Returns `ok`, `url`, `urls`, `truncated` and `error` |
-| `POST /v1/crawl` | A scrape request plus `limit`, `max_depth`, `include`, `exclude`, `include_subdomains`. Streams one JSON result per line, each with its `depth` (links away from the first page), then a summary line |
+| `POST /v1/crawl` | A scrape request plus `limit`, `max_depth`, `include`, `exclude`, `include_subdomains`, `include_pdfs`. Streams one JSON result per line, each with its `depth` (links away from the first page), then a summary line |
 | `POST /v1/batch` | `urls` (up to 1000) plus scrape options. Streams results per line as they finish, each with its `index` |
 | `GET /healthz` `GET /readyz` `GET /metrics` `GET /openapi.json` | Operations |
 
@@ -349,7 +424,7 @@ connection is closed. Streams stop work when the caller disconnects. There is no
 
 Extraction providers: `anthropic` (the default, with model `claude-haiku-5-5`), `openai` and
 `openai_compatible` (base URL set by the operator, never by a request). The last two use `SCRAPE_LLM_MODEL`
-unless the request names a model. MCP offers `extract` when any provider is set up. Page text is untrusted: it is passed as data, the
+unless the request names a model. MCP offers `extract` when any provider is set up. Its `scrape` returns `not_found_page` and `login_required` with their content too, so that the assistant can judge. Page text is untrusted: it is passed as data, the
 model gets no tools, and the output is only accepted if it matches the schema.
 
 ## Configuration

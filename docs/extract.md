@@ -44,6 +44,8 @@ curl http://127.0.0.1:8080/v1/extract \
 
 Check `valid` before you use `data`.
 
+To pay only when a page has changed, send its last `page.content_hash` as [`if_hash`](results.md#see-if-a-page-changed). If it is the same, `ok` and `page.unchanged` are `true`, `data` is `null`, and the model is not asked. A page that came only in part has no hash, so the model is asked: add `expect` to say what must be there.
+
 ## Options
 
 You can send every [scrape option](scrape.md), and these:
@@ -51,7 +53,7 @@ You can send every [scrape option](scrape.md), and these:
 | Field | Meaning |
 | --- | --- |
 | `schema` | Required. The JSON Schema to fill in |
-| `expect` | [What must be on the page](scrape.md#say-what-must-be-there). If it is not, the model is not asked and nothing is charged |
+| `expect` | [What must be on the page](scrape.md#say-what-must-be-there). If it is not, the model is not asked and nothing is charged. The same goes for a page that is probably the wrong one |
 | `main_content` | Default `false`, unlike in scrape |
 | `instructions` | Extra guidance for the model |
 | `provider` | One of the three above |

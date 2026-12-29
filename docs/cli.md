@@ -69,6 +69,7 @@ scrape batch < addresses.txt
 | --- | --- | --- |
 | `--limit N` | `map`, `crawl` | The most addresses to list (default 1000), or pages to read (default 50) |
 | `--include-subdomains` | `map`, `crawl` | Also use subdomains |
+| `--include-pdfs` | `crawl` | Also read PDF files |
 | `--search WORDS` | `map` | Only addresses that contain all these words |
 | `--json` | `map` | Print the whole result |
 | `--max-depth N` | `crawl` | How many links away from the first page to go (default 3) |
@@ -97,6 +98,8 @@ These work with `fetch`, `extract`, `crawl` and `batch`. They do the same as the
 | `--timeout TIME` | Time for one page, such as `45s`, from `1s` to `2m` |
 | `--max-bytes N` | How much of a page to read |
 | `--max-age TIME` | Accept a copy from memory up to this old |
+| `--if-hash HASH` | For `fetch` and `extract`: print nothing if the page still has this [`content_hash`](results.md#see-if-a-page-changed). If the page came only in part, `fetch` prints it and says on standard error that it cannot be compared |
+| `--etag TAG`, `--last-modified DATE` | For `fetch` and `extract`: print nothing if [the site says](results.md#let-the-site-say-it) that nothing is new |
 
 ## Settings
 

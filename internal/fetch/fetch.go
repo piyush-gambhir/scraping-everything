@@ -49,8 +49,8 @@ type Request struct {
 	Transport http.RoundTripper
 	// OnRedirect may refuse a redirect by returning an error.
 	OnRedirect func(ctx context.Context, to *url.URL) error
-	// Accept decides from the content type whether to download the body. Nil accepts everything.
-	Accept func(contentType string) error
+	// Accept decides from the address and the content type whether to download the body. Nil accepts everything.
+	Accept func(at *url.URL, contentType string) error
 }
 
 // Response is a finished download. Body is decompressed.
@@ -60,6 +60,10 @@ type Response struct {
 	Header    http.Header
 	Body      []byte
 	Truncated bool
+	// Broken is true when it is truncated because the server stopped in the middle. It may not the next time.
+	Broken bool
+	// Asked is true when Request.Headers went to URL.
+	Asked bool
 	// Bytes is the size of the body on the wire.
 	Bytes int64
 }
@@ -188,9 +192,9 @@ func escape(query string) string {
 }
 
 func (r Request) read(ctx context.Context, at *url.URL, resp *http.Response) (*Response, error) {
-	out := &Response{URL: at, Status: resp.StatusCode, Header: resp.Header}
+	out := &Response{URL: at, Status: resp.StatusCode, Header: resp.Header, Asked: len(r.Headers) > 0}
 	if r.Accept != nil && resp.StatusCode < 300 {
-		if err := r.Accept(resp.Header.Get("Content-Type")); err != nil {
+		if err := r.Accept(at, resp.Header.Get("Content-Type")); err != nil {
 			return out, err
 		}
 	}
@@ -202,7 +206,7 @@ func (r Request) read(ctx context.Context, at *url.URL, resp *http.Response) (*R
 	}
 	if len(out.Body) > 0 && errors.Is(err, io.ErrUnexpectedEOF) && ctx.Err() == nil {
 		// The server stopped in the middle, or counted wrong. Browsers show what came too.
-		out.Body, out.Truncated, err = trimPartialRune(out.Body), true, nil
+		out.Body, out.Truncated, out.Broken, err = trimPartialRune(out.Body), true, true, nil
 	}
 	out.Bytes = wire.n
 	if int64(len(out.Body)) > r.MaxBytes {

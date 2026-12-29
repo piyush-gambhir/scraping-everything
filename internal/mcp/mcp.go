@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/schema"
 	"github.com/piyush-gambhir/scraping-everything/internal/server"
 	"github.com/piyush-gambhir/scraping-everything/scrape"
@@ -29,6 +30,7 @@ type scrapeInput struct {
 	WaitFor       string            `json:"wait_for,omitempty" jsonschema:"CSS selector to wait for in a browser"`
 	Scroll        bool              `json:"scroll,omitempty" jsonschema:"Scroll to the end to load more"`
 	Country       string            `json:"country,omitempty" jsonschema:"Two-letter country code to read from. Needs a proxy"`
+	IfHash        string            `json:"if_hash,omitempty" jsonschema:"The content_hash of an earlier result with the same options. A page that still has it comes back as unchanged, without its content"`
 	MaxCharacters int               `json:"max_characters,omitempty" jsonschema:"Cut each text after this many characters. Default: 50000"`
 }
 
@@ -41,7 +43,7 @@ func (in scrapeInput) request() scrape.Request {
 		req.Render = in.Render
 	}
 	req.MainContent = !in.FullPage
-	req.Selectors, req.WaitFor, req.Scroll, req.Country = in.Selectors, in.WaitFor, in.Scroll, in.Country
+	req.Selectors, req.WaitFor, req.Scroll, req.Country, req.IfHash = in.Selectors, in.WaitFor, in.Scroll, in.Country, in.IfHash
 	return req
 }
 
@@ -51,6 +53,7 @@ type crawlInput struct {
 	MaxDepth      int      `json:"max_depth,omitempty" jsonschema:"How many links away from the first page to go. Default: 2"`
 	Include       []string `json:"include,omitempty" jsonschema:"Only follow paths that match one of these, as in /blog/*"`
 	Exclude       []string `json:"exclude,omitempty" jsonschema:"Do not follow paths that match one of these"`
+	IncludePDFs   bool     `json:"include_pdfs,omitempty" jsonschema:"Also read PDF files"`
 	MaxCharacters int      `json:"max_characters,omitempty" jsonschema:"Cut each page after this many characters. Default: 5000"`
 }
 
@@ -72,13 +75,13 @@ type extractInput struct {
 func New(reader server.Reader, version, provider string) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "scraping-everything", Version: version}, nil)
 
-	add(s, "scrape", "Read a web page and return clean content. Opens a browser if the page needs one."+untrusted,
+	add(s, "scrape", "Read a web page or a PDF file and return clean content. Opens a browser if the page needs one. If ok is false, the content is probably not the page that you asked for."+untrusted,
 		func(ctx context.Context, in scrapeInput) (any, error) {
 			result, err := reader.Scrape(ctx, in.request())
 			if err != nil {
 				return nil, err
 			}
-			if !result.OK {
+			if !result.OK && !inDoubt(result) {
 				return nil, result.Error
 			}
 			shorten(result, in.MaxCharacters, defaultCharacters)
@@ -102,7 +105,7 @@ func New(reader server.Reader, version, provider string) *mcp.Server {
 	add(s, "crawl", "Read several pages of a website by following its links from one page. Slow on large sites: use map and scrape to pick pages instead."+untrusted,
 		func(ctx context.Context, in crawlInput) (any, error) {
 			req := scrape.NewCrawlRequest(in.URL)
-			req.Limit, req.MaxDepth, req.Include, req.Exclude = 10, 2, in.Include, in.Exclude
+			req.Limit, req.MaxDepth, req.Include, req.Exclude, req.IncludePDFs = 10, 2, in.Include, in.Exclude, in.IncludePDFs
 			if in.Limit != 0 {
 				req.Limit = in.Limit
 			}
@@ -156,6 +159,12 @@ func add[In any](s *mcp.Server, name, description string, run func(context.Conte
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text.String()}}}, nil, nil
 	})
+}
+
+// inDoubt reports whether a page came with its content, but is probably not the right one. The assistant can judge that
+// better than a few rules.
+func inDoubt(r *scrape.Result) bool {
+	return r.Status < 300 && (r.Error.Code == fault.NotFoundPage || r.Error.Code == fault.LoginRequired)
 }
 
 // shorten cuts long texts, because they all land in a model's memory. The result may be shared, so

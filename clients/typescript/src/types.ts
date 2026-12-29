@@ -89,7 +89,24 @@ export interface ScrapeRequest<
   F extends readonly Format[] = readonly Format[],
 > extends ReadOptions<F> {
   url: string;
+  /**
+   * The `content_hash` of an earlier result with the same options. If the page still has it, the result is
+   * `unchanged` and has no content.
+   */
+  if_hash?: string;
+  /** The `etag` of an earlier result, for the site to say whether there is something new. Not with a browser. */
+  etag?: string;
+  /** The `last_modified` of an earlier result. Works like `etag`. */
+  last_modified?: string;
 }
+
+/** A request without anything from an earlier result. It never comes back `unchanged`. */
+export type FreshRequest<F extends readonly Format[] = readonly Format[]> =
+  ScrapeRequest<F> & {
+    if_hash?: undefined;
+    etag?: undefined;
+    last_modified?: undefined;
+  };
 
 export interface Attempt {
   engine: Engine;
@@ -125,9 +142,16 @@ export interface PageError {
  * - `page_unfinished`: the page was still loading when it was taken, so something may be missing.
  * - `frames_left_out`: frames of other sites are missing, because we may not read them. `count` says how many.
  * - `hidden_text_unchecked`: the browser could not work out what visitors do not see, so the content may hold such text.
+ * - `pages_without_text`: some pages of a PDF are only pictures. `count` says how many.
  */
 export interface Warning {
-  code: "main_content_fallback" | "hidden_text_removed" | "hidden_text_unchecked" | "page_unfinished" | "frames_left_out";
+  code:
+    | "main_content_fallback"
+    | "hidden_text_removed"
+    | "hidden_text_unchecked"
+    | "page_unfinished"
+    | "frames_left_out"
+    | "pages_without_text";
   message: string;
   count?: number;
 }
@@ -139,6 +163,14 @@ interface ResultBase {
   truncated: boolean;
   /** This is a copy from memory. */
   cached: boolean;
+  /**
+   * Stands for the text of the content. Missing if there is none, or if the page came only in part or with an
+   * error. Such a read cannot be compared, so do not take it for a change.
+   */
+  content_hash?: string;
+  /** How the site names this version of the page. Only from a plain read of the whole page. */
+  etag?: string;
+  last_modified?: string;
   /** What may be wrong with the content. */
   warnings: Warning[];
   attempts: Attempt[];
@@ -155,6 +187,7 @@ type Content<F extends readonly Format[]> = F extends unknown
 export type PageRead<F extends readonly Format[] = readonly Format[]> =
   ResultBase & {
     ok: true;
+    unchanged: false;
     final_url: string;
     status: number;
     content_type: string;
@@ -164,17 +197,32 @@ export type PageRead<F extends readonly Format[] = readonly Format[]> =
     error: null;
   } & Content<F>;
 
+/** What was read of the page is as you know it, so its content is left out. `warnings` name what was not read. */
+export interface PageUnchanged extends ResultBase {
+  ok: true;
+  unchanged: true;
+  final_url: string;
+  status: number;
+  content_type?: string;
+  engine: Engine;
+  error: null;
+}
+
 /**
  * A page that is `incomplete`, `not_found_page` or `login_required` can come with content, to see what is there
  * instead. Others have none.
  */
 export interface PageFailed extends ResultBase, Partial<FormatContent> {
   ok: false;
+  unchanged: false;
   final_url?: string;
   status?: number;
   content_type?: string;
   engine?: Engine;
   selectors?: Record<string, string[]>;
+  content_hash?: undefined;
+  etag?: undefined;
+  last_modified?: undefined;
   error: PageError;
 }
 
@@ -253,11 +301,11 @@ interface ExtractBase {
   /** What does not match the schema. */
   problems: string[];
   /** The page that was read. */
-  page: ScrapeResult;
+  page: ScrapeResult | PageUnchanged;
   usage: ExtractUsage;
 }
 
-/** `valid` says whether there is `data`. `error` says why there was no answer to check. */
+/** `valid` says whether there is `data`. `error` says why there was no answer to check, unless `page.unchanged` does. */
 export type ExtractResult<T = unknown> = ExtractBase &
   (
     | { ok: true; valid: true; data: T; error: null }
@@ -291,7 +339,8 @@ export type MapResult = {
 
 export interface CrawlRequest<
   F extends readonly Format[] = readonly Format[],
-> extends ScrapeRequest<F> {
+> extends ReadOptions<F> {
+  url: string;
   /** The most pages to read, up to 10000. Default 50. */
   limit?: number;
   /** How many links away from the first page to go. Default 3. */
@@ -301,6 +350,8 @@ export interface CrawlRequest<
   /** Do not follow addresses that match one of these. */
   exclude?: readonly string[];
   include_subdomains?: boolean;
+  /** Also read PDF files. Default `false`. */
+  include_pdfs?: boolean;
 }
 
 export type CrawlItem<F extends readonly Format[] = readonly Format[]> =

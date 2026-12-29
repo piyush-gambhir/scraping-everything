@@ -33,15 +33,19 @@ var ErrorCodes = fault.Codes
 // Result is a page that was read, or the reason why it was not. The fields from Markdown to
 // Selectors are set when they were asked for.
 type Result struct {
-	OK          bool      `json:"ok" jsonschema:"Whether the page was read"`
-	URL         string    `json:"url" jsonschema:"The address in the request"`
-	FinalURL    string    `json:"final_url,omitempty" jsonschema:"The address after redirects"`
-	Status      int       `json:"status,omitempty" jsonschema:"HTTP status of the page"`
-	ContentType string    `json:"content_type,omitempty"`
-	Engine      Engine    `json:"engine,omitempty" jsonschema:"What read the page"`
-	FetchedAt   time.Time `json:"fetched_at"`
-	Truncated   bool      `json:"truncated" jsonschema:"The page was cut at a limit, or the server stopped in the middle"`
-	Cached      bool      `json:"cached" jsonschema:"This is a copy from memory"`
+	OK           bool      `json:"ok" jsonschema:"Whether the page was read"`
+	URL          string    `json:"url" jsonschema:"The address in the request"`
+	FinalURL     string    `json:"final_url,omitempty" jsonschema:"The address after redirects"`
+	Status       int       `json:"status,omitempty" jsonschema:"HTTP status of the page"`
+	ContentType  string    `json:"content_type,omitempty"`
+	Engine       Engine    `json:"engine,omitempty" jsonschema:"What read the page"`
+	FetchedAt    time.Time `json:"fetched_at"`
+	Truncated    bool      `json:"truncated" jsonschema:"The page was cut at a limit, or the server stopped in the middle"`
+	Cached       bool      `json:"cached" jsonschema:"This is a copy from memory"`
+	ContentHash  string    `json:"content_hash,omitempty" jsonschema:"Stands for the text of the content. The same options and the same text give the same hash. Missing if the page came only in part or with an error, because it cannot be compared then"`
+	ETag         string    `json:"etag,omitempty" jsonschema:"The site's own mark for this version of the page, from a plain read"`
+	LastModified string    `json:"last_modified,omitempty" jsonschema:"When the page changed, as the site says, from a plain read"`
+	Unchanged    bool      `json:"unchanged" jsonschema:"The page is as it was, so the content is left out"`
 
 	Markdown       *string             `json:"markdown,omitempty"`
 	Text           *string             `json:"text,omitempty"`

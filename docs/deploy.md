@@ -67,15 +67,17 @@ The limits add up to what the container may take. These are the most that each p
 | Part | Most |
 | --- | --- |
 | The program, with the pages and results that it holds: `GOMEMLIMIT` | 1.5 GB |
-| The work on ordinary pages: 64 MB for each of `SCRAPE_CONCURRENCY` | 0.5 GB |
-| The work on large pages: 192 MB for each of `SCRAPE_CONCURRENCY`, and 1 GB at least | 1.5 GB |
+| The work on ordinary pages, and two workers that wait for the next PDF: 64 MB for each of `SCRAPE_CONCURRENCY` | 0.5 GB |
+| The work on large pages and PDFs: 192 MB for each of `SCRAPE_CONCURRENCY`, and 1 GB at least | 1.5 GB |
 | Browsers: about 700 MB for a heavy page, for each of `SCRAPE_BROWSERS` | 1.4 GB |
 | The files of the browsers in `/tmp` | 0.1 GB |
 | **Together** | **5 GB, which is the limit** |
 
-Ordinary pages take much less. The first three parts are held to their limit: pages with some hundred thousand links wait for each other. Browsers are not. If a page makes one take too much, the system ends that browser or some work on a page, which is done again, and the program goes on.
+Ordinary pages take much less. The first three parts are held to their limit: pages with some hundred thousand links wait for each other, and so do PDFs, which count as 448 MB each. Three PDFs are read at once with these settings, and most take less than a second. Browsers are not held to theirs. If a page makes one take too much, the system ends that browser or some work on a page, which is done again, and the program goes on.
 
-For 3 GB, set `SCRAPE_CONCURRENCY=4`, `SCRAPE_BROWSERS=1` and `GOMEMLIMIT=900MiB`. That is 0.9 GB for the program, 1.25 GB for the work on pages and 0.8 GB for the browser and its files. If you change one of them, do the sum again.
+The sum is for the worst case. On 29 December 2026, eight reads at once of pages with 200,000 links and of PDFs, with ordinary and browser reads beside them, took 1.3 GB at their peak on 4 processors, and none failed.
+
+For 3 GB, set `SCRAPE_CONCURRENCY=4`, `SCRAPE_BROWSERS=1` and `GOMEMLIMIT=900MiB`. That is 0.9 GB for the program, 1.25 GB for the work on pages and PDFs, two of those at once, and 0.8 GB for the browser and its files. If you change one of them, do the sum again.
 
 ### Watch it
 

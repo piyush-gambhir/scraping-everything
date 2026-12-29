@@ -63,4 +63,5 @@ Some sites will refuse it, and it tells you which: every result lists what was t
 ## License
 
 [MIT](LICENSE). The images also hold [Chromium](https://www.chromium.org/) and
-[Blood Browser](https://github.com/context-dot-dev/blood-browser), which have licenses of their own.
+[Blood Browser](https://github.com/context-dot-dev/blood-browser), which have licenses of their own. [The notices](THIRD_PARTY_NOTICES) list
+them and everything else that is not ours.

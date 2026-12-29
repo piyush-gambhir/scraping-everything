@@ -61,6 +61,14 @@ You know best what the page should hold. A page with prices needs a price:
 
 If the plain download lacks one of them, a browser opens the page. If it is still missing, `ok` is `false` and `error` has the code `incomplete` and the list `missing`. The content is there all the same, so you can see what the page shows instead.
 
+## Read a PDF
+
+Send the address of a PDF as you would send a page. You get its text page by page, with tables and headings where they can be told apart.
+
+Look at the numbers in an important table yourself. A PDF only says where each character stands, so the rows are a good guess.
+
+A scan has no text in it, and gives `empty_page`. A PDF that is longer than `max_bytes` gives `too_large`, so send a higher limit. At most 300 pages are read.
+
 ## All the options
 
 | Field | Default | Meaning |
@@ -81,6 +89,8 @@ If the plain download lacks one of them, a browser opens the page. If it is stil
 | `timeout_ms` | `30000` | Time for the whole read, from 1000 to 120000 |
 | `max_bytes` | `5000000` | How much of a page to read, up to 20000000. A longer page is cut. Fewer pages are read at once when this is high |
 | `max_age_ms` | `0` | Accept a copy from memory up to this old. The [cache size](configuration.md) is a setting |
+| `if_hash` | none | The `content_hash` of an earlier result, to [see if the page changed](results.md#see-if-a-page-changed) |
+| `etag`, `last_modified` | none | The same fields of an earlier result, to [let the site say it](results.md#let-the-site-say-it) |
 
 `screenshot`, `wait_for` and `scroll` open a browser even if the page does not need one.
 

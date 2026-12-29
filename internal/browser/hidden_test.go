@@ -93,13 +93,13 @@ func TestWhenHiddenTextCannotBeFound(t *testing.T) {
 	eachEngine(t, func(t *testing.T, e *Engine) {
 		p := newPool(t, 1)
 		resp, _, err := p.Read(timeout(t, 30*time.Second), request(n, e, "http://a.example/broken"))
-		if err != nil || resp.Mark != "" || !strings.Contains(resp.HTML, "text") || len(resp.Warnings) != 1 || resp.Warnings[0].Code != page.HiddenTextUnchecked {
+		if err != nil || resp.Mark != "" || !strings.Contains(resp.HTML, "text") || len(resp.Warnings) != 1 || resp.Warnings[0].Code != page.HiddenTextUnchecked || !resp.Partial {
 			t.Errorf("got %+v, %v", resp, err)
 		}
 		if resp, _, err = p.Read(timeout(t, 30*time.Second), request(n, e, "http://a.example/")); err != nil {
 			t.Fatal(err)
 		}
-		if text, _ := textOf(t, resp); text != "start" || !resp.Truncated {
+		if text, _ := textOf(t, resp); text != "start" || !resp.Truncated || !resp.Partial {
 			t.Errorf("with such a frame: %q, truncated %v", text, resp.Truncated)
 		}
 	})

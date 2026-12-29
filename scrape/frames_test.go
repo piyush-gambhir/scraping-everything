@@ -52,7 +52,7 @@ func TestFramesOfOthersObeyTheirSites(t *testing.T) {
 	for _, engine := range engines {
 		clear(asked)
 		s := newScraper(t, n, c)
-		s.pacer.Gap = 100 * time.Millisecond
+		s.pacer.Gap = 200 * time.Millisecond
 		req := NewRequest("http://site.example/")
 		req.Engine = engine
 		r := get(t, s, req)
@@ -66,7 +66,7 @@ func TestFramesOfOthersObeyTheirSites(t *testing.T) {
 			t.Errorf("%s: got %s", engine, *r.Markdown)
 		}
 		times := asked["friend.test"]
-		if len(times) != 5 || times[4].Sub(times[0]) < 350*time.Millisecond {
+		if len(times) != 5 || times[4].Sub(times[0]) < 700*time.Millisecond {
 			t.Errorf("%s: the other site was asked at %v", engine, times)
 		}
 		if last := r.Warnings[len(r.Warnings)-1]; last.Code != "frames_left_out" || last.Count != 25 {

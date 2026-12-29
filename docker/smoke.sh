@@ -33,7 +33,14 @@ page='<title>App</title><div id="root"></div><script>document.getElementById("ro
 containers+=("$(docker run -d --network "$name" --network-alias site.example busybox:1.37 \
   sh -c "mkdir /www && echo '<h1>Bakery</h1><p>Fresh bread every morning.' > /www/plain.html && echo '$page' > /www/app.html && httpd -f -p 80 -h /www")")
 
+notices() { # image
+  for file in LICENSE THIRD_PARTY_NOTICES; do
+    expect "holds $file" same "$(docker run --rm --network none --entrypoint cat "$1" "/usr/share/doc/scrape/$file" | cmp - "$here/../$file" 2>&1 && echo same)"
+  done
+}
+
 echo "== $server"
+notices "$server"
 expect 'both browsers start, with the sandbox on' 'sandbox    on' \
   "$(docker run --rm --network none "${strict[@]}" "${sandbox[@]}" "$server" doctor)"
 expect 'does not listen without a token' 'SCRAPE_TOKEN must be set' "$(docker run --rm "${strict[@]}" "$server" 2>&1 || true)"
@@ -61,6 +68,7 @@ docker stop -t 15 "$api" >/dev/null
 expect 'stops cleanly' 'exit 0' "exit $(docker inspect -f '{{.State.ExitCode}}' "$api")"
 
 echo "== $lambda"
+notices "$lambda"
 # AWS's emulator stands in for Lambda.
 docker build -q -t "$name" - >/dev/null <<EOF
 FROM $lambda

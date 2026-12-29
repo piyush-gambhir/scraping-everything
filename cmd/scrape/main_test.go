@@ -106,6 +106,39 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+func TestFetchIfHash(t *testing.T) {
+	address, local := site(t, bakery)
+	fetch := func(args ...string) (string, string, int) {
+		return scrapeCLI(t, nil, "", append(append([]string{"fetch", address}, args...), local...)...)
+	}
+	out, _, _ := fetch("--formats", "markdown", "--json")
+	var page scrape.Result
+	if err := json.Unmarshal([]byte(out), &page); err != nil || page.ContentHash == "" {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if out, errOut, code := fetch("--if-hash", page.ContentHash); code != 0 || out != "" || !strings.Contains(errOut, "not changed") {
+		t.Errorf("exit %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+	if out, _, code := fetch("--if-hash", "other"); code != 0 || !strings.HasPrefix(out, "# Bakery") {
+		t.Errorf("exit %d: %s", code, out)
+	}
+}
+
+// TestFetchHalfAPage has a server that stops in the middle. What came is no proof of a change.
+func TestFetchHalfAPage(t *testing.T) {
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Content-Length", "100000")
+		io.WriteString(w, bakery)
+	}))
+	defer web.Close()
+	u, _ := url.Parse(web.URL)
+	out, errOut, code := scrapeCLI(t, nil, "", "fetch", web.URL, "--ignore-robots", "--if-hash", "other", "--allow-private-networks", "--allowed-ports", u.Port())
+	if code != 0 || !strings.HasPrefix(out, "# Bakery") || !strings.Contains(errOut, "cannot be compared") {
+		t.Errorf("exit %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+}
+
 func TestExtractCommand(t *testing.T) {
 	address, local := site(t, bakery)
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

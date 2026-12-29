@@ -17,8 +17,10 @@ import type {
   ExtractRequest,
   ExtractResult,
   Format,
+  FreshRequest,
   MapRequest,
   MapResult,
+  PageUnchanged,
   ScrapeRequest,
   ScrapeResult,
 } from "./types.ts";
@@ -90,11 +92,22 @@ export class ScrapeClient {
     this.#options = options;
   }
 
-  /** Reads one page. A page that cannot be read comes back with `ok: false`. */
+  /**
+   * Reads one page. A page that cannot be read comes back with `ok: false`. With `if_hash`,
+   * `etag` or `last_modified`, one that is still the same comes back with `unchanged: true` and without content.
+   */
+  scrape<const F extends readonly Format[] = DefaultFormats>(
+    request: FreshRequest<F>,
+    options?: CallOptions,
+  ): Promise<ScrapeResult<F>>;
   scrape<const F extends readonly Format[] = DefaultFormats>(
     request: ScrapeRequest<F>,
+    options?: CallOptions,
+  ): Promise<ScrapeResult<F> | PageUnchanged>;
+  scrape(
+    request: ScrapeRequest,
     options: CallOptions = {},
-  ): Promise<ScrapeResult<F>> {
+  ): Promise<ScrapeResult | PageUnchanged> {
     const timeout = (request.timeout_ms ?? READ_MS) + GRACE_MS;
     return this.#call("/v1/scrape", request, options, timeout);
   }

@@ -139,7 +139,7 @@ jobs:
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
             export GOOS=${target%/*} GOARCH=${target#*/}
             go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o build/scrape ./cmd/scrape
-            tar -czf "dist/scrape-$GOOS-$GOARCH.tar.gz" -C build scrape -C .. LICENSE
+            tar -czf "dist/scrape-$GOOS-$GOARCH.tar.gz" -C build scrape -C .. LICENSE THIRD_PARTY_NOTICES
           done
           cd dist && sha256sum -- *.tar.gz > SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

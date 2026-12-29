@@ -48,6 +48,22 @@
             "type": "boolean",
             "description": "This is a copy from memory"
           },
+          "content_hash": {
+            "type": "string",
+            "description": "Stands for the text of the content. The same options and the same text give the same hash. Missing if the page came only in part or with an error, because it cannot be compared then"
+          },
+          "etag": {
+            "type": "string",
+            "description": "The site's own mark for this version of the page, from a plain read"
+          },
+          "last_modified": {
+            "type": "string",
+            "description": "When the page changed, as the site says, from a plain read"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "The page is as it was, so the content is left out"
+          },
           "markdown": {
             "type": [
               "null",
@@ -548,6 +564,7 @@
           "fetched_at",
           "truncated",
           "cached",
+          "unchanged",
           "warnings",
           "attempts",
           "usage",
@@ -601,6 +618,22 @@
           "cached": {
             "type": "boolean",
             "description": "This is a copy from memory"
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "Stands for the text of the content. The same options and the same text give the same hash. Missing if the page came only in part or with an error, because it cannot be compared then"
+          },
+          "etag": {
+            "type": "string",
+            "description": "The site's own mark for this version of the page, from a plain read"
+          },
+          "last_modified": {
+            "type": "string",
+            "description": "When the page changed, as the site says, from a plain read"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "The page is as it was, so the content is left out"
           },
           "markdown": {
             "type": [
@@ -1102,6 +1135,7 @@
           "fetched_at",
           "truncated",
           "cached",
+          "unchanged",
           "warnings",
           "attempts",
           "usage",
@@ -1175,6 +1209,22 @@
               "cached": {
                 "type": "boolean",
                 "description": "This is a copy from memory"
+              },
+              "content_hash": {
+                "type": "string",
+                "description": "Stands for the text of the content. The same options and the same text give the same hash. Missing if the page came only in part or with an error, because it cannot be compared then"
+              },
+              "etag": {
+                "type": "string",
+                "description": "The site's own mark for this version of the page, from a plain read"
+              },
+              "last_modified": {
+                "type": "string",
+                "description": "When the page changed, as the site says, from a plain read"
+              },
+              "unchanged": {
+                "type": "boolean",
+                "description": "The page is as it was, so the content is left out"
               },
               "markdown": {
                 "type": [
@@ -1675,6 +1725,7 @@
               "fetched_at",
               "truncated",
               "cached",
+              "unchanged",
               "warnings",
               "attempts",
               "usage",
@@ -1950,6 +2001,22 @@
           "cached": {
             "type": "boolean",
             "description": "This is a copy from memory"
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "Stands for the text of the content. The same options and the same text give the same hash. Missing if the page came only in part or with an error, because it cannot be compared then"
+          },
+          "etag": {
+            "type": "string",
+            "description": "The site's own mark for this version of the page, from a plain read"
+          },
+          "last_modified": {
+            "type": "string",
+            "description": "When the page changed, as the site says, from a plain read"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "The page is as it was, so the content is left out"
           },
           "markdown": {
             "type": [
@@ -2450,6 +2517,7 @@
           "fetched_at",
           "truncated",
           "cached",
+          "unchanged",
           "warnings",
           "attempts",
           "usage",
@@ -3009,6 +3077,18 @@
                     "type": "integer",
                     "description": "Accept a copy from memory up to this old"
                   },
+                  "if_hash": {
+                    "type": "string",
+                    "description": "The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"
+                  },
+                  "etag": {
+                    "type": "string",
+                    "description": "The etag of an earlier result. If the site says that it is still the same, the answer is unchanged and has no content. Not for a crawl or a browser"
+                  },
+                  "last_modified": {
+                    "type": "string",
+                    "description": "The last_modified of an earlier result. It works like etag"
+                  },
                   "limit": {
                     "type": "integer",
                     "description": "The most pages to read, up to 10000",
@@ -3042,6 +3122,10 @@
                   "include_subdomains": {
                     "type": "boolean",
                     "description": "Also follow links to subdomains"
+                  },
+                  "include_pdfs": {
+                    "type": "boolean",
+                    "description": "Also read PDF files"
                   }
                 },
                 "required": [
@@ -3289,6 +3373,18 @@
                   "max_age_ms": {
                     "type": "integer",
                     "description": "Accept a copy from memory up to this old"
+                  },
+                  "if_hash": {
+                    "type": "string",
+                    "description": "The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"
+                  },
+                  "etag": {
+                    "type": "string",
+                    "description": "The etag of an earlier result. If the site says that it is still the same, the answer is unchanged and has no content. Not for a crawl or a browser"
+                  },
+                  "last_modified": {
+                    "type": "string",
+                    "description": "The last_modified of an earlier result. It works like etag"
                   },
                   "schema": {
                     "type": [
@@ -3675,6 +3771,18 @@
                   "max_age_ms": {
                     "type": "integer",
                     "description": "Accept a copy from memory up to this old"
+                  },
+                  "if_hash": {
+                    "type": "string",
+                    "description": "The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"
+                  },
+                  "etag": {
+                    "type": "string",
+                    "description": "The etag of an earlier result. If the site says that it is still the same, the answer is unchanged and has no content. Not for a crawl or a browser"
+                  },
+                  "last_modified": {
+                    "type": "string",
+                    "description": "The last_modified of an earlier result. It works like etag"
                   }
                 },
                 "required": [

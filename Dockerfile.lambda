@@ -27,6 +27,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=blood /blood-browser /usr/local/bin/blood-browser
 COPY --from=build /scrape /usr/local/bin/scrape
+COPY LICENSE THIRD_PARTY_NOTICES /usr/share/doc/scrape/
 ENV SCRAPE_BLOOD_PATH=/usr/local/bin/blood-browser
 ENTRYPOINT ["scrape"]
 CMD ["lambda"]

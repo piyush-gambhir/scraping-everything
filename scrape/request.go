@@ -1,7 +1,9 @@
 package scrape
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -108,6 +110,10 @@ func DefaultOptions() Options {
 type Request struct {
 	URL string `json:"url" jsonschema:"Page address"`
 	Options
+	IfHash string `json:"if_hash,omitempty" jsonschema:"The content_hash of an earlier result with the same options. If it is still the same, the answer is unchanged and has no content. Not for a crawl"`
+	// These go to the site, which may then answer that nothing is new.
+	ETag         string `json:"etag,omitempty" jsonschema:"The etag of an earlier result. If the site says that it is still the same, the answer is unchanged and has no content. Not for a crawl or a browser"`
+	LastModified string `json:"last_modified,omitempty" jsonschema:"The last_modified of an earlier result. It works like etag"`
 }
 
 // NewRequest returns a request with the default options.
@@ -127,6 +133,7 @@ type CrawlRequest struct {
 	Include           []string `json:"include,omitempty" jsonschema:"Only follow addresses that match one of these. A star stands for anything, as in /blog/*"`
 	Exclude           []string `json:"exclude,omitempty" jsonschema:"Do not follow addresses that match one of these"`
 	IncludeSubdomains bool     `json:"include_subdomains,omitempty" jsonschema:"Also follow links to subdomains"`
+	IncludePDFs       bool     `json:"include_pdfs,omitempty" jsonschema:"Also read PDF files"`
 }
 
 // NewCrawlRequest returns a crawl with the default options.
@@ -234,6 +241,15 @@ func (o Options) validate() error {
 	return nil
 }
 
+// hashKey is what the content depends on besides the page. A content_hash that was made with other options
+// is never the same.
+func (o Options) hashKey() string {
+	o.Formats = slices.Compact(slices.Sorted(slices.Values(o.Formats)))
+	o.Expect, o.Headers, o.RespectRobots, o.TimeoutMS, o.MaxAgeMS = Expect{}, nil, false, 0, 0
+	key, _ := json.Marshal(o)
+	return "1 " + string(key)
+}
+
 func (o Options) wants(f Format) bool { return slices.Contains(o.Formats, f) }
 
 func (o Options) needsBrowser() bool {
@@ -260,7 +276,33 @@ func (r Request) Validate() error {
 	if r.URL == "" {
 		return bad("url is missing")
 	}
-	return r.validate()
+	if err := r.validate(); err != nil {
+		return err
+	}
+	if r.ETag != "" || r.LastModified != "" {
+		if r.needsBrowser() || r.Render == Always || r.Engine == Blood || r.Engine == Chromium {
+			return bad("etag and last_modified are for a plain read, and this one needs a browser")
+		}
+		if err := fetch.CheckHeaders(r.conditions()); err != nil {
+			return bad("etag and last_modified: %v", err)
+		}
+	}
+	return nil
+}
+
+// conditions are the caller's headers, and those that ask the site for a page only if it is new.
+func (r Request) conditions() map[string]string {
+	headers := map[string]string{}
+	for name, value := range r.Headers {
+		headers[http.CanonicalHeaderKey(name)] = value
+	}
+	if r.ETag != "" {
+		headers["If-None-Match"] = r.ETag
+	}
+	if r.LastModified != "" {
+		headers["If-Modified-Since"] = r.LastModified
+	}
+	return headers
 }
 
 // Validate checks a batch without reading anything.
@@ -280,6 +322,9 @@ func (r CrawlRequest) Validate() error {
 		return bad("max_depth must not be negative")
 	case len(r.Include)+len(r.Exclude) > 200:
 		return bad("include and exclude can hold 200 patterns together")
+	}
+	if r.IfHash != "" || r.ETag != "" || r.LastModified != "" {
+		return bad("if_hash, etag and last_modified are for one page, and a crawl reads many")
 	}
 	for _, p := range slices.Concat(r.Include, r.Exclude) {
 		if len(p) > crawl.MaxPattern {

@@ -1,10 +1,14 @@
 package worker
 
 import (
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/page"
+	"github.com/piyush-gambhir/scraping-everything/internal/pdf"
 )
 
 // smallestCut is where cutting a page ends. One that is too much in so little text was made to be.
@@ -13,6 +17,9 @@ const smallestCut = 1 << 20
 // work is do for a page of any size. If it is too much, the page is cut in half and tried again,
 // because the start of a long page is worth more than an error.
 func work(job *Job, source string) *Answer {
+	if job.PDF {
+		return workPDF(job, source)
+	}
 	cut := false
 	for {
 		answer := do(job, source)
@@ -26,6 +33,30 @@ func work(job *Job, source string) *Answer {
 		}
 		source, cut = Cut(source, len(source)/2)
 	}
+}
+
+// workPDF is work for a PDF file. It becomes a page without menus, and then it is one like any other.
+func workPDF(job *Job, source string) (answer *Answer) {
+	defer func() {
+		if p := recover(); p != nil {
+			answer = &Answer{Panic: fmt.Sprintf("panic: %v", p)}
+		}
+	}()
+	file, err := pdf.Read([]byte(source))
+	if f, ok := errors.AsType[*fault.Error](err); ok {
+		return &Answer{Refusal: f}
+	} else if err != nil {
+		return &Answer{Panic: err.Error()}
+	}
+	asPage := *job
+	asPage.PDF, asPage.MainContent, asPage.EvenShell = false, false, true
+	answer = work(&asPage, file.HTML)
+	answer.Cut = answer.Cut || file.Cut
+	if file.Pictures > 0 && answer.Refusal == nil {
+		answer.Warnings = append(answer.Warnings, page.Warning{
+			Code: page.PagesWithoutText, Message: "some pages of the PDF are only pictures, and we do not read text from those", Count: file.Pictures})
+	}
+	return answer
 }
 
 // Weigh is about how many bytes a value takes, in memory or as JSON, whichever is more. A page can

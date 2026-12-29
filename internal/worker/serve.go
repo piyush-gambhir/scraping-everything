@@ -15,7 +15,7 @@ import (
 const (
 	// hello is the first thing a worker says. It shows that the program on the other end is one, and
 	// speaks the same version.
-	hello = "scrape page worker 3\n"
+	hello = "scrape page worker 5\n"
 	// maxMemory is what the work on one page may take. A real page of 20 MB stays well below it.
 	maxMemory = 1 << 30
 	// memoryExit is the exit code of a worker that took more.
@@ -62,7 +62,15 @@ func serve(in io.Reader, out io.Writer, work func(*Job, string) *Answer) error {
 		late := time.AfterFunc(m.job.Time+time.Second, func() { os.Exit(1) })
 		done := make(chan struct{})
 		go watchMemory(done)
+		before := 0
+		if m.job.PDF {
+			before = debug.SetGCPercent(25) // loading the parser and a long file make much garbage
+		}
 		answer := work(&m.job, string(m.source))
+		if m.job.PDF {
+			debug.SetGCPercent(before)
+			debug.FreeOSMemory() // the process stays for the next one
+		}
 		close(done)
 		if err := send(out, answer, ""); err != nil {
 			return err

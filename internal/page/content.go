@@ -43,6 +43,8 @@ const (
 	PageUnfinished = "page_unfinished"
 	// FramesLeftOut warns that frames of other sites are missing, because we may not read them.
 	FramesLeftOut = "frames_left_out"
+	// PagesWithoutText warns that pages of a PDF are only pictures.
+	PagesWithoutText = "pages_without_text"
 )
 
 // Content cleans the page. It leaves out what visitors do not see. With mainOnly it also leaves out
@@ -288,6 +290,9 @@ func (c *Content) HTML() string {
 
 // Text returns the cleaned page as plain text.
 func (c *Content) Text() string { return plainText(c.root) }
+
+// RoughText is Text with white space as it comes. It is for those who only look at the words.
+func (c *Content) RoughText() string { return roughText(c.root) }
 
 var toMarkdown = converter.NewConverter(converter.WithPlugins(
 	base.NewBasePlugin(),

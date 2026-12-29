@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/page"
 )
 
@@ -83,6 +85,8 @@ type frameCount struct {
 	stuck map[string]bool
 	// out is how many a visitor sees and we did not read, because we may not.
 	out int
+	// lost is true when one is missing that may be there the next time.
+	lost bool
 }
 
 // asked is what became of the frames of other sites, by their ids. The mutex of the tab guards it.
@@ -91,6 +95,7 @@ type asked struct {
 	sites   map[string]*askedSite
 	loaded  int
 	waiting int
+	late    bool // one did not get its turn, or its site could not be asked
 }
 
 type askedSite struct {
@@ -126,14 +131,28 @@ func (t *tab) askForFrame(frame, site string) bool {
 	return true
 }
 
-func (t *tab) answerForFrame(frame string, ok bool) {
+func (t *tab) answerForFrame(frame string, err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.asked.waiting--
 	t.changed = time.Now()
-	if ok {
+	if err == nil {
 		delete(t.asked.refused, frame)
+		return
 	}
+	// The next time, it will still not be allowed, and a name that does not exist will hardly do so.
+	dns, _ := errors.AsType[*net.DNSError](err)
+	code := fault.From(err, fault.Internal).Code
+	if code != fault.RobotsDisallowed && code != fault.AddressNotAllowed && !(dns != nil && dns.IsNotFound) {
+		t.asked.late = true
+	}
+}
+
+// framesLate reports whether a frame is missing that may be there the next time.
+func (t *tab) framesLate() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.asked.late || t.asked.waiting > 0
 }
 
 // framesAsked is how many frames wait for their turn.
@@ -241,11 +260,12 @@ func (t *tab) fillFrames(ctx context.Context, d *document, session, frame string
 			inner, err := t.frame(ctx, c, u.Host)
 			if err != nil {
 				d.Truncated = d.Truncated || errors.Is(err, context.DeadlineExceeded)
+				t.frames.lost = true
 				continue // or it has just gone, or crashed
 			}
 			t.fillFrames(ctx, inner, c.session, c.id, depth+1)
 			if !inner.Marked {
-				d.Truncated = true // nobody knows what is hidden in it
+				d.Truncated, t.frames.lost = true, true // nobody knows what is hidden in it
 				continue
 			}
 			d.Truncated = d.Truncated || inner.Truncated

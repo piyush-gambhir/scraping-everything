@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -23,12 +24,18 @@ const (
 	// ordinary is what a worker takes for nearly every page. Such a page waits for no other, and its worker is used
 	// again. One that took more keeps the memory, so it is ended.
 	ordinary = 64 << 20
+	// pdfMemory is what one takes for a PDF file, whatever its length says. Loading the parser takes 390 MB for a
+	// second, and the longest files that we read take as much.
+	pdfMemory = 448 << 20
 )
 
 // need is about how much memory the work on a page takes: some for the program, and then nearly all of it
 // for the parts of the page and less for its length. It was measured with pages of links, tables, prose and
 // scripts, and with real ones, and is meant to be too much rather than too little.
-func need(source string) int64 {
+func (job *Job) need(source string) int64 {
+	if job.PDF {
+		return pdfMemory
+	}
 	return min(24<<20+1536*int64(strings.Count(source, "<"))+24*int64(len(source)), maxMemory)
 }
 
@@ -44,6 +51,10 @@ type Pool struct {
 	mu       sync.Mutex
 	idle     []*process
 	starting bool
+	// readers wait as well, but only for PDF files. They have the parser loaded, which takes a second and stays
+	// in their memory. keepReaders is how many of them may wait.
+	readers     []*process
+	keepReaders int
 }
 
 // NewPool makes a pool of processes that run the command, and starts the first. It keeps some for
@@ -51,7 +62,11 @@ type Pool struct {
 // single page may take if that is more.
 // Without a command the work is done in this process, where nothing can stop it.
 func NewPool(command []string, keep int, memory int64) (*Pool, error) {
-	p := &Pool{command: command, keep: max(1, keep), memory: places.New(max(memory, maxMemory))}
+	memory = max(memory, maxMemory)
+	p := &Pool{command: command, keep: max(1, keep), memory: places.New(memory)}
+	// It takes at least so many reads to use up the memory. Those are not at work on ordinary pages then, so there is
+	// room for as many that wait.
+	p.keepReaders = int((memory + maxMemory - 1) / maxMemory)
 	p.ctx, p.stop = context.WithCancel(context.Background())
 	if len(command) > 0 {
 		if _, err := exec.LookPath(command[0]); err != nil {
@@ -68,15 +83,16 @@ func (p *Pool) Close() {
 	p.starts.Wait()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for _, w := range p.idle {
+	for _, w := range slices.Concat(p.idle, p.readers) {
 		w.kill()
 	}
-	p.idle = nil
+	p.idle, p.readers = nil, nil
 }
 
 // Do does the job on a page, and stops when the context ends. who shares the memory with others.
 func (p *Pool) Do(ctx context.Context, who any, job *Job, source string) (*Answer, error) {
-	if n := need(source); n > ordinary {
+	n := job.need(source)
+	if n > ordinary {
 		share, err := p.memory.Enter(ctx, who, n)
 		if err != nil {
 			return nil, err
@@ -94,7 +110,7 @@ func (p *Pool) Do(ctx context.Context, who any, job *Job, source string) (*Answe
 	defer cancel()
 	defer context.AfterFunc(p.ctx, cancel)()
 
-	w, used, err := p.take(ctx)
+	w, used, err := p.take(ctx, job.PDF)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +124,7 @@ func (p *Pool) Do(ctx context.Context, who any, job *Job, source string) (*Answe
 	if err != nil {
 		return nil, err
 	}
-	p.release(w, need(source) <= ordinary)
+	p.release(w, job.PDF || n <= ordinary)
 	return answer.check()
 }
 
@@ -119,9 +135,11 @@ func (a *Answer) check() (*Answer, error) {
 	return a, nil
 }
 
-func (p *Pool) take(ctx context.Context) (w *process, used bool, err error) {
+func (p *Pool) take(ctx context.Context, pdf bool) (w *process, used bool, err error) {
 	p.mu.Lock()
-	if n := len(p.idle); n > 0 {
+	if n := len(p.readers); pdf && n > 0 {
+		w, p.readers = p.readers[n-1], p.readers[:n-1]
+	} else if n := len(p.idle); n > 0 {
 		w, p.idle = p.idle[n-1], p.idle[:n-1]
 	}
 	empty := len(p.idle) == 0
@@ -138,9 +156,13 @@ func (p *Pool) take(ctx context.Context) (w *process, used bool, err error) {
 
 func (p *Pool) release(w *process, reuse bool) {
 	p.mu.Lock()
-	reuse = reuse && len(p.idle) < p.keep && p.ctx.Err() == nil
+	list, keep := &p.idle, p.keep
+	if w.reader {
+		list, keep = &p.readers, p.keepReaders
+	}
+	reuse = reuse && len(*list) < keep && p.ctx.Err() == nil
 	if reuse {
-		p.idle = append(p.idle, w)
+		*list = append(*list, w)
 	}
 	p.mu.Unlock()
 	if !reuse {
@@ -173,6 +195,7 @@ type process struct {
 	out    io.ReadCloser
 	stderr *head
 	end    sync.Once
+	reader bool // it has the parser for PDF files loaded
 }
 
 func (p *Pool) start(ctx context.Context) (*process, error) {
@@ -213,6 +236,7 @@ func (p *Pool) start(ctx context.Context) (*process, error) {
 // do gives the worker one job. After an error the worker is gone.
 func (w *process) do(ctx context.Context, job *Job, source string) (*Answer, error) {
 	stop := context.AfterFunc(ctx, w.kill)
+	w.reader = w.reader || job.PDF
 	answer, limit := &Answer{}, int64(maxAnswer)
 	if job.MaxAnswer > 0 {
 		limit = int64(job.MaxAnswer) + 64<<10 // for the names around the content

@@ -74,6 +74,8 @@ type Response struct {
 	// Screenshot is a PNG in base64.
 	Screenshot string
 	Truncated  bool
+	// Partial is true when something is missing or uncertain that may be there the next time.
+	Partial bool
 	// Stuck is true when the page's scripts had to be stopped.
 	Stuck bool
 }
@@ -112,6 +114,7 @@ func (p *Pool) Read(ctx context.Context, r Request) (resp *Response, bytes int64
 		return nil, way.Bytes(), t.explain(err)
 	}
 	resp.Truncated = resp.Truncated || way.Full()
+	resp.Partial = resp.Partial || way.Full()
 	return resp, way.Bytes(), nil
 }
 
@@ -390,7 +393,7 @@ func (t *tab) paused(session string, params json.RawMessage) {
 			ctx, cancel := context.WithTimeout(t.ctx, frameWait)
 			defer cancel()
 			err := t.request.OnFrame(ctx, u)
-			t.answerForFrame(e.FrameID, err == nil)
+			t.answerForFrame(e.FrameID, err)
 			if err != nil {
 				t.pipe.send(session, "Fetch.failRequest", object{"requestId": e.RequestID, "errorReason": "AccessDenied"}, nil)
 				return
@@ -963,6 +966,7 @@ func (t *tab) take() (*Response, error) {
 		resp.Warnings = append(resp.Warnings, page.Warning{Code: page.FramesLeftOut, Message: "frames of other sites were left out, because their robots.txt does not allow them, there were too many, or their turn did not come in time", Count: t.frames.out})
 	}
 	resp.HTML, resp.Truncated = d.HTML, d.Truncated
+	resp.Partial = unfinished || t.stuck || !d.Marked || t.frames.lost || ctx.Err() != nil || t.framesLate()
 	if d.Marked {
 		resp.Mark = t.mark
 	} else {
