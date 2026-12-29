@@ -41,6 +41,8 @@ type Job struct {
 	Header    http.Header
 	// Marked is true for a page from a browser that has marked what is hidden.
 	Marked bool
+	// PDF is true when the source is a PDF file.
+	PDF bool
 
 	Formats     []string
 	MainContent bool

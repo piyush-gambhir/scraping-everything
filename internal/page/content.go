@@ -37,6 +37,8 @@ const (
 	MainContentFallback = "main_content_fallback"
 	// HiddenTextRemoved warns that the page holds text that visitors do not see.
 	HiddenTextRemoved = "hidden_text_removed"
+	// PagesWithoutText warns that pages of a PDF are only pictures.
+	PagesWithoutText = "pages_without_text"
 )
 
 // Content cleans the page. It leaves out what visitors do not see. With mainOnly it also leaves out

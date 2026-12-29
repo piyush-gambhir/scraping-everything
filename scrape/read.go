@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -72,6 +73,8 @@ type how struct {
 	undelivered *places.Places
 	// links asks for the addresses that the page links to, for a crawl.
 	links bool
+	// noPDF refuses PDF files before they are downloaded.
+	noPDF bool
 	// model asks for the page as a model should see it.
 	model bool
 }
@@ -92,18 +95,19 @@ type document struct {
 	header      http.Header
 	source      string
 	html        bool // and not plain text or JSON
+	pdf         bool // source is the file, and answer what is in it
 	marked      bool // by a browser: what is hidden
 	truncated   bool
 	screenshot  string
 	// missing is what the caller expects and the document lacks.
 	missing []string
-	// answer is what the page holds, if it is HTML.
+	// answer is what the page holds, if it is HTML or a PDF.
 	answer *worker.Answer
 }
 
 // score says how much there is to read, and how much there is at all. It compares two versions of one page.
 func (d *document) score() (seen, all int) {
-	if !d.html {
+	if d.answer == nil {
 		return len(d.source), len(d.source)
 	}
 	seen = d.answer.Characters + 20*d.answer.Links
@@ -113,7 +117,7 @@ func (d *document) score() (seen, all int) {
 func (d *document) shell() bool { return d.html && d.answer.Shell }
 
 // wanting reports whether a browser is likely to bring something that is not here.
-func (d *document) wanting() bool { return d.shell() || len(d.missing) > 0 }
+func (d *document) wanting() bool { return !d.pdf && (d.shell() || len(d.missing) > 0) }
 
 // betterThan compares two versions of one page. The first thing that counts is what the caller expects.
 func (d *document) betterThan(other *document) bool {
@@ -130,7 +134,7 @@ func (d *document) betterThan(other *document) bool {
 }
 
 func (d *document) empty() bool {
-	return d.html && d.answer.Characters == 0 && d.answer.Images == 0 && d.screenshot == ""
+	return d.answer != nil && d.answer.Characters == 0 && d.answer.Images == 0 && d.screenshot == ""
 }
 
 // read reads one page. The request must be valid. The result takes memory until it is delivered.
@@ -584,7 +588,20 @@ func (r *reading) try(ctx context.Context, engine Engine, route egress.Route, mo
 // inspect checks that the document is the page and not a refusal. If it is a page to keep, it also
 // takes the content, so that a page is parsed once.
 func (r *reading) inspect(ctx context.Context, d *document) error {
-	if d.html = isHTML(d.contentType); d.html {
+	d.html, d.pdf = isHTML(d.contentType), d.contentType == pdfType
+	if d.pdf {
+		if refusal := detect.Refusal(r.url, d.url, d.status, d.header, nil); refusal != nil {
+			return refusal
+		}
+		if r.how.noPDF {
+			return noPDF()
+		}
+		if d.truncated {
+			// The list of what is in it comes last.
+			return fault.New(fault.TooLarge, "the PDF is larger than max_bytes, or came only in part")
+		}
+	}
+	if d.html || d.pdf {
 		var err error
 		if d.answer, err = r.s.workers.Do(ctx, r.job(d), d.source); err != nil {
 			return err
@@ -610,7 +627,7 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 
 func (r *reading) job(d *document) *worker.Job {
 	job := &worker.Job{
-		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Marked: d.marked,
+		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Marked: d.marked, PDF: d.pdf,
 		MainContent: r.req.MainContent, Selectors: r.req.Selectors, Follow: r.how.links,
 		Contains: r.req.Expect.Contains, Has: r.req.Expect.Selectors,
 	}
@@ -621,7 +638,7 @@ func (r *reading) job(d *document) *worker.Job {
 		job.ForModel = llm.MaxPage
 	}
 	job.MaxAnswer = r.req.maxAnswer()
-	if r.req.wants(RawHTML) {
+	if r.req.wants(RawHTML) && !d.pdf {
 		job.MaxAnswer = max(1, job.MaxAnswer-worker.Weigh(d.source))
 	}
 	return job
@@ -629,7 +646,7 @@ func (r *reading) job(d *document) *worker.Job {
 
 func (r *reading) download(ctx context.Context, route egress.Route) (*document, int64, error) {
 	resp, err := r.s.get(ctx, fetch.Request{
-		URL: r.url, Headers: r.req.Headers, MaxBytes: r.req.MaxBytes, Route: route, Accept: accept,
+		URL: r.url, Headers: r.req.Headers, MaxBytes: r.req.MaxBytes, Route: route, Accept: r.accept,
 		OnRedirect: func(ctx context.Context, to *url.URL) error { return r.follow(ctx, to, route) },
 	})
 	if resp == nil {
@@ -639,7 +656,9 @@ func (r *reading) download(ctx context.Context, route egress.Route) (*document, 
 		url: resp.URL, status: resp.Status, header: resp.Header, truncated: resp.Truncated,
 		contentType: mediaType(resp.Header.Get("Content-Type"), resp.Body),
 	}
-	if err == nil {
+	if err == nil && doc.contentType == pdfType {
+		doc.source = string(resp.Body)
+	} else if err == nil {
 		// In UTF-8, a page is up to twice as long as in other alphabets' own encodings. Nonsense gets longer.
 		var cut bool
 		doc.source, cut = worker.Cut(resp.Text(), 2*int(r.req.MaxBytes))
@@ -688,7 +707,7 @@ func mediaType(header string, body []byte) string {
 	named, params, _ := mime.ParseMediaType(header)
 	found, _, _ := mime.ParseMediaType(http.DetectContentType(body))
 	switch {
-	case !strings.Contains(named, "/"):
+	case !strings.Contains(named, "/"), found == pdfType && named != pdfType:
 		return found
 	case accept(named) != nil || accept(found) == nil:
 		return named
@@ -698,9 +717,29 @@ func mediaType(header string, body []byte) string {
 	return found
 }
 
+const pdfType = "application/pdf"
+
 func isHTML(media string) bool { return media == "text/html" || media == "application/xhtml+xml" }
 
-// accept refuses files before they are downloaded. An unnamed type is looked at later.
+// accept refuses files before they are downloaded. Many servers do not know the type of a PDF, so its name
+// counts too.
+func (r *reading) accept(at *url.URL, contentType string) error {
+	media, _, _ := mime.ParseMediaType(contentType)
+	unknown := media == "application/octet-stream" || media == "binary/octet-stream"
+	switch {
+	case media != pdfType && !(unknown && strings.EqualFold(path.Ext(at.Path), ".pdf")):
+		return accept(contentType)
+	case r.how.noPDF:
+		return noPDF()
+	}
+	return nil
+}
+
+func noPDF() error {
+	return fault.New(fault.UnsupportedContent, "a crawl reads PDF files only with include_pdfs")
+}
+
+// accept says which types are text. An unnamed type is looked at later.
 func accept(contentType string) error {
 	media, _, _ := mime.ParseMediaType(contentType)
 	switch {
@@ -719,7 +758,7 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	if d.empty() {
 		return fault.New(fault.EmptyPage, "the page has nothing to read")
 	}
-	if !d.html {
+	if d.answer == nil {
 		if r.fillText(d); r.weight() > r.req.maxAnswer() {
 			r.result = &Result{URL: out.URL, FetchedAt: out.FetchedAt, Warnings: out.Warnings, Attempts: out.Attempts, Usage: out.Usage,
 				FinalURL: out.FinalURL, Status: out.Status, ContentType: out.ContentType, Engine: out.Engine}
@@ -748,8 +787,11 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	}
 	if r.req.wants(RawHTML) {
 		out.RawHTML = &d.source
-		if d.marked {
+		switch {
+		case d.marked:
 			out.RawHTML = new(page.WithoutMarks(d.source))
+		case d.pdf:
+			out.RawHTML = new(string)
 		}
 	}
 	if r.req.wants(Screenshot) {

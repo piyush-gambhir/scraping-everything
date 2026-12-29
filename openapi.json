@@ -3042,6 +3042,10 @@
                   "include_subdomains": {
                     "type": "boolean",
                     "description": "Also follow links to subdomains"
+                  },
+                  "include_pdfs": {
+                    "type": "boolean",
+                    "description": "Also read PDF files"
                   }
                 },
                 "required": [

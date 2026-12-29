@@ -127,6 +127,7 @@ type CrawlRequest struct {
 	Include           []string `json:"include,omitempty" jsonschema:"Only follow addresses that match one of these. A star stands for anything, as in /blog/*"`
 	Exclude           []string `json:"exclude,omitempty" jsonschema:"Do not follow addresses that match one of these"`
 	IncludeSubdomains bool     `json:"include_subdomains,omitempty" jsonschema:"Also follow links to subdomains"`
+	IncludePDFs       bool     `json:"include_pdfs,omitempty" jsonschema:"Also read PDF files"`
 }
 
 // NewCrawlRequest returns a crawl with the default options.

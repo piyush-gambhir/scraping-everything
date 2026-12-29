@@ -62,7 +62,9 @@ func (s *Scraper) Crawl(ctx context.Context, req CrawlRequest, emit func(CrawlRe
 	defer cancel(nil)
 
 	sum := &CrawlSummary{}
-	frontier := crawl.Frontier{Scope: crawl.NewScope(start, req.IncludeSubdomains, req.Include, req.Exclude), MaxDepth: req.MaxDepth}
+	scope := crawl.NewScope(start, req.IncludeSubdomains, req.Include, req.Exclude)
+	scope.PDFs = req.IncludePDFs
+	frontier := crawl.Frontier{Scope: scope, MaxDepth: req.MaxDepth}
 	frontier.Start(start)
 
 	var mu sync.Mutex
@@ -92,7 +94,7 @@ func (s *Scraper) Crawl(ctx context.Context, req CrawlRequest, emit func(CrawlRe
 			if !fetch.SameOrigin(next.URL, home) {
 				one.Headers = nil // they may hold a login for the first page's site
 			}
-			r := s.read(ctx, one, how{patient: true, caller: sum, links: true})
+			r := s.read(ctx, one, how{patient: true, caller: sum, links: true, noPDF: !req.IncludePDFs})
 			defer r.deliver()
 			mu.Lock()
 			defer mu.Unlock()

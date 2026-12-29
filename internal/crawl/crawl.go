@@ -17,6 +17,8 @@ type Scope struct {
 	subdomains bool
 	include    []*regexp.Regexp
 	exclude    []*regexp.Regexp
+	// PDFs is true when links to PDF files are followed too.
+	PDFs bool
 }
 
 // NewScope covers the site of start. With and without "www." is the same site.
@@ -57,7 +59,8 @@ func init() {
 
 // Follow reports whether a crawl should read the address.
 func (s *Scope) Follow(u *url.URL) bool {
-	if !s.Contains(u) || files[strings.ToLower(path.Ext(u.Path))] {
+	ext := strings.ToLower(path.Ext(u.Path))
+	if !s.Contains(u) || files[ext] && !(s.PDFs && ext == ".pdf") {
 		return false
 	}
 	return (len(s.include) == 0 || matches(s.include, u)) && !matches(s.exclude, u)

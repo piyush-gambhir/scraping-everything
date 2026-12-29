@@ -46,10 +46,11 @@ You can send every [scrape option](scrape.md), and these:
 | `include` | A list of patterns. Only follow addresses that match one |
 | `exclude` | A list of patterns. Do not follow addresses that match one |
 | `include_subdomains` | Also follow links to subdomains |
+| `include_pdfs` | Also read PDF files. Default `false` |
 
 In a pattern, `*` stands for anything. `/blog/*` matches every address that starts with `/blog/`. A pattern that starts with `http` is compared with the whole address.
 
-Each page has a `depth`: how many links away from the first page it is. Links to files, such as PDFs and images, are not followed.
+Each page has a `depth`: how many links away from the first page it is. Links to files, such as images and archives, are not followed. PDFs are read if you ask for them.
 
 If you send `headers`, only pages with the same scheme, host and port as the first page get them. A subdomain does not, and neither does the `https` version of a site that you started with `http`.
 

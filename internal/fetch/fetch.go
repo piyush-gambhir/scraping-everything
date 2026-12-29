@@ -49,8 +49,8 @@ type Request struct {
 	Transport http.RoundTripper
 	// OnRedirect may refuse a redirect by returning an error.
 	OnRedirect func(ctx context.Context, to *url.URL) error
-	// Accept decides from the content type whether to download the body. Nil accepts everything.
-	Accept func(contentType string) error
+	// Accept decides from the address and the content type whether to download the body. Nil accepts everything.
+	Accept func(at *url.URL, contentType string) error
 }
 
 // Response is a finished download. Body is decompressed.
@@ -190,7 +190,7 @@ func escape(query string) string {
 func (r Request) read(ctx context.Context, at *url.URL, resp *http.Response) (*Response, error) {
 	out := &Response{URL: at, Status: resp.StatusCode, Header: resp.Header}
 	if r.Accept != nil && resp.StatusCode < 300 {
-		if err := r.Accept(resp.Header.Get("Content-Type")); err != nil {
+		if err := r.Accept(at, resp.Header.Get("Content-Type")); err != nil {
 			return out, err
 		}
 	}

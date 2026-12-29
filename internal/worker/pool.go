@@ -89,7 +89,7 @@ func (p *Pool) Do(ctx context.Context, job *Job, source string) (*Answer, error)
 	if err != nil {
 		return nil, err
 	}
-	p.release(w, len(source) < bigPage)
+	p.release(w, job.PDF || len(source) < bigPage) // one that has read a PDF is quicker with the next
 	return answer.check()
 }
 

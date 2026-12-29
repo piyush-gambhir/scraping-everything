@@ -122,9 +122,11 @@ export interface PageError {
  *
  * - `main_content_fallback`: no part of the page is clearly the main one, so the content is all of it without menus.
  * - `hidden_text_removed`: the page holds text that visitors do not see, which was left out. `count` says how many parts.
+ * - `pages_without_text`: some pages of a PDF are only pictures. `count` says how many.
  */
 export interface Warning {
-  code: "main_content_fallback" | "hidden_text_removed";
+  code:
+    "main_content_fallback" | "hidden_text_removed" | "pages_without_text";
   message: string;
   count?: number;
 }
@@ -295,6 +297,8 @@ export interface CrawlRequest<
   /** Do not follow addresses that match one of these. */
   exclude?: readonly string[];
   include_subdomains?: boolean;
+  /** Also read PDF files. Default `false`. */
+  include_pdfs?: boolean;
 }
 
 export type CrawlItem<F extends readonly Format[] = readonly Format[]> =

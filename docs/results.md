@@ -48,6 +48,7 @@ The page was read, but look at the content before you rely on it.
 | --- | --- |
 | `main_content_fallback` | No part of the page is clearly the main one. The content is the whole page without menus, footers and notices |
 | `hidden_text_removed` | The page holds text that visitors do not see. It was left out, and `count` says how many parts there were. Most pages have some, such as closed menus |
+| `pages_without_text` | Some pages of a PDF are only pictures, such as scans. `count` says how many |
 
 ## A page that could not be read
 
@@ -77,17 +78,17 @@ If `retryable` is true, the same request may work later. If the site said how lo
 | `connect_failed` | The site did not accept a connection |
 | `tls_failed` | The secure connection failed, for example because of a bad certificate |
 | `timeout` | The read took longer than `timeout_ms` |
-| `too_large` | A JSON file is longer than `max_bytes`, so cutting it would break it. Or a short page has more parts, or deeper ones, than any real page |
+| `too_large` | A JSON or PDF file is longer than `max_bytes`, so cutting it would break it. Or a short page has more parts, or deeper ones, than any real page |
 | `too_many_redirects` | The page kept sending the reader on |
 | `http_error` | The site answered with an error, such as 404, or with a redirect that leads nowhere |
 | `blocked` | The site refused the reader |
 | `captcha` | The site asks for a CAPTCHA |
 | `login_required` | The page needs an account, or is a login form |
 | `rate_limited` | The site asks to slow down. This also comes back without asking the site, when it wants a longer pause than the read can wait |
-| `empty_page` | The page has no content |
+| `empty_page` | The page has no content. For a PDF with "no text layer" in the message, it is a scan |
 | `incomplete` | The page lacks something that you [expect](scrape.md#say-what-must-be-there). `missing` says what. This is the only failure that comes with content |
 | `not_found_page` | The site answered 200, but the page says that it was not found, or the site sent the reader to its home page |
-| `unsupported_content` | The address is not a type of page it can read |
+| `unsupported_content` | The address is not a type of page it can read, or a PDF that is broken or locked with a password |
 | `browser_unavailable` | The page needs a browser and none is installed |
 | `browser_failed` | The browser stopped before the page was read |
 | `proxy_unavailable` | A proxy is needed and none is set up |

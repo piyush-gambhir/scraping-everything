@@ -24,6 +24,7 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
     internal/browser/      DevTools driver; Blood Browser and Chromium launchers and pool
     internal/robots/ internal/sitemap/ internal/pace/
     internal/page/         HTML to content
+    internal/pdf/          PDF files to HTML
     internal/detect/       "needs a browser" and "blocked" decisions
     internal/worker/       the work on a page, in a child process that can be stopped
     internal/crawl/ internal/llm/ internal/server/ internal/mcp/
@@ -38,7 +39,7 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
 Add an internal package only when it has a job. Prefer the standard library, then the listed
 dependencies: goquery, html-to-markdown v2, go-readability v2, the official MCP Go SDK and its JSON Schema
 package, aws-lambda-go, the official Anthropic and OpenAI Go SDKs, brotli and zstd decoders,
-golang.org/x/net. The browsers need so few DevTools commands that the driver is our own. So is the
+go-pdfium with wazero, golang.org/x/net. The browsers need so few DevTools commands that the driver is our own. So is the
 robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26` is not `&`.
 
 ## How a page is read (`render: auto`)
@@ -56,7 +57,7 @@ robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26
    CAPTCHA pages never trigger a proxy.
 
 A file whose type is missing or makes no sense is what its first bytes say. One that calls itself a text, and
-begins like a PDF, an archive or another binary file, is `unsupported_content`.
+begins like an archive or another binary file, is `unsupported_content`. One that begins like a PDF is read as a [PDF](#pdf-files).
 
 The plain download copes with what real servers do, as browsers do: cookies set on a redirect, a `Content-Encoding`
 that is wrong, unknown or a character set, `deflate` that nobody asked for, and a character set that the page names late or not at all. A
@@ -145,6 +146,31 @@ started with the argument `worker`. That is what makes `timeout_ms` and cancella
   `Config.Worker` names the command, for example `{"/usr/local/bin/scrape", "worker"}`. Without it
   the work is done in the host's process: the limits on the work still count, but a page that is slow in a
   way we did not think of can go on after its time is up, and its memory is not limited. `New` logs a warning then.
+
+## PDF files
+
+A PDF with text in it is read like a page, by plain HTTP. It is known by its type, by its first bytes, or by a name that ends in `.pdf`
+when the server only says `application/octet-stream`. A browser does not open one: with `render: always`, `wait_for`, `scroll`,
+a screenshot or a browser as `engine`, it is `unsupported_content`. A crawl reads PDFs only with `include_pdfs`.
+
+- **What comes back.** The file becomes simple HTML, and `markdown`, `text`, `html`, `tables`, `selectors`, `expect` and what a model gets are
+  made from that. Pages come in order, with a rule between them in `markdown` and `html`. `main_content` changes nothing. `metadata` has the title and author that the file
+  names, `links` and `images` are empty, and so is `raw_html`.
+- **Lines, tables, headings.** A PDF only says where each character stands. Rows with cells below each other are a table,
+  larger type is a heading, and a price that stands alone belongs to the text on its left at the same height. That is a guess, and can be wrong on a
+  page with a free layout. Characters that the file does not name come out as `\uFFFD`.
+- **No text.** A scan is `empty_page`, and the message says "no text layer". There is no OCR. If only some pages are pictures, the warning
+  `pages_without_text` counts them. What people have filled in in a form is not read.
+- **Limits.** `max_bytes` holds for the file, and one that is longer or came only in part is `too_large`, because the list of what is in it comes last. The first
+  300 pages and 2,000,000 characters are read, and the rest is `truncated`. A file that is broken or locked with a password is `unsupported_content`.
+- **Where.** The parser runs in the worker below, under its limits on time and memory, and may take 256 MB of that for itself.
+
+The parser is PDFium, the one in Chrome, as WebAssembly: go-pdfium (MIT) on wazero (Apache-2.0). It has no files, network or clock,
+gets fresh memory for each file, and cannot touch the program's own. On 29 December 2026 it was compared with ledongthuc/pdf (BSD-3-Clause), which is
+smaller and starts at once, on 27 public files ([numbers](../bench/results/pdf-2026-12-29.md)). Of the 20 with text, ledongthuc/pdf gave no text or
+the wrong letters for six without an error, among them all three in Arabic, and it never came back from one broken file. PDFium found at least
+96% of the words in all but one, whose letters are set apart, which our own code repairs. The price is 11 MB more program, and about a second and 390 MB when a worker
+reads its first PDF. After that it keeps 60 MB, and most files take less than 0.2 seconds.
 
 ## Main content
 
@@ -250,7 +276,7 @@ images do. They pin its version with a SHA-256, and the program works without it
 | `headers` | none | Extra request headers for the page's own origin. In a crawl they go to the first page's origin only, and in a batch to every address in the list. Hop-by-hop, Host, User-Agent and proxy headers are refused |
 | `respect_robots` | `true` | Turn off only for sites you own |
 | `timeout_ms` | `30000` | 1000 to 120000, for the whole read. In a crawl or batch it starts when the page's turn comes |
-| `max_bytes` | `5000000` | Up to 20000000 per page. A longer page is cut and marked `truncated`, and so is one with more parts than we take on; longer JSON is `too_large` |
+| `max_bytes` | `5000000` | Up to 20000000 per page. A longer page is cut and marked `truncated`, and so is one with more parts than we take on; longer JSON or a longer PDF is `too_large` |
 | `max_age_ms` | `0` | Accept an in-memory copy up to this old |
 
 ## Result
@@ -279,6 +305,7 @@ Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `i
 | --- | --- |
 | `main_content_fallback` | No part of the page is clearly the main one, so the content is all of it without menus, footers and notices |
 | `hidden_text_removed` | The page holds text that visitors do not see. `count` is how many parts were left out |
+| `pages_without_text` | Some pages of a PDF are only pictures. `count` is how many |
 
 An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error codes are `invalid_url`, `address_not_allowed`, `robots_disallowed`, `robots_unavailable`,
 `dns_failed`, `connect_failed`, `tls_failed`, `timeout`, `too_large`, `too_many_redirects`,
@@ -297,7 +324,7 @@ An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error code
 | --- | --- |
 | `POST /v1/extract` | A scrape request plus `schema` (JSON Schema), optional `instructions`, `provider`, `model`. The default of `main_content` is `false` here, because phone numbers, addresses and opening hours are often in the footer. Returns `ok`, `data`, `valid`, `problems`, `page`, `usage` (`provider`, `model`, `input_tokens`, `output_tokens`) and `error`. `data` is null unless it matches the schema |
 | `POST /v1/map` | `url`, `limit`, `search`, `include_subdomains`. Lists a site's addresses from robots.txt, sitemaps and the home page. Returns `ok`, `url`, `urls`, `truncated` and `error` |
-| `POST /v1/crawl` | A scrape request plus `limit`, `max_depth`, `include`, `exclude`, `include_subdomains`. Streams one JSON result per line, each with its `depth` (links away from the first page), then a summary line |
+| `POST /v1/crawl` | A scrape request plus `limit`, `max_depth`, `include`, `exclude`, `include_subdomains`, `include_pdfs`. Streams one JSON result per line, each with its `depth` (links away from the first page), then a summary line |
 | `POST /v1/batch` | `urls` (up to 1000) plus scrape options. Streams results per line as they finish, each with its `index` |
 | `GET /healthz` `GET /readyz` `GET /metrics` `GET /openapi.json` | Operations |
 

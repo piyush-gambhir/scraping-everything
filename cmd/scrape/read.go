@@ -277,6 +277,7 @@ func crawl(ctx context.Context, args []string) error {
 	f.Func("include", "only follow paths that match this `pattern`, as in '/blog/*'. May be repeated", list(&req.Include))
 	f.Func("exclude", "do not follow paths that match this `pattern`. May be repeated", list(&req.Exclude))
 	f.BoolVar(&req.IncludeSubdomains, "include-subdomains", false, "also follow links to subdomains")
+	f.BoolVar(&req.IncludePDFs, "include-pdfs", false, "also read PDF files")
 	if req.URL, err = parseURL(f, args); err != nil {
 		return err
 	}

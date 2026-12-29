@@ -69,6 +69,7 @@ scrape batch < addresses.txt
 | --- | --- | --- |
 | `--limit N` | `map`, `crawl` | The most addresses to list (default 1000), or pages to read (default 50) |
 | `--include-subdomains` | `map`, `crawl` | Also use subdomains |
+| `--include-pdfs` | `crawl` | Also read PDF files |
 | `--search WORDS` | `map` | Only addresses that contain all these words |
 | `--json` | `map` | Print the whole result |
 | `--max-depth N` | `crawl` | How many links away from the first page to go (default 3) |
