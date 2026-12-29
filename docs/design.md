@@ -137,6 +137,10 @@ Visitors see the parts of a page as one, so we return them as one.
   it. One waits up to 5 seconds for that, and at most 5 frames of one other site are loaded, with 15 pages in all. What we may not read is left out, with the warning
   `frames_left_out`, and the page itself is read all the same. Scripts, styles and data are parts of the page, as in any browser, and have no robots.txt.
 
+With `frames: false`, nothing in a frame counts, in plain reads and in a browser, for a caller that wants only what the page says itself. No
+warning says so. A browser loads frames with an address only for a screenshot then, a frame is no reason to open one, and `raw_html` keeps the frames as the page
+has them. `content_hash` is another one than with frames.
+
 The rules on hidden text hold in both, and links are resolved against the frame's own address. All parts together stay
 within `max_bytes`, and at most 100 frames of a page are looked at. One gets 2 seconds to answer, and all together 6, because a script in
 it may never end. A frame that does not fit, load or answer is left out, and the page is `truncated`. A page from a browser that may have more
@@ -313,6 +317,7 @@ images do. They pin its version with a SHA-256, and the program works without it
 | `url` | required | Page address |
 | `formats` | `["markdown","metadata"]` | `markdown`, `text`, `html` (cleaned), `raw_html`, `links`, `images`, `metadata`, `structured_data`, `forms`, `tables`, `screenshot` |
 | `main_content` | `true`, for extract `false` | Leave out menus, footers and cookie notices from `markdown`, `text` and `html` |
+| `frames` | `true` | `false` leaves what is in frames out of everything but `raw_html` and `screenshot`: [components and frames](#components-and-frames) |
 | `selectors` | none | Map of name to CSS selector; returns the matching texts |
 | `expect` | none | `contains`: texts that a visitor must see. `selectors`: CSS selectors that must match an element with visible content. Up to 100 together. If one is still missing after the last engine, the error is `incomplete`, `error.missing` lists them, and the content is there all the same |
 | `render` | `auto` | `auto`, `never`, `always` |

@@ -102,6 +102,16 @@ func Parse(source string, at *url.URL) (*Page, error) { return ParseRendered(sou
 
 // ParseRendered is Parse for a page from a browser that wrote its marks into it.
 func ParseRendered(source string, at *url.URL, mark Mark) (*Page, error) {
+	return parsePage(source, at, mark, 0)
+}
+
+// ParseWithoutFrames is ParseRendered for a page of which nobody wants what is in its frames.
+func ParseWithoutFrames(source string, at *url.URL, mark Mark) (*Page, error) {
+	return parsePage(source, at, mark, MaxFrameDepth)
+}
+
+// parsePage opens frames up to MaxFrameDepth, counted from depth.
+func parsePage(source string, at *url.URL, mark Mark, depth int) (*Page, error) {
 	parts := composer{mark: mark}
 	root, err := parts.parse(source)
 	if err != nil {
@@ -116,7 +126,7 @@ func ParseRendered(source string, at *url.URL, mark Mark) (*Page, error) {
 			p.base = base
 		}
 	}
-	if err := parts.compose(root, p.base, 0); err != nil {
+	if err := parts.compose(root, p.base, depth); err != nil {
 		return nil, err
 	}
 	p.Truncated = parts.cut

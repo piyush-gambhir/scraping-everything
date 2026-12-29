@@ -55,6 +55,8 @@ type Request struct {
 	WaitFor    string
 	Scroll     bool
 	Screenshot bool
+	// NoFrames leaves out what is in frames. They are only loaded for a screenshot.
+	NoFrames bool
 	// OnNavigate may refuse an address that the page goes on to, by returning an error.
 	OnNavigate func(ctx context.Context, to *url.URL) error
 	// OnFrame is the same for the address of a frame of another site. It may wait for that site's turn.
@@ -384,7 +386,7 @@ func (t *tab) paused(session string, params json.RawMessage) {
 	}
 	u, err := url.Parse(e.Request.URL)
 	inner := e.ResourceType == "Document" && e.FrameID != t.targetID
-	if err != nil || !t.wants(u, e.ResourceType) || inner && !t.request.Screenshot && !page.OwnFrame(t.current(), u, "") {
+	if err != nil || !t.wants(u, e.ResourceType) || inner && !t.request.Screenshot && (t.request.NoFrames || !page.OwnFrame(t.current(), u, "")) {
 		t.pipe.send(session, "Fetch.failRequest", object{"requestId": e.RequestID, "errorReason": "BlockedByClient"}, nil)
 		return
 	}
@@ -822,6 +824,7 @@ var findHidden = `const read = (type, name) => { const get = Object.getOwnProper
 		return given.length ? given : nodes(e);
 	};
 	const addFrame = e => {
+		if (noFrames) return;
 		const box = Element.prototype.getBoundingClientRect.call(e);
 		if (box.width < 50 || box.height < 30 || box.right <= 0 || !Element.prototype.checkVisibility.call(e, {checkOpacity: true, checkVisibilityCSS: true})) return;
 		if (frames.length >= frameLimit) { framesCut = true; return }
@@ -960,7 +963,7 @@ func (t *tab) snapshot(ctx context.Context, session, frame string) (*document, e
 	limit, _ := json.Marshal(t.request.MaxBytes)
 	var d document
 	world, err := t.evaluateIn(ctx, session, frame, `const mark = "`+string(t.mark)+`", e = doc("documentElement"), max = `+string(limit)+`;
-		const frameLimit = `+strconv.Itoa(maxFrames-t.frames.marked)+`;
+		const noFrames = `+strconv.FormatBool(t.request.NoFrames)+`, frameLimit = `+strconv.Itoa(maxFrames-t.frames.marked)+`;
 		let h = "", marked = false, seen = [], names = [], framesCut = false;
 		try {
 			`+findHidden+copyPage+`
@@ -1007,8 +1010,9 @@ func (t *tab) take() (*Response, error) {
 		resp.Warnings = append(resp.Warnings, page.Warning{Code: page.FramesLeftOut, Message: "frames of other sites were left out, because their robots.txt does not allow them, there were too many, or their turn did not come in time", Count: t.frames.out})
 	}
 	resp.HTML, resp.Truncated = d.HTML, d.Truncated
-	resp.Partial = unfinished || t.stuck || !d.Marked || t.frames.lost || ctx.Err() != nil || t.framesLate()
-	if t.frames.lost || ctx.Err() != nil || t.framesLate() && t.frames.out == 0 {
+	late := !t.request.NoFrames && t.framesLate()
+	resp.Partial = unfinished || t.stuck || !d.Marked || t.frames.lost || ctx.Err() != nil || late
+	if t.frames.lost || ctx.Err() != nil || late && t.frames.out == 0 {
 		// Nothing else says so, for example about a frame that nobody sees and whose site could not be asked.
 		resp.Truncated = true
 	}

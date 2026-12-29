@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -291,6 +292,42 @@ func TestSaysThatAFrameIsMissing(t *testing.T) {
 			}
 			if !resp.Partial || !resp.Truncated && len(resp.Warnings) == 0 {
 				t.Errorf("%s: partial %v, truncated %v, warnings %v", attributes, resp.Partial, resp.Truncated, resp.Warnings)
+			}
+		}
+	})
+}
+
+// TestWithoutFrames has a caller that wants only what the page says itself.
+func TestWithoutFrames(t *testing.T) {
+	n := testnet.New(t)
+	var asked atomic.Int32
+	count := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		testnet.Page("no")(w, r)
+	})
+	n.Serve(t, "other.test", count)
+	n.Serve(t, "in.a.example", count)
+	n.Serve(t, "a.example", testnet.Page(`<p>%s</p><iframe src="http://other.test/" width=300 height=200></iframe><iframe src="http://in.a.example/" width=300 height=200></iframe>
+		<iframe srcdoc="<p>no</p>" width=300 height=200></iframe><p>end</p>`, strings.Repeat("Bread. ", 40)))
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		p := newPool(t, 1)
+		for _, screenshot := range []bool{false, true} {
+			asked.Store(0)
+			r := request(n, e, "http://a.example/")
+			r.NoFrames, r.Screenshot = true, screenshot
+			r.OnFrame = func(context.Context, *url.URL) error { return fault.New(fault.RobotsUnavailable, "busy") }
+			resp, _, err := p.Read(timeout(t, 30*time.Second), r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if text, _ := textOf(t, resp); strings.Contains(text, "no") || !strings.HasSuffix(text, "end") {
+				t.Errorf("got %q", text)
+			}
+			if resp.Partial || resp.Truncated || len(resp.Warnings) > 0 || !screenshot && asked.Load() > 0 {
+				t.Errorf("partial %v, truncated %v, warnings %v, %d frames loaded", resp.Partial, resp.Truncated, resp.Warnings, asked.Load())
+			}
+			if raw := resp.Mark.Clean(resp.HTML); !strings.Contains(raw, `src="http://other.test/"`) || !strings.Contains(raw, "srcdoc=") {
+				t.Errorf("the raw page: %s", raw)
 			}
 		}
 	})

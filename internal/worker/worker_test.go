@@ -3,6 +3,7 @@ package worker
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -494,5 +495,22 @@ func TestFrameBudget(t *testing.T) {
 	a := work(&Job{URL: u, Requested: u, Status: 200, Formats: []string{Text}, EvenShell: true}, source)
 	if a.Content == nil || !a.Cut || strings.Count(*a.Content.Text, "one") != 100 || strings.Contains(*a.Content.Text, "last") {
 		t.Errorf("cut %v, characters %d, refusal %v", a.Cut, a.Characters, a.Refusal)
+	}
+}
+
+func TestNoFrames(t *testing.T) {
+	u, _ := url.Parse("https://a.example")
+	const inner = `<title>no</title><h2>no</h2><a href=/no>no</a><img src=/no.png><form action=/no><input name=no></form><table><tr><th>no<th>no<tr><td>no<td>no</table><p itemscope><b itemprop=no>no</b><b itemprop=no2>no</b></p>`
+	source := `<title>Bakery</title><p>` + strings.Repeat("Bread. ", 40) + `</p><iframe srcdoc="` + inner + `"></iframe><iframe src="https://b.example/book" width=600 height=400></iframe>`
+	job := Job{URL: u, Requested: u, Status: 200, Selectors: map[string]string{"b": "b, h2"}, Follow: true, ForModel: 10_000,
+		Formats: []string{Markdown, Text, HTML, Links, Images, Metadata, StructuredData, Forms, Tables}}
+	if a := work(&job, source); !a.Shell {
+		t.Error("a frame is no reason for a browser")
+	}
+	job.NoFrames = true
+	a := work(&job, source)
+	raw, _ := json.Marshal(a)
+	if a.Shell || a.Content == nil || strings.Contains(strings.ReplaceAll(string(raw), "noindex", ""), "no") {
+		t.Errorf("got %s", raw)
 	}
 }

@@ -77,6 +77,7 @@ const (
 type Options struct {
 	Formats       []Format          `json:"formats,omitempty" jsonschema:"What to return"`
 	MainContent   bool              `json:"main_content,omitempty" jsonschema:"Leave out menus, footers and cookie notices from markdown, text and html"`
+	Frames        bool              `json:"frames,omitempty" jsonschema:"Read the pages in frames as parts of the page. If false, nothing in a frame counts, and only raw_html keeps what the page itself holds of it"`
 	Selectors     map[string]string `json:"selectors,omitempty" jsonschema:"Names and CSS selectors. Returns the matching texts"`
 	Expect        Expect            `json:"expect,omitzero" jsonschema:"What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete"`
 	Render        Mode              `json:"render,omitempty" jsonschema:"When to open a browser"`
@@ -101,7 +102,7 @@ type Expect struct {
 // DefaultOptions returns the options that a request without any gets.
 func DefaultOptions() Options {
 	return Options{
-		Formats: []Format{Markdown, MetadataFormat}, MainContent: true, Render: Auto, Engine: AutoEngine, Proxy: Auto,
+		Formats: []Format{Markdown, MetadataFormat}, MainContent: true, Frames: true, Render: Auto, Engine: AutoEngine, Proxy: Auto,
 		RespectRobots: true, TimeoutMS: 30_000, MaxBytes: 5_000_000,
 	}
 }
@@ -252,8 +253,13 @@ func (o Options) validate() error {
 func (o Options) hashKey() string {
 	o.Formats = slices.Compact(slices.Sorted(slices.Values(o.Formats)))
 	o.Expect, o.Headers, o.RespectRobots, o.TimeoutMS, o.MaxAgeMS = Expect{}, nil, false, 0, 0
+	version := "1 "
+	if !o.Frames {
+		version = "1 without frames "
+	}
+	o.Frames = false // so that a hash from before there was a choice still counts
 	key, _ := json.Marshal(o)
-	return "1 " + string(key)
+	return version + string(key)
 }
 
 func (o Options) wants(f Format) bool { return slices.Contains(o.Formats, f) }

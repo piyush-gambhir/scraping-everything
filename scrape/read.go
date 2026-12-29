@@ -719,7 +719,7 @@ func (r *reading) process(ctx context.Context, d *document, evenShell bool) erro
 func (r *reading) job(d *document) *worker.Job {
 	job := &worker.Job{
 		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Mark: d.mark, PDF: d.pdf, Robot: robots.Token(r.s.config.UserAgent),
-		MainContent: r.req.MainContent, Selectors: r.req.Selectors, Follow: r.how.links, HashKey: r.req.hashKey(),
+		MainContent: r.req.MainContent, NoFrames: !r.req.Frames, Selectors: r.req.Selectors, Follow: r.how.links, HashKey: r.req.hashKey(),
 		Contains: r.req.Expect.Contains, Has: r.req.Expect.Selectors,
 	}
 	for _, f := range r.req.Formats {
@@ -772,7 +772,7 @@ func (r *reading) open(ctx context.Context, engine Engine, route egress.Route) (
 	}
 	resp, size, err := r.s.browsers.Read(ctx, browser.Request{
 		Engine: installed, URL: r.url, Caller: r.who, Route: route, Headers: r.req.Headers, MaxBytes: r.req.MaxBytes,
-		WaitFor: r.req.WaitFor, Scroll: r.req.Scroll, Screenshot: r.req.wants(Screenshot),
+		WaitFor: r.req.WaitFor, Scroll: r.req.Scroll, NoFrames: !r.req.Frames, Screenshot: r.req.wants(Screenshot),
 		OnNavigate: func(ctx context.Context, to *url.URL) error { return r.follow(ctx, to, route) },
 		OnFrame:    func(ctx context.Context, to *url.URL) error { return r.frame(ctx, to, route) },
 	})

@@ -185,3 +185,10 @@ func TestZeroDepth(t *testing.T) {
 		args["max_depth"] = 0
 	}
 }
+
+func TestFramesUnlessToldNot(t *testing.T) {
+	no := false
+	if !(scrapeInput{}).request().Frames || (scrapeInput{Frames: &no}).request().Frames {
+		t.Error("frames is not what was asked for")
+	}
+}

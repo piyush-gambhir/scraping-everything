@@ -76,6 +76,7 @@ A scan has no text in it, and gives `empty_page`. A PDF that is longer than `max
 | `url` | required | The page to read |
 | `formats` | `["markdown", "metadata"]` | What to return |
 | `main_content` | `true` | Leave out menus, footers and cookie notices |
+| `frames` | `true` | Read the pages in frames as parts of the page. With `false`, nothing in a frame counts, for example if you want only what a business says itself, and not the booking form of another company in it |
 | `selectors` | none | Names and CSS selectors for exact parts |
 | `expect` | none | Texts and CSS selectors that must be on the page |
 | `render` | `auto` | `auto`, `never` or `always` open a browser |

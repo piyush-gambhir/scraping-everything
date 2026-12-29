@@ -56,6 +56,11 @@ export interface ReadOptions<F extends readonly Format[] = readonly Format[]> {
   formats?: F;
   /** Leave out menus, footers and cookie notices. Default `true`, and `false` for extract. */
   main_content?: boolean;
+  /**
+   * Read the pages in frames as parts of the page. Default `true`. With `false`, nothing in a frame counts, such as a booking
+   * form of another company. `raw_html` keeps what the page itself holds of it.
+   */
+  frames?: boolean;
   /** Names and CSS selectors. Returns the matching texts. */
   selectors?: Record<string, string>;
   /**

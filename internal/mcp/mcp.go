@@ -25,6 +25,7 @@ type scrapeInput struct {
 	URL           string            `json:"url" jsonschema:"Page address"`
 	Formats       []scrape.Format   `json:"formats,omitempty" jsonschema:"What to return. Default: markdown and metadata"`
 	FullPage      bool              `json:"full_page,omitempty" jsonschema:"Keep menus and footers, where contact details and opening hours often are"`
+	Frames        *bool             `json:"frames,omitempty" jsonschema:"Set to false to leave out what is in frames, which can be of another company. Default: true"`
 	Selectors     map[string]string `json:"selectors,omitempty" jsonschema:"Names and CSS selectors. Returns the matching texts"`
 	Render        scrape.Mode       `json:"render,omitempty" jsonschema:"When to open a browser. Default: auto"`
 	WaitFor       string            `json:"wait_for,omitempty" jsonschema:"CSS selector to wait for in a browser"`
@@ -43,6 +44,7 @@ func (in scrapeInput) request() scrape.Request {
 		req.Render = in.Render
 	}
 	req.MainContent = !in.FullPage
+	req.Frames = in.Frames == nil || *in.Frames
 	req.Selectors, req.WaitFor, req.Scroll, req.Country, req.IfHash = in.Selectors, in.WaitFor, in.Scroll, in.Country, in.IfHash
 	return req
 }
@@ -68,6 +70,7 @@ type extractInput struct {
 	URL          string         `json:"url" jsonschema:"Page address"`
 	Schema       map[string]any `json:"schema" jsonschema:"JSON Schema of the data"`
 	Instructions string         `json:"instructions,omitempty" jsonschema:"Extra guidance for the model"`
+	Frames       *bool          `json:"frames,omitempty" jsonschema:"Set to false to leave out what is in frames, which can be of another company. Default: true"`
 	MainContent  bool           `json:"main_content,omitempty" jsonschema:"Leave out menus and footers. That costs less, but contact details and opening hours are often there"`
 }
 
@@ -132,6 +135,7 @@ func New(reader server.Reader, version, provider string) *mcp.Server {
 			func(ctx context.Context, in extractInput) (any, error) {
 				req := scrape.NewExtractRequest(in.URL, in.Schema)
 				req.Provider, req.Instructions, req.MainContent = provider, in.Instructions, in.MainContent
+				req.Frames = in.Frames == nil || *in.Frames
 				// The assistant wants the data, not the page around it.
 				req.Formats = []scrape.Format{scrape.MetadataFormat}
 				result, err := reader.Extract(ctx, req)

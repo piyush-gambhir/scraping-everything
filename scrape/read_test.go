@@ -47,6 +47,19 @@ func TestPDFCachePolicy(t *testing.T) {
 	if cacheKey(r) == key {
 		t.Fatal("cache ignores include_pdfs")
 	}
+	key = cacheKey(r)
+	r.req.Frames = false
+	if cacheKey(r) == key {
+		t.Error("cache ignores frames")
+	}
+}
+
+// TestOldHashes has the options as they were written before frames was one of them.
+func TestOldHashes(t *testing.T) {
+	const before = `1 {"formats":["markdown","metadata"],"main_content":true,"render":"auto","engine":"auto","proxy":"auto","max_bytes":5000000}`
+	if got := DefaultOptions().hashKey(); got != before {
+		t.Errorf("got %s", got)
+	}
 }
 
 func TestBrowserPartialContent(t *testing.T) {

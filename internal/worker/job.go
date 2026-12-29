@@ -47,7 +47,9 @@ type Job struct {
 
 	Formats     []string
 	MainContent bool
-	Selectors   map[string]string
+	// NoFrames leaves out what is in frames, wherever it comes from.
+	NoFrames  bool
+	Selectors map[string]string
 	// The texts and selectors that must be on the page.
 	Contains, Has []string
 	// Follow asks for the addresses that the page links to.
@@ -120,11 +122,18 @@ func do(job *Job, source string) (answer *Answer) {
 			answer = &Answer{Panic: fmt.Sprintf("panic: %v", p)}
 		}
 	}()
-	p, err := page.ParseRendered(source, job.URL, job.Mark)
+	parse := page.ParseRendered
+	if job.NoFrames {
+		parse = page.ParseWithoutFrames
+	}
+	p, err := parse(source, job.URL, job.Mark)
 	if err != nil {
 		return &Answer{Refusal: fault.From(err, fault.Internal)}
 	}
 	shape := p.Shape()
+	if job.NoFrames {
+		shape.Frames = 0 // a browser would bring nothing for them
+	}
 	shell := detect.Shell
 	if job.Mark != "" {
 		shell = detect.Unfinished

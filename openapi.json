@@ -2733,6 +2733,11 @@
                     "description": "Leave out menus, footers and cookie notices from markdown, text and html",
                     "default": true
                   },
+                  "frames": {
+                    "type": "boolean",
+                    "description": "Read the pages in frames as parts of the page. If false, nothing in a frame counts, and only raw_html keeps what the page itself holds of it",
+                    "default": true
+                  },
                   "selectors": {
                     "type": "object",
                     "description": "Names and CSS selectors. Returns the matching texts",
@@ -2972,6 +2977,11 @@
                   "main_content": {
                     "type": "boolean",
                     "description": "Leave out menus, footers and cookie notices from markdown, text and html",
+                    "default": true
+                  },
+                  "frames": {
+                    "type": "boolean",
+                    "description": "Read the pages in frames as parts of the page. If false, nothing in a frame counts, and only raw_html keeps what the page itself holds of it",
                     "default": true
                   },
                   "selectors": {
@@ -3270,6 +3280,11 @@
                   "main_content": {
                     "type": "boolean",
                     "description": "Leave out menus, footers and cookie notices from markdown, text and html"
+                  },
+                  "frames": {
+                    "type": "boolean",
+                    "description": "Read the pages in frames as parts of the page. If false, nothing in a frame counts, and only raw_html keeps what the page itself holds of it",
+                    "default": true
                   },
                   "selectors": {
                     "type": "object",
@@ -3667,6 +3682,11 @@
                   "main_content": {
                     "type": "boolean",
                     "description": "Leave out menus, footers and cookie notices from markdown, text and html",
+                    "default": true
+                  },
+                  "frames": {
+                    "type": "boolean",
+                    "description": "Read the pages in frames as parts of the page. If false, nothing in a frame counts, and only raw_html keeps what the page itself holds of it",
                     "default": true
                   },
                   "selectors": {
