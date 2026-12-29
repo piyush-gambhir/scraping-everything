@@ -91,10 +91,11 @@ type document struct {
 	contentType string
 	header      http.Header
 	source      string
-	html        bool // and not plain text or JSON
-	marked      bool // by a browser: what is hidden
+	html        bool      // and not plain text or JSON
+	mark        page.Mark // what a browser wrote its marks with
 	truncated   bool
 	screenshot  string
+	warnings    []Warning // of the browser
 	// missing is what the caller expects and the document lacks.
 	missing []string
 	// answer is what the page holds, if it is HTML.
@@ -122,7 +123,7 @@ func (d *document) betterThan(other *document) bool {
 	}
 	seen, all := d.score()
 	before, allBefore := other.score()
-	if d.marked && !other.marked {
+	if d.mark != "" && other.mark == "" {
 		// A browser knows what is hidden, and what scripts have changed. It may still have been given less.
 		return all*10 >= allBefore*9 || seen*10 > before*11 || before == 0
 	}
@@ -610,7 +611,7 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 
 func (r *reading) job(d *document) *worker.Job {
 	job := &worker.Job{
-		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Marked: d.marked,
+		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Mark: d.mark,
 		MainContent: r.req.MainContent, Selectors: r.req.Selectors, Follow: r.how.links,
 		Contains: r.req.Expect.Contains, Has: r.req.Expect.Selectors,
 	}
@@ -666,8 +667,8 @@ func (r *reading) open(ctx context.Context, engine Engine, route egress.Route) (
 	}
 	// Whatever the browser opened, it shows it as HTML.
 	return &document{
-		url: resp.URL, status: resp.Status, header: resp.Header, contentType: "text/html", source: resp.HTML, marked: resp.Marked,
-		truncated: resp.Truncated, screenshot: resp.Screenshot,
+		url: resp.URL, status: resp.Status, header: resp.Header, contentType: "text/html", source: resp.HTML, mark: resp.Mark,
+		truncated: resp.Truncated, screenshot: resp.Screenshot, warnings: resp.Warnings,
 	}, size, nil
 }
 
@@ -741,15 +742,15 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	c := d.answer.Content
 	out.Markdown, out.Text, out.HTML, out.Links, out.Images = c.Markdown, c.Text, c.HTML, c.Links, c.Images
 	out.StructuredData, out.Forms, out.Tables, out.Selectors = c.StructuredData, c.Forms, c.Tables, c.Selectors
-	out.Warnings = append(out.Warnings, d.answer.Warnings...)
+	out.Warnings = append(append(out.Warnings, d.answer.Warnings...), d.warnings...)
 	if out.Metadata = c.Metadata; out.Metadata != nil &&
 		strings.Contains(strings.ToLower(strings.Join(d.header.Values("X-Robots-Tag"), ",")), "noindex") {
 		out.Metadata.NoIndex = true
 	}
 	if r.req.wants(RawHTML) {
 		out.RawHTML = &d.source
-		if d.marked {
-			out.RawHTML = new(page.WithoutMarks(d.source))
+		if d.mark != "" {
+			out.RawHTML = new(d.mark.Clean(d.source))
 		}
 	}
 	if r.req.wants(Screenshot) {

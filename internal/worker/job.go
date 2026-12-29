@@ -39,8 +39,8 @@ type Job struct {
 	URL       *url.URL // the address of the page
 	Status    int
 	Header    http.Header
-	// Marked is true for a page from a browser that has marked what is hidden.
-	Marked bool
+	// Mark is what a browser wrote its marks with, if the page comes from one.
+	Mark page.Mark
 
 	Formats     []string
 	MainContent bool
@@ -111,17 +111,13 @@ func do(job *Job, source string) (answer *Answer) {
 			answer = &Answer{Panic: fmt.Sprintf("panic: %v", p)}
 		}
 	}()
-	parse := page.Parse
-	if job.Marked {
-		parse = page.ParseRendered
-	}
-	p, err := parse(source, job.URL)
+	p, err := page.ParseRendered(source, job.URL, job.Mark)
 	if err != nil {
 		return &Answer{Refusal: fault.From(err, fault.Internal)}
 	}
 	shape := p.Shape()
 	shell := detect.Shell
-	if job.Marked {
+	if job.Mark != "" {
 		shell = detect.Unfinished
 	}
 	answer = &Answer{
@@ -210,7 +206,7 @@ func (job *Job) forModel(p *page.Page, body *page.Content, plain string) (text s
 		content = plain
 	}
 	b.WriteString("\n" + content + "\n")
-	if data := p.StructuredData(); len(data) > 0 {
+	if data := p.SeenData(); len(data) > 0 {
 		if raw, err := json.Marshal(data); err == nil && len(raw) <= maxStructuredData {
 			b.WriteString("\nStructured data:\n" + string(raw) + "\n")
 		}

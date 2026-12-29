@@ -114,10 +114,11 @@ Visitors see the parts of a page as one, so we return them as one.
 
 - **Shadow roots.** What is in an open shadow root takes the place that a browser gives it, with the element's own
   children in the slots. A child that no slot takes is not shown, so it does not come out. A plain read does this too for
-  a shadow root that is written in the HTML (`<template shadowrootmode>`), whether it is open or closed. A
+  a shadow root that is written in the HTML (`<template shadowrootmode>`), whether it is open or closed, on an element that can have one. A
   closed one that a script has made is not read. On the pages of `bench/score`, none had any text in it.
 - **Frames.** The page in a frame comes out where the frame is, up to two levels deep. A visitor must see the frame: at
-  least 50 by 30 pixels, and not hidden. A plain read only has the frames whose page is in the HTML (`srcdoc`).
+  least 50 by 30 pixels, and not hidden. A plain read only has the frames whose page is in the HTML (`srcdoc`), without
+  those whose attributes say that they are smaller.
 - **Which frames count.** All frames from the page's own site. Those of others too, unless they are known by their address or name as
   an advert, a counter, a chat, a video or audio player, a map, a consent tool, a CAPTCHA or a payment field. Those are not loaded
   either, unless a screenshot is asked for.
@@ -154,20 +155,33 @@ links, or half of the page. Otherwise go-readability looks for one. Its choice c
 the text outside links, a third of all text and every large table. If not, the content is the whole page without
 menus, footers and notices, with the warning `main_content_fallback`.
 
-Text that visitors do not see never comes out in `markdown`, `text`, `html` or what a model gets, with
-`main_content` on and off. That is text under `hidden`, `aria-hidden`, `display: none`, `visibility: hidden`, zero
-opacity, type of 1 px or less, or a position far off the screen. A browser knows this from the stylesheets and marks
-it before we take the page. A plain read knows only what the HTML itself says. These stay:
+Text that visitors do not see is left out of `markdown`, `text`, `html` and what a model gets, with
+`main_content` on and off. That is text under `hidden`, `aria-hidden`, `display: none`, `visibility: hidden`,
+`content-visibility: hidden`, zero opacity, a scale of zero, type of 1 px or less, a position far off the screen, and a box without
+height or width that cuts off what is in it. A browser knows this from the stylesheets. A plain read knows only what the HTML
+itself says. These stay:
 
 - What a visitor can open: closed tabs, folded answers, tooltips and the other slides of a carousel. They are known by their
-  roles, by a button that names them, or by a class such as `accordion`.
+  roles, by a button that names them, or by a class such as `accordion`. A box without height also stays if a button with
+  `aria-expanded` comes right before it.
 - What waits to fade or slide in: zero opacity together with a transform or transition.
 - In a plain read, a part with the main heading or the `main` element, because it waits for a script.
+- In a page from a browser, what `visibility` hides while it hides the whole `body`, because the page waits for something.
 - In a page from a browser, what stands behind an open dialog. The dialog sets `aria-hidden` on it, and everybody sees it.
 - A short text for screen readers next to an `aria-hidden` one, because shops write prices like that.
 
-Runs of characters without a width and tag characters are taken out everywhere but in `raw_html`. This makes it harder
-to slip a model instructions that nobody sees. It does not stop someone who writes them in plain sight.
+The browser's part of this runs beside the page's scripts, where they cannot reach it, and changes nothing in the page. What it finds goes
+into a copy, in a document where nothing runs, under names that are new for each read. Attributes like ours that a page has are
+ignored. We read the copy tag by tag, as it is, because a parser that puts bad HTML right would move hidden text out of the part that
+hides it. If the browser cannot work out what is hidden, the page has the warning `hidden_text_unchecked`, and such a frame is left out.
+
+Runs of characters without a width and tag characters are taken out everywhere but in `raw_html`.
+
+**This is a filter, not a guarantee.** It makes it harder to slip a model instructions that nobody sees. There are more ways to hide
+text than it knows: white on white, behind a picture, for a moment only, or made to look like one of the cases above that stay. A model
+also gets the title, the description and the JSON-LD of the page, which visitors do not see, but no hidden microdata. `structured_data`,
+`links`, `forms`, `tables`, `metadata`, `selectors` and `raw_html` say what the page holds, seen or not. And nothing stops someone who
+writes instructions in plain sight. Treat every result as text from a stranger.
 
 `bench/content` scores the result by type of page on WCXB. go-trafilatura was compared with it once, on
 28 December 2026. By itself it is better on business pages than go-readability by itself, 0.67 to 0.61 on the
@@ -280,6 +294,7 @@ Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `i
 | --- | --- |
 | `main_content_fallback` | No part of the page is clearly the main one, so the content is all of it without menus, footers and notices |
 | `hidden_text_removed` | The page holds text that visitors do not see. `count` is how many parts were left out |
+| `hidden_text_unchecked` | The browser could not work out what visitors do not see, so the content may hold such text |
 
 An attempt's `outcome` is `ok`, `needs_browser` or an error code. The error codes are `invalid_url`, `address_not_allowed`, `robots_disallowed`, `robots_unavailable`,
 `dns_failed`, `connect_failed`, `tls_failed`, `timeout`, `too_large`, `too_many_redirects`,

@@ -163,10 +163,10 @@ func TestMarksWhatIsHidden(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !resp.Marked {
+		if resp.Mark == "" {
 			t.Fatal("nothing was marked")
 		}
-		p, err := page.ParseRendered(resp.HTML, resp.URL)
+		p, err := page.ParseRendered(resp.HTML, resp.URL, resp.Mark)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -179,7 +179,7 @@ func TestMarksWhatIsHidden(t *testing.T) {
 		if strings.Contains(text, "no-") {
 			t.Errorf("hidden text came out: %q", text)
 		}
-		if strings.Contains(page.WithoutMarks(resp.HTML), page.HiddenMark) {
+		if strings.Contains(resp.Mark.Clean(resp.HTML), string(resp.Mark)) {
 			t.Error("a mark is left in the raw page")
 		}
 	})

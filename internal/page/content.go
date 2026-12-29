@@ -37,13 +37,15 @@ const (
 	MainContentFallback = "main_content_fallback"
 	// HiddenTextRemoved warns that the page holds text that visitors do not see.
 	HiddenTextRemoved = "hidden_text_removed"
+	// HiddenTextUnchecked warns that the browser could not work out what visitors do not see.
+	HiddenTextUnchecked = "hidden_text_unchecked"
 )
 
 // Content cleans the page. It leaves out what visitors do not see. With mainOnly it also leaves out
 // menus, footers and cookie notices, and keeps the part of the page that the rest is wrapped around.
 func (p *Page) Content(mainOnly bool) *Content {
 	doc := goquery.CloneDocument(p.doc)
-	doc.Find("script, style, noscript, template, svg, iframe, canvas, object, embed, link, meta, source, video, audio").Remove()
+	doc.Find("script, style, noscript, template, svg, iframe, canvas, object, embed, link, meta, source, video, audio, progress, meter").Remove()
 	doc.Find("input, select, textarea").ReplaceWithHtml(" ")
 	p.resolve(doc)
 	body := doc.Find("body")

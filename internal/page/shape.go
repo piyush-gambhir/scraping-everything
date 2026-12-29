@@ -2,7 +2,6 @@ package page
 
 import (
 	"net/url"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -61,8 +60,7 @@ func (p *Page) Shape() Shape {
 		if err != nil || !strings.HasPrefix(at.Scheme, "http") {
 			at, err = url.Parse(p.absolute(e.AttrOr("data-src", "")))
 		}
-		small := func(name string) bool { n, err := strconv.Atoi(e.AttrOr(name, "")); return err == nil && n < 50 }
-		if err == nil && strings.HasPrefix(at.Scheme, "http") && !small("width") && !small("height") &&
+		if err == nil && strings.HasPrefix(at.Scheme, "http") && !smallFrame(e.Get(0)) &&
 			e.Closest("["+HiddenMark+"], [hidden]").Length() == 0 && OwnFrame(p.base, at, "") {
 			s.Frames++
 		}
@@ -75,12 +73,7 @@ func (p *Page) Shape() Shape {
 	}
 	s.OwnKinds = len(own)
 	s.Running = utf8.RuneCountInString(runningText(p.doc.Find("body")))
-	p.doc.Find("h1").EachWithBreak(func(_ int, e *goquery.Selection) bool {
-		if e.Closest("["+HiddenMark+"]").Length() == 0 {
-			s.Heading = headingText(e)
-		}
-		return s.Heading == ""
-	})
+	s.Heading = p.heading()
 	p.doc.Find("input[type=password]").EachWithBreak(func(_ int, e *goquery.Selection) bool {
 		if e.Closest("["+HiddenMark+"], header, nav, footer, aside, dialog, [role=dialog]").Length() == 0 {
 			s.SignIn, s.SignInForm = true, e.Closest("form").AttrOr("action", "")

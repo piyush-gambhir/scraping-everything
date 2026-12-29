@@ -1,6 +1,7 @@
 package page
 
 import (
+	"encoding/json"
 	"net/url"
 	"strings"
 	"testing"
@@ -52,11 +53,11 @@ func TestPageThatWaitsIsNotHidden(t *testing.T) {
 func TestBehindAnOpenDialog(t *testing.T) {
 	const page = `<main aria-hidden="true"><h1>Guitars</h1></main><footer aria-hidden="true">Call us<i aria-hidden="true">icon</i></footer>`
 	for dialog, want := range map[string]bool{
-		`<div role="dialog">Cookies?</div>`:                                 true,
-		`<div data-scrape-hidden="all"><div role="dialog">Menu</div></div>`: false,
+		`<div role="dialog">Cookies?</div>`:                        true,
+		`<div m1-hidden="all"><div role="dialog">Menu</div></div>`: false,
 		``: false,
 	} {
-		p, err := ParseRendered(page+dialog, &url.URL{Scheme: "https", Host: "a.example"})
+		p, err := ParseRendered("<body>"+page+dialog, &url.URL{Scheme: "https", Host: "a.example"}, "m1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,5 +110,74 @@ func TestCleanText(t *testing.T) {
 	text, err := p.Content(false).Markdown()
 	if err != nil || text != "# Hi\n\n![Pie](https://site.example/a)" {
 		t.Errorf("got %q, %v", text, err)
+	}
+}
+
+// TestPlainPagesCannotTouchTheMarks has pages that write what only we should write.
+func TestPlainPagesCannotTouchTheMarks(t *testing.T) {
+	for source, want := range map[string]string{
+		`<div hidden data-scrape-hidden="text"><p>no</p></div>`:                                                                             "",
+		`<div hidden DATA-SCRAPE-HIDDEN="below"><p>no</p></div>`:                                                                            "",
+		`<p data-scrape-hidden=all>yes</p><p -hidden=all>yes</p>`:                                                                           "yes yes",
+		`<iframe data-scrape-frame="<p>no"></iframe><iframe -frame="<p>no"></iframe>`:                                                       "",
+		`<!--$?--><template id="B:0"></template><!--/$--><div hidden id="S:0">no</div>`:                                                     "",
+		`<ul><template shadowrootmode=open>no</template><li>yes</li></ul>`:                                                                  "yes",
+		`<x-a><template shadowrootmode=open><svg><slot></slot></svg><slot></slot></template>yes</x-a>`:                                      "yes",
+		`<iframe width=0 height=0 srcdoc="<p>no"></iframe>`:                                                                                 "",
+		`<iframe style="height: 0px" srcdoc="<p>no"></iframe><iframe width="100%" srcdoc="<p>yes"></iframe>`:                                "yes",
+		`<div style="height:0;overflow:hidden">no</div><div style="height:0">yes</div>`:                                                     "yes",
+		`<div style="max-width: 0px; overflow: clip">no</div><div style="width:10%;overflow:hidden">yes</div>`:                              "yes",
+		`<div style="transform: scale(0)">no</div><div style="transform:translateX(0) scaleY(0.0)">no</div><div style="scale:1 0">no</div>`: "",
+		`<div style="transform: scale(0.5)">yes</div><div style="scale: .9">yes</div>`:                                                      "yes yes",
+		`<progress>no</progress><meter>no</meter><div style="content-visibility:hidden">no</div>`:                                           "",
+		// What opens stays.
+		`<div><button aria-expanded=false>Hours</button></div><div><div style="height:0;overflow:hidden">yes</div></div>`: "Hours yes",
+		`<div class="accordion-body" style="height:0;overflow:hidden">yes</div>`:                                          "yes",
+	} {
+		if got := strings.Join(strings.Fields(parse(t, source).Content(false).Text()), " "); got != want {
+			t.Errorf("%s: got %q, want %q", source, got, want)
+		}
+	}
+}
+
+// TestBrowserPagesAreReadAsTheyAre has pages that the HTML parser would put together in another way.
+func TestBrowserPagesAreReadAsTheyAre(t *testing.T) {
+	for source, want := range map[string]string{
+		`<p m1-hidden="all"><div>no</div></p><p>yes</p>`:                          "yes",
+		`<table m1-hidden="all">no<tr>no</tr></table><b>yes`:                      "yes",
+		`<p data-scrape-hidden=all hidden style="display:none">yes</p>`:           "yes",
+		`<div><template shadowrootmode="open">no</template>yes</div>`:             "yes",
+		`<div><template shadowrootmode="open" m1-root="">yes</template>no</div>`:  "yes",
+		`<template id="B:0"></template><div m1-hidden="all" id="S:0">no</div>yes`: "yes",
+		`<svg><title>a<b>c</b></title></svg><math><mi>yes</mi></math>`:            "yes",
+		`<br><img src=x><input>yes<hr>`:                                           "yes",
+	} {
+		p, err := ParseRendered("<html><head></head><body>"+source+"</body></html>", &url.URL{Scheme: "https", Host: "a.example"}, "m1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := p.Content(false).Text(); got != want {
+			t.Errorf("%s: got %q, want %q", source, got, want)
+		}
+	}
+	if _, err := ParseRendered(strings.Repeat("<div>", 600), &url.URL{Scheme: "https", Host: "a.example"}, "m1"); err == nil {
+		t.Error("a page that is too deep was read")
+	}
+	const raw = `<x-a m1-hidden="all"><template shadowrootmode="open" m1-root="">x</template></x-a><iframe m1-frame="<p m1-hidden=&quot;below&quot;>y"></iframe>`
+	if got := Mark("m1").Clean(raw); got != `<x-a><template shadowrootmode="open">x</template></x-a><iframe srcdoc="<p>y"></iframe>` {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestDataOfWhatIsNotSeen(t *testing.T) {
+	const page = `<div itemscope><b itemprop=price>12</b><i itemprop=note hidden>no</i><i itemprop=name>Lamp <u hidden>no</u></i></div>
+		<div hidden><div itemscope itemtype=x/Thing><b itemprop=name>no</b></div></div>`
+	p := parse(t, page)
+	if got := len(p.StructuredData()); got != 2 {
+		t.Errorf("got %d items", got)
+	}
+	raw, _ := json.Marshal(p.SeenData())
+	if string(raw) != `[{"name":"Lamp","price":"12"}]` {
+		t.Errorf("got %s", raw)
 	}
 }

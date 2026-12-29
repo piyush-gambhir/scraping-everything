@@ -35,8 +35,8 @@ func TestShadowRootsAndFrames(t *testing.T) {
 }
 
 func TestFramesFromABrowser(t *testing.T) {
-	const source = `<iframe srcdoc="<p>old</p>" data-scrape-frame="<p>new</p>"></iframe><iframe srcdoc="<p>not seen</p>"></iframe>`
-	p, err := ParseRendered(source, &url.URL{Scheme: "https", Host: "a.example"})
+	const source = `<body><iframe srcdoc="<p>old</p>" m1-frame="<body><p>new</p></body>"></iframe><iframe srcdoc="<p>not seen</p>"></iframe></body>`
+	p, err := ParseRendered(source, &url.URL{Scheme: "https", Host: "a.example"}, "m1")
 	if err != nil {
 		t.Fatal(err)
 	}

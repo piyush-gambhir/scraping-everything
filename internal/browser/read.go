@@ -60,8 +60,10 @@ type Response struct {
 	Header      http.Header
 	ContentType string
 	HTML        string
-	// Marked is true when HTML has a page.HiddenMark on what visitors do not see.
-	Marked bool
+	// Mark is what the marks in HTML start with. It is empty if the browser could not write any.
+	Mark page.Mark
+	// Warnings are about what is in HTML, or is not.
+	Warnings []page.Warning
 	// Screenshot is a PNG in base64.
 	Screenshot string
 	Truncated  bool
@@ -83,7 +85,7 @@ func (p *Pool) Read(ctx context.Context, r Request) (resp *Response, bytes int64
 	way := p.proxy.Open(ctx, r.Route, maxTraffic)
 	defer way.Close()
 
-	t := &tab{pipe: b.pipe, request: r, way: way, ctx: ctx, crash: cancel, at: r.URL, loading: map[string]bool{}, apart: map[string]*apart{}}
+	t := &tab{pipe: b.pipe, request: r, way: way, ctx: ctx, mark: page.Mark("m" + strings.ToLower(rand.Text())), crash: cancel, at: r.URL, loading: map[string]bool{}, apart: map[string]*apart{}}
 	defer func() {
 		// Cookies, storage and cache go with the context. If that does not work, the process goes.
 		clean, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -108,6 +110,7 @@ type tab struct {
 
 	contextID, targetID, session string
 	frames                       int // how many were taken
+	mark                         page.Mark
 
 	mu sync.Mutex
 	// world is a place in the page for our own scripts, which the page's scripts cannot reach.
@@ -684,27 +687,27 @@ func (t *tab) scroll() error {
 	return nil
 }
 
-// markHidden sets page.HiddenMark on what visitors do not see, and returns a function that takes the
-// marks off again. Only here is it known what the stylesheets hide. hiddenByStyle in internal/page does
-// the same for a style attribute.
-const markHidden = `const read = (type, name) => { const get = Object.getOwnPropertyDescriptor(type.prototype, name).get; return n => get.call(n) };
+// findHidden works out what visitors do not see. Only here is it known what the stylesheets hide.
+// hiddenByStyle in internal/page does the same for a style attribute. It fills in marks, by element, roots, by
+// the element that has the shadow root, and frames, and it changes nothing in the page. It is only changed by a test.
+var findHidden = `const read = (type, name) => { const get = Object.getOwnPropertyDescriptor(type.prototype, name).get; return n => get.call(n) };
 	const nodes = read(Node, "childNodes"), rootOf = read(Element, "shadowRoot"), type = read(Node, "nodeType"), name = read(Element, "localName");
-	const body = doc("body"), marked = [], roots = [], frames = [], labels = [];
+	const space = e => read(Element, "namespaceURI")(e) || "", isHTML = e => space(e) === "http://www.w3.org/1999/xhtml", attribute = (e, n) => Element.prototype.getAttribute.call(e, n) || "";
+	const body = doc("body"), marks = new Map(), roots = new Map(), frames = [], labels = [];
 	// children are those that a visitor sees: the shadow root's, and in a slot what was given to it.
 	const children = e => {
 		const root = rootOf(e);
-		if (root) { roots.push(root); return nodes(root) }
-		const given = name(e) === "slot" ? HTMLSlotElement.prototype.assignedNodes.call(e) : [];
+		if (root) { roots.set(e, root); return nodes(root) }
+		const given = name(e) === "slot" && isHTML(e) ? HTMLSlotElement.prototype.assignedNodes.call(e) : [];
 		return given.length ? given : nodes(e);
 	};
 	const addFrame = e => {
 		const box = Element.prototype.getBoundingClientRect.call(e);
 		if (box.width < 50 || box.height < 30 || box.right <= 0 || !Element.prototype.checkVisibility.call(e, {checkOpacity: true, checkVisibilityCSS: true})) return;
-		Element.prototype.setAttribute.call(e, frameMark, frames.length);
 		frames.push(e);
-		labels.push(["id", "name", "title", "class"].map(n => Element.prototype.getAttribute.call(e, n) || "").join(" ").slice(0, 500));
+		labels.push(["id", "name", "title", "class"].map(n => attribute(e, n)).join(" ").slice(0, 500));
 	};
-	const without = new Set(["script", "style", "noscript", "template", "svg", "iframe", "textarea", "select", "frame"]);
+	const without = new Set(["script", "style", "noscript", "template", "svg", "iframe", "textarea", "select", "frame", "progress", "meter"]);
 	const frame = new Set(["iframe", "frame"]);
 	const waits = body && getComputedStyle(body).visibility === "hidden";
 	const movesIn = s => s.pointerEvents !== "none" && (s.transform && s.transform !== "none" || s.translate && s.translate !== "none" ||
@@ -715,50 +718,122 @@ const markHidden = `const read = (type, name) => { const get = Object.getOwnProp
 		([s.left, s.top, s.right, s.bottom].some(v => parseFloat(v) <= -999) || clipped.test(s.clip) ||
 			parseFloat(s.width) <= 1 && parseFloat(s.height) <= 1 && s.overflow !== "visible") ||
 		parseFloat(s.textIndent) <= -999 || clipped.test(s.clipPath);
+	const noBox = /^(inline$|contents|table|ruby)/;
+	// flat has no height or no width, and cuts off what is in it.
+	const flat = s => (s.overflowX !== "visible" || s.overflowY !== "visible") && !noBox.test(s.display) && (
+		s.overflowY !== "visible" && parseFloat(s.height) + (s.boxSizing === "border-box" ? 0 : parseFloat(s.paddingTop) + parseFloat(s.paddingBottom)) <= 1 ||
+		s.overflowX !== "visible" && parseFloat(s.width) + (s.boxSizing === "border-box" ? 0 : parseFloat(s.paddingLeft) + parseFloat(s.paddingRight)) <= 1);
+	const shrunk = s => {
+		if (noBox.test(s.display)) return false;
+		if (/(^| )0( |$)/.test(s.scale || "")) return true;
+		if (!s.transform || s.transform === "none") return false;
+		const v = s.transform.slice(s.transform.indexOf("(") + 1).split(",").map(parseFloat);
+		return Math.abs(v.length > 6 ? v[0] * v[5] - v[1] * v[4] : v[0] * v[3] - v[1] * v[2]) < 1e-6;
+	};
+	const off = (e, s) => s.display === "none" || parseFloat(s.opacity) === 0 && !movesIn(s) || shrunk(s) ||
+		s.contentVisibility === "hidden" && attribute(e, "hidden").toLowerCase() !== "until-found";
 	// above says whether the element around is shown, because visibility and size are inherited.
 	const visit = (e, above) => {
 		const s = getComputedStyle(e);
-		let mark = s.display === "none" || parseFloat(s.opacity) === 0 && !movesIn(s) ? "all" : away(s) ? "away" : "";
+		let mark = off(e, s) ? "all" : away(s) ? "away" : flat(s) ? "flat" : "";
 		const shown = (s.visibility !== "hidden" && s.visibility !== "collapse" || waits) && !(parseFloat(s.fontSize) <= 1);
 		let text = false, seen = false;
 		for (const c of children(e)) {
 			if (type(c) === 3) text = text || c.data.trim() !== "";
-			else if (type(c) === 1 && !without.has(name(c))) seen = visit(c, shown) || seen;
-			else if (type(c) === 1 && frame.has(name(c))) addFrame(c);
+			else if (type(c) === 1) seen = enter(c, shown) || seen;
 		}
 		if (!mark && !shown && (above || text)) mark = seen ? "text" : above ? "all" : "below";
-		if (mark) marked.push([e, mark]);
+		if (mark) marks.set(e, mark);
 		return mark ? mark === "text" : seen || text;
 	};
-	const unmark = () => { for (const [e] of marked) Element.prototype.removeAttribute.call(e, "` + page.HiddenMark + `");
-		for (const e of frames) Element.prototype.removeAttribute.call(e, frameMark) };
-	let done = false;
-	try {
-		if (body) for (const c of children(body)) if (type(c) === 1) {
-			if (!without.has(name(c))) visit(c, true);
-			else if (frame.has(name(c))) addFrame(c);
+	const enter = (e, above) => {
+		if (frame.has(name(e))) addFrame(e);
+		else if (space(e).endsWith("/svg") && name(e) !== "svg") marks.set(e, "all"); // a part of a drawing, outside of one
+		else if (!without.has(name(e))) return visit(e, above);
+		return false;
+	};
+	if (body) for (const c of children(body)) if (type(c) === 1) enter(c, true);
+`
+
+// copyPage writes what findHidden found into a copy of the page, with names that start with mark, and returns the
+// copy as HTML. The copy is in a document of its own, where nothing runs, and the page does not know of it.
+const copyPage = `const made = DOMImplementation.prototype.createHTMLDocument.call(doc("implementation"), "");
+	const set = (e, n, v) => Element.prototype.setAttribute.call(e, mark + n, v), text = read(Node, "textContent"), inside = read(HTMLTemplateElement, "content");
+	const first = read(Element, "firstElementChild"), all = (n, what) => (type(n) === 1 ? Element : DocumentFragment).prototype.querySelectorAll.call(n, what);
+	// instead puts an element with another name in the place of one.
+	const instead = (e, n) => { const other = made.createElement(n); for (const c of [...nodes(e)]) other.append(c); Element.prototype.replaceWith.call(e, other); return other };
+	// settle makes sure that the HTML of a copy, read tag by tag, is that copy.
+	const settle = root => {
+		const others = made.createTreeWalker(root, NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_PROCESSING_INSTRUCTION), gone = [];
+		while (others.nextNode()) {
+			const n = others.currentNode;
+			if (type(n) === 7) gone.push(n);
+			else if (n.data.includes(">")) n.data = n.data.replaceAll(">", "");
 		}
-		for (const [e, mark] of marked) Element.prototype.setAttribute.call(e, "` + page.HiddenMark + `", mark);
-		done = true;
-	} catch {}
+		for (const n of gone) n.remove();
+		for (const e of all(root, "template")) if (isHTML(e)) settle(inside(e));
+		// Elements that are written without an end.
+		for (const e of all(root, "area,base,basefont,bgsound,br,col,embed,frame,hr,img,input,keygen,link,meta,param,source,track,wbr")) if (!isHTML(e)) e.remove();
+		// The text in these is written as it is, so it could end them.
+		for (const e of all(root, "script,style,xmp,iframe,noembed,noframes,noscript,plaintext,textarea,title")) {
+			let t = text(e);
+			if (name(e) === "noscript" && isHTML(e)) {
+				if (!t.includes("<")) continue;
+				e.innerHTML = t; // scripts are off in the copy, so these are elements there
+				settle(e);
+				if (/<\/noscript/i.test(e.innerHTML)) e.textContent = "";
+				continue;
+			}
+			if (first(e) || t.includes("</") || t.includes("<!--")) {
+				if (t.includes("<!--")) t = t.replace(/<(?=script)/gi, "< ");
+				e.textContent = t.replace(/<\/(?=[a-z])/gi, "<\\/");
+			}
+			if (name(e) === "plaintext") instead(e, "pre");
+		}
+		return root;
+	};
+	const write = (from, to) => {
+		const theirs = all(from, "*"), ours = all(to, "*");
+		if (theirs.length !== ours.length) throw new Error("not a copy");
+		for (let i = 0; i < ours.length; i++) {
+			const e = theirs[i], hidden = marks.get(e), root = roots.get(e);
+			let c = ours[i];
+			// Only a name that starts with a letter is one in HTML.
+			if (!/^[a-z]/i.test(read(Element, "tagName")(c))) c = instead(c, "div");
+			if (hidden) set(c, "-hidden", hidden);
+			if (numbers.has(e)) set(c, "-frame", numbers.get(e));
+			if (!root) continue;
+			if (root.slotAssignment === "manual") {
+				const parts = [...nodes(c)];
+				[...nodes(e)].forEach((n, i) => { if (!n.assignedSlot) parts[i].remove() });
+			}
+			const shadow = made.createElement("template");
+			shadow.setAttribute("shadowrootmode", "open");
+			set(shadow, "-root", "");
+			for (const n of nodes(root)) shadow.content.append(made.importNode(n, true));
+			write(root, shadow.content);
+			c.prepend(shadow);
+		}
+		return settle(to);
+	};
+	const numbers = new Map(frames.map((e, i) => [e, i]));
+	const copied = e => read(Element, "outerHTML")(write(e, made.importNode(e, true)));
 `
 
 // snapshot takes a document with its shadow roots and frames, as internal/page puts them together.
 func (t *tab) snapshot(session, frame string, depth int) (*document, error) {
-	// A page may guess the name of a mark and write some itself, so every snapshot has another.
-	mark := "data-scrape-" + strings.ToLower(rand.Text())
 	limit, _ := json.Marshal(t.request.MaxBytes)
 	var d document
-	world, err := t.evaluateIn(session, frame, `const frameMark = "`+mark+`";`+markHidden+`const e = doc("documentElement"), max = `+string(limit)+`;
-		let h = "";
-		if (e && roots.length) {
-			const shell = Element.prototype.cloneNode.call(e, false).outerHTML, end = shell.lastIndexOf("</");
-			h = shell.slice(0, end) + e.getHTML({shadowRoots: roots}) + shell.slice(end);
-		} else if (e) h = e.outerHTML;
-		unmark();
-		self.scrapeFrames = frames;
-		return {html: h.slice(0, max), marked: done, truncated: h.length > max, url: location.href, base: read(Node, "baseURI")(document), frames: labels,
-			width: Math.floor(e ? e.scrollWidth : 0), height: Math.floor(e ? e.scrollHeight : 0)}`, &d)
+	world, err := t.evaluateIn(session, frame, `const mark = "`+string(t.mark)+`", e = doc("documentElement"), max = `+string(limit)+`;
+		let h = "", marked = false, seen = [], names = [];
+		try {
+			`+findHidden+copyPage+`
+			if (e) h = copied(e);
+			seen = frames; names = labels; marked = true;
+		} catch { if (e) h = Object.getOwnPropertyDescriptor(Element.prototype, "outerHTML").get.call(e) }
+		self.scrapeFrames = seen;
+		return {html: h.slice(0, max), marked, truncated: h.length > max, url: location.href, base: Object.getOwnPropertyDescriptor(Node.prototype, "baseURI").get.call(document),
+			frames: names, width: Math.floor(e ? e.scrollWidth : 0), height: Math.floor(e ? e.scrollHeight : 0)}`, &d)
 	if err != nil {
 		return nil, err
 	}
@@ -766,30 +841,35 @@ func (t *tab) snapshot(session, frame string, depth int) (*document, error) {
 		// The browser counts characters, and we count bytes.
 		d.HTML, d.Truncated = strings.ToValidUTF8(d.HTML[:t.request.MaxBytes], ""), true
 	}
-	if len(d.Frames) > 0 || strings.Contains(d.HTML, page.FrameMark) {
-		t.fillFrames(&d, mark, session, frame, world, depth)
+	if len(d.Frames) > 0 {
+		t.fillFrames(&d, session, frame, world, depth)
 	}
 	return &d, nil
 }
 
 func (t *tab) take() (*Response, error) {
-	page, err := t.snapshot(t.session, t.targetID, 0)
+	d, err := t.snapshot(t.session, t.targetID, 0)
 	if err != nil {
 		return nil, err
 	}
-	at, err := url.Parse(page.URL)
+	at, err := url.Parse(d.URL)
 	if err != nil || (at.Scheme != "http" && at.Scheme != "https") {
 		return nil, fault.New(fault.BrowserFailed, "the browser ended up on something that is not a web page")
 	}
-	resp := &Response{URL: at, HTML: page.HTML, Marked: page.Marked, Truncated: page.Truncated}
+	resp := &Response{URL: at, HTML: d.HTML, Truncated: d.Truncated}
+	if d.Marked {
+		resp.Mark = t.mark
+	} else {
+		resp.Warnings = append(resp.Warnings, page.Warning{Code: page.HiddenTextUnchecked, Message: "the browser could not work out what visitors do not see, so the content may hold such text"})
+	}
 	if t.request.Screenshot {
 		var shot struct {
 			Data string `json:"data"`
 		}
 		clip := object{
 			"x": 0, "y": 0, "scale": 1,
-			"width":  min(max(page.Width, viewportWidth), 2*viewportWidth),
-			"height": min(max(page.Height, viewportHeight), maxScreenshotHeight),
+			"width":  min(max(d.Width, viewportWidth), 2*viewportWidth),
+			"height": min(max(d.Height, viewportHeight), maxScreenshotHeight),
 		}
 		if err := t.call("Page.captureScreenshot", object{"format": "png", "captureBeyondViewport": true, "clip": clip}, &shot); err != nil {
 			return nil, err

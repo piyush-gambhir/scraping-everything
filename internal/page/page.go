@@ -93,26 +93,23 @@ type Table struct {
 
 // Parse reads HTML. It accepts anything a browser would, except a page that would take too much work.
 // That is a too_large error.
-func Parse(source string, at *url.URL) (*Page, error) { return parsePage(source, at, false) }
+func Parse(source string, at *url.URL) (*Page, error) { return ParseRendered(source, at, "") }
 
-// ParseRendered is Parse for a page from a browser that has marked what is hidden.
-func ParseRendered(source string, at *url.URL) (*Page, error) { return parsePage(source, at, true) }
-
-func parsePage(source string, at *url.URL, rendered bool) (*Page, error) {
-	root, err := parseHTML(source)
+// ParseRendered is Parse for a page from a browser that wrote its marks into it.
+func ParseRendered(source string, at *url.URL, mark Mark) (*Page, error) {
+	parts := composer{mark: mark}
+	root, err := parts.parse(source)
 	if err != nil {
 		return nil, err
 	}
 	p := &Page{doc: goquery.NewDocumentFromNode(root), base: at}
-	p.placeStreamed()
+	if mark == "" {
+		p.placeStreamed() // in a browser, the scripts have done it
+	}
 	if href, ok := p.doc.Find("base[href]").First().Attr("href"); ok {
 		if base, err := at.Parse(strings.TrimSpace(href)); err == nil && base.Host != "" {
 			p.base = base
 		}
-	}
-	parts := composer{source: "srcdoc"}
-	if rendered {
-		parts.source = FrameMark
 	}
 	if err := parts.compose(root, p.base, 0); err != nil {
 		return nil, err
@@ -130,14 +127,20 @@ func parsePage(source string, at *url.URL, rendered bool) (*Page, error) {
 		if n.Type == html.TextNode {
 			n.Data = CleanText(n.Data)
 		}
+		// The page has none of ours.
+		n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool { return a.Key == HiddenMark })
 		for i, a := range n.Attr {
 			switch a.Key {
+			case mark.Hidden():
+				if mark != "" {
+					n.Attr[i].Key = HiddenMark
+				}
 			case "alt", "title", "content", "aria-label":
 				n.Attr[i].Val = CleanText(a.Val)
 			}
 		}
 	}
-	p.markHidden(rendered)
+	p.markHidden(mark != "")
 	return p, nil
 }
 
@@ -196,7 +199,7 @@ func (p *Page) Metadata() *Metadata {
 		m.Title = first("og:title", "twitter:title")
 	}
 	if m.Title == "" {
-		m.Title = textOf(p.doc.Find("h1").First())
+		m.Title = p.heading()
 	}
 	m.Description = first("description", "og:description", "twitter:description")
 	m.Canonical = p.absolute(p.doc.Find(`link[rel~="canonical" i]`).First().AttrOr("href", ""))
@@ -229,6 +232,17 @@ func (p *Page) Metadata() *Metadata {
 		}
 	})
 	return m
+}
+
+// heading is the first h1 that a reader sees.
+func (p *Page) heading() (text string) {
+	p.doc.Find("h1").EachWithBreak(func(_ int, s *goquery.Selection) bool {
+		if s.Closest("["+HiddenMark+"]").Length() == 0 {
+			text = headingText(s)
+		}
+		return text == ""
+	})
+	return text
 }
 
 // headingText leaves out the "#" link that many sites put next to a heading.

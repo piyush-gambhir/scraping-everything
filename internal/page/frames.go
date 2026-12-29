@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"golang.org/x/net/html"
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -27,6 +28,19 @@ func OwnFrame(at *url.URL, frame *url.URL, name string) bool {
 		return !others.MatchString(name)
 	}
 	return sameSite(at, frame) || !others.MatchString(frame.Host+frame.Path)
+}
+
+// smallFrame reports whether the HTML itself says that a frame is too small to show something.
+func smallFrame(n *html.Node) bool {
+	style := styleOf(attr(n, "style"))
+	for name, least := range map[string]float64{"width": 50, "height": 30} {
+		for _, value := range []string{attr(n, name), style[name], style["max-"+name]} {
+			if size, ok := pixels(value); ok && size < least {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func sameSite(a, b *url.URL) bool {

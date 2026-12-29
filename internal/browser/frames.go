@@ -76,10 +76,8 @@ func (t *tab) children(session, frame string) []child {
 }
 
 // fillFrames writes the pages in the frames of a document into its HTML, as far as they fit.
-func (t *tab) fillFrames(d *document, mark, session, frame string, world, depth int) {
-	// The page has none of its own.
-	d.HTML = strings.ReplaceAll(d.HTML, page.FrameMark, "data-frame")
-	marked := func(i int) string { return " " + mark + `="` + strconv.Itoa(i) + `"` }
+func (t *tab) fillFrames(d *document, session, frame string, world, depth int) {
+	marked := func(i int) string { return " " + t.mark.Frame() + `="` + strconv.Itoa(i) + `"` }
 	if depth < page.MaxFrameDepth {
 		at, _ := url.Parse(d.URL)
 		for _, c := range t.children(session, frame) {
@@ -99,8 +97,12 @@ func (t *tab) fillFrames(d *document, mark, session, frame string, world, depth 
 			if err != nil {
 				continue // it has just gone, or crashed
 			}
+			if !inner.Marked {
+				d.Truncated = true // nobody knows what is hidden in it
+				continue
+			}
 			d.Truncated = d.Truncated || inner.Truncated
-			text := ` ` + page.FrameMark + `="` + escape.Replace(`<base href="`+escape.Replace(inner.Base)+`">`+inner.HTML) + `"`
+			text := ` ` + t.mark.Frame() + `="` + escape.Replace(`<base href="`+escape.Replace(inner.Base)+`">`+inner.HTML) + `"`
 			if int64(len(d.HTML)+len(text)) > t.request.MaxBytes {
 				d.Truncated = true
 				continue

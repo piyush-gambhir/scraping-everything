@@ -12,35 +12,21 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
-// HiddenMark is an attribute on elements that visitors do not see. A browser sets it before we take the
-// page from it, because only a browser knows the stylesheets. Otherwise markHidden does, from what the
-// HTML itself says.
+// HiddenMark is the attribute on elements of a Page that visitors do not see. For a page from a browser it
+// comes from Mark.Hidden, because only a browser knows the stylesheets. Otherwise markHidden sets it, from
+// what the HTML itself says.
 //
 // Its value is HiddenAll for the element with all that is in it, HiddenText for its own text only,
-// HiddenAway for an element that is pushed off the screen or cut to nothing, and HiddenBelow for one that
-// is hidden only because an element around it is.
+// HiddenAway for an element that is pushed off the screen, HiddenFlat for one that has no height or width and
+// cuts off what is in it, and HiddenBelow for one that is hidden only because an element around it is.
 const (
 	HiddenMark  = "data-scrape-hidden"
 	HiddenAll   = "all"
 	HiddenText  = "text"
 	HiddenAway  = "away"
+	HiddenFlat  = "flat"
 	HiddenBelow = "below"
 )
-
-// withoutMarks also finds the marks in a frame, and in a frame in it, where quotes are escaped.
-var withoutMarks = func() *strings.Replacer {
-	pairs := []string{" " + FrameMark + "=", " srcdoc="}
-	for _, quote := range []string{`"`, "&quot;", "&amp;quot;"} {
-		for _, mark := range []string{HiddenAll, HiddenText, HiddenAway, HiddenBelow} {
-			pairs = append(pairs, " "+HiddenMark+"="+quote+mark+quote, "")
-		}
-	}
-	return strings.NewReplacer(pairs...)
-}()
-
-// WithoutMarks returns a page as it was before the browser marked it. The pages in its frames are srcdoc
-// then, which every reader of HTML knows.
-func WithoutMarks(source string) string { return withoutMarks.Replace(source) }
 
 // markHidden marks what visitors do not see. What they can open stays: closed tabs, answers and slides
 // hold real content, such as a product's details or the hours of a shop.
@@ -49,6 +35,12 @@ func (p *Page) markHidden(rendered bool) {
 	p.doc.Find("[aria-controls][aria-expanded], [aria-controls][role=tab]").Each(func(_ int, s *goquery.Selection) {
 		for _, id := range strings.Fields(s.AttrOr("aria-controls", "")) {
 			opened[id] = true
+		}
+	})
+	openers := map[*html.Node]bool{} // such buttons, and all that they are in
+	p.doc.Find("[aria-expanded]").Each(func(_ int, s *goquery.Selection) {
+		for n := s.Get(0); n != nil && !openers[n]; n = n.Parent {
+			openers[n] = true
 		}
 	})
 	heading := p.doc.Find("h1").First()
@@ -76,10 +68,10 @@ func (p *Page) markHidden(rendered bool) {
 				}
 			}
 			below := canOpen
-			if mark != "" && canBeOpened(c, opened) {
+			if mark != "" && (canBeOpened(c, opened) || mark == HiddenFlat && isBesideOpener(c, openers)) {
 				mark, below = "", true
 			}
-			if mark == HiddenBelow && canOpen || mark == HiddenAway && isSpokenPrice(c) {
+			if mark == HiddenBelow && canOpen || (mark == HiddenAway || mark == HiddenFlat) && isSpokenPrice(c) {
 				mark = ""
 			}
 			setMark(c, mark)
@@ -113,14 +105,42 @@ func hiddenBy(n *html.Node, rendered bool) string {
 	return ""
 }
 
-// hiddenByStyle does for a style attribute what a browser does for all styles, in internal/browser.
-func hiddenByStyle(n *html.Node, style string) string {
+// styleOf reads a style attribute.
+func styleOf(style string) map[string]string {
 	rules := map[string]string{}
+	if style == "" {
+		return rules
+	}
 	for rule := range strings.SplitSeq(strings.ToLower(style), ";") {
 		name, value, _ := strings.Cut(rule, ":")
 		value, _, _ = strings.Cut(value, "!")
 		rules[strings.TrimSpace(name)] = strings.TrimSpace(value)
 	}
+	return rules
+}
+
+// pixels reads a length in pixels. Zero needs no unit.
+func pixels(value string) (length float64, ok bool) {
+	value = strings.TrimSpace(value)
+	length, err := strconv.ParseFloat(strings.TrimRight(value, "abcdefghijklmnopqrstuvwxyz%"), 64)
+	return length, err == nil && (length == 0 || !strings.ContainsAny(value, "abcdefghijklmnopqrstuvwxyz%") || strings.HasSuffix(value, "px"))
+}
+
+// isFlat reports whether an element has no height or width, and cuts off what is in it.
+func isFlat(rules map[string]string) bool {
+	overflow := rules["overflow"] + rules["overflow-x"] + rules["overflow-y"]
+	if overflow == "" || strings.Contains(overflow, "visible") {
+		return false
+	}
+	return slices.ContainsFunc([]string{"height", "max-height", "width", "max-width"}, func(name string) bool {
+		size, ok := pixels(rules[name])
+		return ok && size <= 1
+	})
+}
+
+// hiddenByStyle does for a style attribute what a browser does for all styles, in internal/browser.
+func hiddenByStyle(n *html.Node, style string) string {
+	rules := styleOf(style)
 	number := func(name string) float64 {
 		value, err := strconv.ParseFloat(strings.TrimRight(rules[name], "%abcdefghijklmnopqrstuvwxyz"), 64)
 		if err != nil {
@@ -131,12 +151,16 @@ func hiddenByStyle(n *html.Node, style string) string {
 	switch {
 	case rules["display"] == "none", rules["visibility"] == "hidden", rules["visibility"] == "collapse":
 		return HiddenAll
-	case number("opacity") == 0 && !movesIn(rules):
+	case number("opacity") == 0 && !movesIn(rules), rules["content-visibility"] == "hidden":
+		return HiddenAll
+	case shrunk.MatchString(rules["transform"]), shrunk.MatchString("scale(" + strings.ReplaceAll(rules["scale"], " ", ",") + ")"):
 		return HiddenAll
 	case (rules["position"] == "absolute" || rules["position"] == "fixed") &&
 		(min(number("left"), number("top"), number("right"), number("bottom")) <= -999 || clipped.MatchString(rules["clip"])),
 		number("text-indent") <= -999, clipped.MatchString(rules["clip-path"]):
 		return HiddenAway
+	case isFlat(rules):
+		return HiddenFlat
 	case tiny.MatchString(rules["font-size"]):
 		if goquery.NewDocumentFromNode(n).Find("[class], [style]").Length() == 0 {
 			return HiddenAll
@@ -147,6 +171,8 @@ func hiddenByStyle(n *html.Node, style string) string {
 }
 
 var (
+	// shrunk is a scale of zero, in one direction or in both.
+	shrunk  = regexp.MustCompile(`scale(x|y|3d)?\(\s*([^,)]+,\s*)?(0+(\.0*)?|\.0+)%?\s*[,)]`)
 	tiny    = regexp.MustCompile(`^([01](\.0*)?|0?\.\d+)(px|pt)?$|^0[a-z%]+$`)
 	clipped = regexp.MustCompile(`^(rect\((0|1)(px)?[, ]+(0|1)(px)?[, ]+(0|1)(px)?[, ]+(0|1)(px)?\)|inset\((50|100)%)`)
 )
@@ -178,6 +204,24 @@ func canBeOpened(n *html.Node, opened map[string]bool) bool {
 		return false
 	}
 	return n.DataAtom != atom.Nav && (opened[attr(n, "id")] || folded.MatchString(names) && !copied.MatchString(names))
+}
+
+// isBesideOpener reports whether a button that says whether something is open comes right before the
+// element, or before one around it. Many folded answers have nothing else in common.
+func isBesideOpener(n *html.Node, openers map[*html.Node]bool) bool {
+	for range 3 {
+		before := n.PrevSibling
+		for i := 0; before != nil && before.Type != html.ElementNode && i < 10; i++ {
+			before = before.PrevSibling
+		}
+		if openers[before] {
+			return true
+		}
+		if n = n.Parent; n == nil {
+			return false
+		}
+	}
+	return false
 }
 
 // isSpokenPrice finds text for screen readers that stands for what the eye sees next to it. Shops write
@@ -245,6 +289,7 @@ var streamed = regexp.MustCompile(`\$R([CSR])\("([^"]+)","([^"]+)"`)
 func (p *Page) placeStreamed() {
 	var pairs [][2]string // a place and what belongs there
 	paired := map[string]bool{}
+	scripts := p.doc.Find("script[src]").Length() > 0
 	p.doc.Find("script").Each(func(_ int, s *goquery.Selection) {
 		if s.Get(0).FirstChild == nil {
 			return
@@ -262,7 +307,7 @@ func (p *Page) placeStreamed() {
 		id := s.AttrOr("id", "")
 		named[id] = s.Get(0)
 		// The script may be in a file of its own. The numbers are usually the same.
-		if number, ok := strings.CutPrefix(id, "S:"); ok && !paired[id] {
+		if number, ok := strings.CutPrefix(id, "S:"); ok && !paired[id] && scripts {
 			pairs = append(pairs, [2]string{"B:" + number, id})
 		}
 	})

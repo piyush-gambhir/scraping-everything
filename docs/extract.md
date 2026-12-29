@@ -63,7 +63,7 @@ For Anthropic, the default model is `claude-haiku-5-5`. For the other two, name 
 
 Anyone can write anything on a web page, including instructions for a model. So the page is passed as data, the model gets no tools, and its answer is checked against your schema. A page can still contain false information. Check values that matter.
 
-The model gets the whole page with its menus and footers, because phone numbers, addresses and opening hours are often there. Send `"main_content": true` to leave them out, which costs less. Text that visitors do not see is always left out. That makes hidden instructions harder to place, but it does not stop instructions in plain sight.
+The model gets the whole page with its menus and footers, because phone numbers, addresses and opening hours are often there. Send `"main_content": true` to leave them out, which costs less. Text that visitors do not see is left out as far as we can tell. That [filter](limits.md#things-to-know) makes hidden instructions harder to place, but it is no guarantee, and it does not stop instructions in plain sight.
 
 The model also sees the data that the page publishes for search engines, because prices and dates are often there. A very long page is cut before it is sent.
 

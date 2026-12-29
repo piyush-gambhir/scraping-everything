@@ -25,7 +25,7 @@ var blocks = map[atom.Atom]int{
 
 func invisible(n *html.Node) bool {
 	switch n.DataAtom {
-	case atom.Script, atom.Style, atom.Noscript, atom.Template, atom.Head, atom.Svg, atom.Iframe, atom.Textarea:
+	case atom.Script, atom.Style, atom.Noscript, atom.Template, atom.Head, atom.Svg, atom.Iframe, atom.Textarea, atom.Progress, atom.Meter:
 		return true
 	}
 	return false

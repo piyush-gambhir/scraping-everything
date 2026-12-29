@@ -13,14 +13,22 @@ import (
 
 // StructuredData returns what the page publishes for search engines, as a flat list of JSON-LD
 // objects. Microdata is written the same way.
-func (p *Page) StructuredData() []any {
+func (p *Page) StructuredData() []any { return p.structuredData(false) }
+
+// SeenData is StructuredData without the microdata in what visitors do not see.
+func (p *Page) SeenData() []any { return p.structuredData(true) }
+
+func (p *Page) structuredData(seen bool) []any {
 	items := []any{}
 	p.doc.Find(`script[type="application/ld+json" i]`).Each(func(_ int, s *goquery.Selection) {
 		items = append(items, parseJSONLD(s.Text())...)
 	})
-	left := maxMicrodata
+	m := microdata{p, maxMicrodata, seen}
 	p.doc.Find("[itemscope]:not([itemprop])").Each(func(_ int, s *goquery.Selection) {
-		if item, _ := p.microdata(s.Get(0), 0, &left); len(item) > 1 {
+		if seen && s.Closest("["+HiddenMark+"]:not(["+HiddenMark+"="+HiddenText+"])").Length() > 0 {
+			return
+		}
+		if item, _ := m.item(s.Get(0), 0); len(item) > 1 {
 			items = append(items, item)
 		}
 	})
@@ -80,8 +88,14 @@ func flatten(value any) []any {
 	return nil
 }
 
-// microdata reads one item. left is how much text the page's items may still hold.
-func (p *Page) microdata(scope *html.Node, depth int, left *int) (item map[string]any, size int) {
+// microdata reads the items of a page.
+type microdata struct {
+	page *Page
+	left int  // how much text they may still hold
+	seen bool // leaves out what visitors do not see
+}
+
+func (m *microdata) item(scope *html.Node, depth int) (item map[string]any, size int) {
 	item = map[string]any{}
 	if kind := attribute(scope, "itemtype"); kind != "" {
 		item["@type"] = kind[strings.LastIndexAny(kind, "/#")+1:]
@@ -92,25 +106,25 @@ func (p *Page) microdata(scope *html.Node, depth int, left *int) (item map[strin
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type != html.ElementNode {
+			if c.Type != html.ElementNode || m.seen && attr(c, HiddenMark) != "" && attr(c, HiddenMark) != HiddenText {
 				continue
 			}
 			names, isItem := strings.Fields(attribute(c, "itemprop")), hasAttribute(c, "itemscope")
-			if len(names) > 0 && *left > 0 {
+			if len(names) > 0 && m.left > 0 {
 				var value any
 				var length int
 				if isItem {
-					value, length = p.microdata(c, depth+1, left)
+					value, length = m.item(c, depth+1)
 				} else {
-					text := p.propertyValue(goquery.NewDocumentFromNode(c).Selection)
+					text := m.property(goquery.NewDocumentFromNode(c).Selection)
 					value, length = text, len(text)
 				}
 				for _, name := range names {
 					cost := length + len(name)
-					if cost > *left {
+					if cost > m.left {
 						break
 					}
-					*left -= cost
+					m.left -= cost
 					size += cost
 					addProperty(item, name, value)
 				}
@@ -148,7 +162,8 @@ func hasAttribute(n *html.Node, key string) bool {
 	return slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Key == key })
 }
 
-func (p *Page) propertyValue(s *goquery.Selection) string {
+func (m *microdata) property(s *goquery.Selection) string {
+	p := m.page
 	if content, ok := s.Attr("content"); ok {
 		return tidy(content)
 	}
@@ -164,6 +179,9 @@ func (p *Page) propertyValue(s *goquery.Selection) string {
 		}
 	case "data", "meter":
 		return s.AttrOr("value", "")
+	}
+	if m.seen {
+		return visibleText(s)
 	}
 	return textOf(s)
 }

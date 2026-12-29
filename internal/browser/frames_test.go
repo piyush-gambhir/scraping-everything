@@ -15,7 +15,7 @@ import (
 // textOf is the page as a caller gets it, on one line.
 func textOf(t *testing.T, resp *Response) (text string, links []string) {
 	t.Helper()
-	p, err := page.ParseRendered(resp.HTML, resp.URL)
+	p, err := page.ParseRendered(resp.HTML, resp.URL, resp.Mark)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestShadowRootsAndFrames(t *testing.T) {
 		if asked["ad.doubleclick.net/"] {
 			t.Error("an advert was loaded")
 		}
-		if raw := page.WithoutMarks(resp.HTML); strings.Contains(raw, "data-scrape") || !strings.Contains(raw, `shadowrootmode="open"`) {
+		if raw := resp.Mark.Clean(resp.HTML); strings.Contains(raw, string(resp.Mark)) || !strings.Contains(raw, `shadowrootmode="open"`) {
 			t.Errorf("the raw page: %s", raw)
 		}
 	})

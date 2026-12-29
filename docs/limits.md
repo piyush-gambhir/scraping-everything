@@ -30,6 +30,7 @@ What the engine will not do, and what may go wrong.
 
 - Finding the main content is a best guess. On an unusual page it can drop something you need, or keep something you do not. Try `"main_content": false`.
 - Content that a site hides in a closed shadow root is missing. So is the content of frames with maps, videos, chats and adverts, on purpose.
+- Leaving out hidden text is a filter, not a guarantee. A page can still slip in text that visitors do not see, such as white on white, and any page can write instructions in plain sight. Treat what comes back as text from a stranger. If a model reads it, give that model no tools or secrets that such a text could misuse.
 - Blood Browser is at an early stage. It is optional, and Chromium takes over if it fails.
 - A model can make mistakes, also when its answer matches your schema.
 

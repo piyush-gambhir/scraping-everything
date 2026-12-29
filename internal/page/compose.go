@@ -14,20 +14,24 @@ import (
 // every frame whose page is written in the HTML becomes an element with that page in it.
 //
 // A shadow root is written as <template shadowrootmode>, and the page in a frame as srcdoc. A site may send
-// both itself. For a page from a browser, internal/browser writes them.
+// both itself. In a page from a browser, only the marked ones count, because a script can make others that
+// nobody sees.
 
-const (
-	// FrameMark is the attribute with the page in a frame that a visitor sees, as a browser shows it. In a
-	// page from a browser it counts instead of srcdoc, which is how that page was at first.
-	FrameMark = "data-scrape-frame"
-	// MaxFrameDepth is how deep frames in frames are followed.
-	MaxFrameDepth = 2
-)
+// MaxFrameDepth is how deep frames in frames are followed.
+const MaxFrameDepth = 2
 
 // composer puts one page together.
 type composer struct {
-	source string // the attribute with the page in a frame
-	added  int    // how much of the frames' own addresses went into those on the page
+	mark  Mark
+	added int // how much of the frames' own addresses went into those on the page
+}
+
+// parse reads a page, or the one in a frame.
+func (p *composer) parse(source string) (*html.Node, error) {
+	if p.mark != "" {
+		return readTree(source)
+	}
+	return parseHTML(source)
 }
 
 func (p *composer) compose(root *html.Node, base *url.URL, depth int) error {
@@ -47,7 +51,7 @@ func (p *composer) compose(root *html.Node, base *url.URL, depth int) error {
 		n := list[len(list)-1]
 		list = list[:len(list)-1]
 		if n.Type == html.ElementNode {
-			fillFromShadow(n)
+			p.fillFromShadow(n)
 			if (n.DataAtom == atom.Iframe || n.DataAtom == atom.Frame) && depth < MaxFrameDepth {
 				if err := p.openFrame(n, base, depth); err != nil {
 					return err
@@ -67,10 +71,10 @@ func (p *composer) compose(root *html.Node, base *url.URL, depth int) error {
 
 // fillFromShadow replaces the children of an element by its shadow root, with those children in its slots.
 // A child that no slot takes is not shown, so it goes.
-func fillFromShadow(host *html.Node) {
+func (p *composer) fillFromShadow(host *html.Node) {
 	var shadow *html.Node
 	for c := host.FirstChild; c != nil && shadow == nil; c = c.NextSibling {
-		if c.DataAtom == atom.Template && slices.Contains([]string{"open", "closed"}, strings.ToLower(attr(c, "shadowrootmode"))) {
+		if c.DataAtom == atom.Template && p.isRoot(c) {
 			shadow = c
 		}
 	}
@@ -97,7 +101,7 @@ func fillFromShadow(host *html.Node) {
 		for c := n.FirstChild; c != nil; {
 			next := c.NextSibling
 			if c.Type == html.ElementNode && c.DataAtom != atom.Template {
-				if c.DataAtom == atom.Slot {
+				if c.DataAtom == atom.Slot && c.Namespace == "" {
 					name := attr(c, "name")
 					if parts := given[name]; len(parts) > 0 {
 						for c.FirstChild != nil {
@@ -126,13 +130,34 @@ func fillFromShadow(host *html.Node) {
 	fill(host)
 }
 
+// hosts are the elements that can have a shadow root, besides those of a site's own.
+var hosts = map[atom.Atom]bool{
+	atom.Article: true, atom.Aside: true, atom.Blockquote: true, atom.Body: true, atom.Div: true, atom.Footer: true, atom.H1: true,
+	atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true, atom.Header: true, atom.Main: true, atom.Nav: true,
+	atom.P: true, atom.Section: true, atom.Span: true,
+}
+
+// isRoot reports whether a template is the shadow root of the element around it.
+func (p *composer) isRoot(t *html.Node) bool {
+	if p.mark != "" {
+		return hasAttribute(t, p.mark.Root())
+	}
+	host := t.Parent
+	return host.Namespace == "" && (hosts[host.DataAtom] || strings.Contains(host.Data, "-")) &&
+		slices.Contains([]string{"open", "closed"}, strings.ToLower(attr(t, "shadowrootmode")))
+}
+
 // openFrame turns a frame into a part of the page, if the page in it is there.
 func (p *composer) openFrame(n *html.Node, base *url.URL, depth int) error {
-	source := attr(n, p.source)
-	if source == "" {
+	name := "srcdoc"
+	if p.mark != "" {
+		name = p.mark.Frame()
+	}
+	source := attr(n, name)
+	if source == "" || p.mark == "" && smallFrame(n) {
 		return nil
 	}
-	inner, err := parseHTML(source)
+	inner, err := p.parse(source)
 	if err != nil {
 		return err
 	}
@@ -163,7 +188,7 @@ func (p *composer) openFrame(n *html.Node, base *url.URL, depth int) error {
 		n.RemoveChild(n.FirstChild)
 	}
 	n.Data, n.DataAtom = "div", atom.Div
-	n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool { return a.Key == FrameMark || a.Key == "srcdoc" || a.Key == "src" })
+	n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool { return a.Key == name || a.Key == "srcdoc" || a.Key == "src" })
 	moveChildren(body, n, nil)
 	return nil
 }
