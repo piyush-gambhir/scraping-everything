@@ -286,6 +286,9 @@ after a number of pages, killed with their children on timeout, and never outliv
 folder for its files. If the program itself is killed, the next start removes the folder: a lock on a file in
 it shows whether its owner still lives.
 
+Nobody looks at the page unless a screenshot is asked for. So the browser draws it at a tenth of its size, which saves most of the memory of
+the picture. For the page, nothing is different: sizes, pixels and what is in sight are the same.
+
 Blood Browser is pre-alpha and has no sandbox. It is only used when `SCRAPE_BLOOD_PATH` is set, which the
 images do. They pin its version with a SHA-256, and the program works without it.
 
