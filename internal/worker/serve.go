@@ -62,13 +62,16 @@ func serve(in io.Reader, out io.Writer, work func(*Job, string) *Answer) error {
 		late := time.AfterFunc(m.job.Time+time.Second, func() { os.Exit(1) })
 		done := make(chan struct{})
 		go watchMemory(done)
-		before := 0
-		if m.job.PDF {
-			before = debug.SetGCPercent(25) // loading the parser and a long file make much garbage
+		source, percent := string(m.source), 100
+		switch {
+		case m.job.PDF:
+			percent = 25 // loading the parser and a long file make much garbage
+		case m.job.need(source) <= ordinary:
+			percent = 300 // the garbage of an ordinary page fits into what we count for it
 		}
-		answer := work(&m.job, string(m.source))
+		debug.SetGCPercent(percent)
+		answer := work(&m.job, source)
 		if m.job.PDF {
-			debug.SetGCPercent(before)
 			debug.FreeOSMemory() // the process stays for the next one
 		}
 		close(done)

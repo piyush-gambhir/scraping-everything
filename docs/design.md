@@ -147,7 +147,8 @@ started with the argument `worker`. That is what makes `timeout_ms` and cancella
   when the program is gone, when its job is over time, and when it holds more than 1 GB. On Linux the
   system holds it to 2 GB as well, and picks it first if the machine runs out of memory. A page that
   needs more is `too_large`. If the system ends one for another reason, the work is done once more.
-- We estimate what a page needs from its length and its number of tags. Nearly every page needs 64 MB or less, and waits for nobody. The others
+- We estimate what a page needs from its length and its number of tags. Nearly every page needs 64 MB or less, and waits for nobody. For those,
+  the worker clears its memory a third as often as Go does by itself, which saves a fifth of the time and still stays below that. The others
   share 192 MB for each of `SCRAPE_CONCURRENCY`, and 1 GB at least. A page with 200,000 links takes 600 MB, so pages like that wait for each other.
 - A PDF counts as 448 MB of the same share, however short it is, because its worker may have to load the parser. So by default three are read at once, and two of
   one batch.
@@ -188,6 +189,10 @@ smaller and starts at once, on 27 public files ([numbers](../bench/results/pdf-2
 the wrong letters for six without an error, among them all three in Arabic, and it never came back from one broken file. PDFium found at least
 96% of the words in all but one, whose letters are set apart, which our own code repairs. The price is 11 MB more program, and about a second and 390 MB when a worker
 reads its first PDF. After that it keeps 70 to 90 MB, and most files take less than 0.2 seconds.
+
+That second is for turning the parser into machine code. The images hold the result, 21 MB in `/usr/local/share/scrape/pdfium`, and a worker loads it in 0.05 seconds
+and 50 MB. `scrape prepare-pdf` wrote it when the image was built. It belongs to root there, because what is in it runs. A program without that folder, or on a
+processor that it does not fit, makes it itself. It keeps none in a folder of its own, because a page that has broken into a browser could change it.
 
 ## Main content
 
@@ -285,6 +290,9 @@ visitors, show adverts or open a chat. Tools for consent and experiments are not
 after a number of pages, killed with their children on timeout, and never outlive the program. Each has a
 folder for its files. If the program itself is killed, the next start removes the folder: a lock on a file in
 it shows whether its owner still lives.
+
+Nobody looks at the page unless a screenshot is asked for. So the browser draws it at a tenth of its size, which saves most of the memory of
+the picture. For the page, nothing is different: sizes, pixels and what is in sight are the same.
 
 Blood Browser is pre-alpha and has no sandbox. It is only used when `SCRAPE_BLOOD_PATH` is set, which the
 images do. They pin its version with a SHA-256, and the program works without it.

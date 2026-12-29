@@ -69,7 +69,14 @@ docker run --rm --init --network none --shm-size 1g --user 0 --cap-add SYS_PTRAC
 
 The [results](results/load-2026-12-29.md) of 29 December 2026 compare before and after.
 
-`-archive file` reads the 2008 recorded pages of WCXB with plain HTTP instead. `go run ./bench/content` downloads that file.
+- `-engines` also takes `batch` and `crawl`, which read all plain pages with one request, and `pdf`.
+- `-parts` also shows the processor time of the program, its page workers and each process of the browser.
+- `-archive file` reads the 2008 recorded pages of WCXB instead, and `-first 100` only so many of them. `go run ./bench/content` downloads
+  that file. Without a network, a browser gets no stylesheets, scripts or pictures for them.
+- `-keep folder` writes what came back, to compare two programs page by page.
+
+Until 29 December 2026 the test also counted its own processor time and memory, when a shell had started it. So the numbers of that day are too
+high for small pages, before and after alike.
 
 # Comparing the engines
 

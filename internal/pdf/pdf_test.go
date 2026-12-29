@@ -3,6 +3,7 @@ package pdf
 import (
 	"bytes"
 	"compress/zlib"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"strings"
@@ -148,6 +149,29 @@ func TestDamagedFiles(t *testing.T) {
 		}
 		if _, err := Read(bad[:r.IntN(len(bad))+1]); err != nil && fault.From(err, fault.Internal).Code == fault.Internal {
 			t.Errorf("got %v", err)
+		}
+	}
+}
+
+// BenchmarkRead reads a price list of 20 full pages.
+func BenchmarkRead(b *testing.B) {
+	var pages []string
+	for i := range 20 {
+		page := testnet.PDFText(60, 780, 20, "Price list")
+		for row := range 45 {
+			y := float64(740 - row*15)
+			page += testnet.PDFText(60, y, 10, fmt.Sprintf("Loaf %d of page %d", row, i+1)) + testnet.PDFText(400, y, 10, fmt.Sprintf("€%d.50", row+i))
+		}
+		pages = append(pages, page)
+	}
+	file := testnet.PDF("Price list", pages...)
+	if _, err := Read(file); err != nil { // the first one waits for the parser
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := Read(file); err != nil {
+			b.Fatal(err)
 		}
 	}
 }

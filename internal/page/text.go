@@ -40,23 +40,20 @@ func visibleText(s *goquery.Selection) string {
 	return tidy(w.String())
 }
 
-// runningText is visibleText without links, menus, headers and footers.
-func runningText(s *goquery.Selection) string {
+// running counts the characters of visibleText without links, menus, headers and footers.
+func running(s *goquery.Selection) int {
 	w := textWriter{visible: true, running: true}
 	for _, n := range s.Nodes {
 		w.node(n)
 	}
-	return tidy(w.String())
+	return tidyLength(w.String())
 }
 
 // textOf returns the text of a selection on one line. Unlike goquery's Text it puts a space
 // between blocks, and leaves scripts out.
 func textOf(s *goquery.Selection) string {
 	var w textWriter
-	for _, n := range s.Nodes {
-		w.node(n)
-		w.breakLine(1)
-	}
+	w.all(s)
 	return tidy(w.String())
 }
 
@@ -96,6 +93,13 @@ type textWriter struct {
 func (w *textWriter) breakLine(n int) {
 	for ; w.breaks < n; w.breaks++ {
 		w.WriteByte('\n')
+	}
+}
+
+func (w *textWriter) all(s *goquery.Selection) {
+	for _, n := range s.Nodes {
+		w.node(n)
+		w.breakLine(1)
 	}
 }
 
@@ -147,24 +151,22 @@ func (w *textWriter) node(n *html.Node) {
 }
 
 func (w *textWriter) text(s string) {
+	if strings.TrimSpace(s) == "" {
+		if w.breaks > 0 {
+			return
+		}
+	} else {
+		w.breaks = 0
+	}
 	if w.pre == 0 {
 		// White space in the source is not a line break on the page.
-		s = strings.Map(func(r rune) rune {
-			switch r {
-			case '\n', '\t', '\r':
-				return ' '
-			}
-			return r
-		}, s)
-	}
-	if strings.TrimSpace(s) == "" {
-		if w.breaks == 0 {
-			w.WriteString(s)
+		for i := strings.IndexAny(s, "\n\t\r"); i >= 0; i = strings.IndexAny(s, "\n\t\r") {
+			w.WriteString(s[:i])
+			w.WriteByte(' ')
+			s = s[i+1:]
 		}
-		return
 	}
 	w.WriteString(s)
-	w.breaks = 0
 }
 
 // hiddenContact returns the phone number or mail address of a link whose text does not show it.

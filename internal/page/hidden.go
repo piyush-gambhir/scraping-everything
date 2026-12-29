@@ -373,30 +373,38 @@ func CleanText(s string) string {
 	})
 }
 
-// mayBeSmuggled is a quick look for the characters that smuggled finds. Nearly no text has any.
+// mayBeSmuggled is a quick look for what smuggled finds: a tag, or two of the other characters in a row. Nearly no
+// text has any.
 func mayBeSmuggled(s string) bool {
-	for i := 0; i+2 < len(s); i++ {
-		// The first two bytes of those characters in UTF-8.
-		switch s[i] {
-		case 0xE1: // 180E
-			if s[i+1] == 0xA0 {
-				return true
-			}
-		case 0xE2: // 200B to 200D, and 2060 to 2064
-			if s[i+1] == 0x80 && s[i+2] <= 0x8D || s[i+1] == 0x81 {
-				return true
-			}
-		case 0xEF: // FE00 to FE0F, and FEFF
-			if s[i+1] == 0xB8 || s[i+1] == 0xBB {
-				return true
-			}
-		case 0xF0: // 1F3F4, a flag
-			if s[i+1] == 0x9F && s[i+2] == 0x8F {
-				return true
-			}
-		case 0xF3: // E0000 and above
+	for i := 0; i < len(s); {
+		switch c := s[i]; {
+		case c < 0xE1:
+			i++
+		case c == 0xF3: // E0000 and above
 			return true
+		case !isWidthless(s[i:]):
+			i++
+		case isWidthless(s[i+3:]):
+			return true
+		default:
+			i += 3
 		}
+	}
+	return false
+}
+
+// isWidthless reports whether a text starts with one of the characters of three bytes in smuggled.
+func isWidthless(s string) bool {
+	if len(s) < 3 {
+		return false
+	}
+	switch s[0] {
+	case 0xE1:
+		return s[1] == 0xA0 && s[2] == 0x8E // 180E
+	case 0xE2:
+		return s[1] == 0x80 && s[2] >= 0x8B && s[2] <= 0x8D || s[1] == 0x81 && s[2] >= 0xA0 && s[2] <= 0xA4 // 200B to 200D, and 2060 to 2064
+	case 0xEF:
+		return s[1] == 0xBB && s[2] == 0xBF || s[1] == 0xB8 && s[2] <= 0x8F // FEFF, and FE00 to FE0F
 	}
 	return false
 }
