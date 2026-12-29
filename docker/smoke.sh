@@ -39,8 +39,14 @@ notices() { # image
   done
 }
 
+ready() { # image
+  expect 'has the PDF parser ready, which only root can change' 'root 644' \
+    "$(docker run --rm --network none --entrypoint sh "$1" -c 'find /usr/local/share/scrape/pdfium -type f -size +10M -exec stat -c "%U %a" {} +')"
+}
+
 echo "== $server"
 notices "$server"
+ready "$server"
 expect 'both browsers start, with the sandbox on' 'sandbox    on' \
   "$(docker run --rm --network none "${strict[@]}" "${sandbox[@]}" "$server" doctor)"
 expect 'does not listen without a token' 'SCRAPE_TOKEN must be set' "$(docker run --rm "${strict[@]}" "$server" 2>&1 || true)"
@@ -69,6 +75,7 @@ expect 'stops cleanly' 'exit 0' "exit $(docker inspect -f '{{.State.ExitCode}}' 
 
 echo "== $lambda"
 notices "$lambda"
+ready "$lambda"
 # AWS's emulator stands in for Lambda.
 docker build -q -t "$name" - >/dev/null <<EOF
 FROM $lambda

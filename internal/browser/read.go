@@ -754,8 +754,14 @@ func (t *tab) stretch(height int) error {
 }
 
 func (t *tab) window(height int) error {
+	// scale is how large the page is drawn. The page itself cannot tell. In full size, the picture of a long page takes
+	// 100 MB and much of the time, and without a screenshot nobody sees it.
+	scale := 0.1
+	if t.request.Screenshot {
+		scale = 1
+	}
 	return t.unstuck(stuckTime, func(ctx context.Context) error {
-		return t.pipe.call(ctx, t.session, "Emulation.setDeviceMetricsOverride", object{"width": viewportWidth, "height": height, "deviceScaleFactor": 1, "mobile": false}, nil)
+		return t.pipe.call(ctx, t.session, "Emulation.setDeviceMetricsOverride", object{"width": viewportWidth, "height": height, "deviceScaleFactor": 1, "mobile": false, "scale": scale}, nil)
 	})
 }
 

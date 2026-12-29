@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/piyush-gambhir/scraping-everything/internal/pdf"
 	"github.com/piyush-gambhir/scraping-everything/internal/worker"
 )
 
@@ -47,6 +48,9 @@ var errFailed = errors.New("failed")
 // people, so the help does not name it.
 const workerCommand = "worker"
 
+// prepareCommand is for those who build an image: "scrape prepare-pdf FOLDER". See pdf.Prepared.
+const prepareCommand = "prepare-pdf"
+
 func work() int {
 	// The limits of the process come first: after protectMemory they cannot be written.
 	err := worker.Serve(os.Stdin, os.Stdout, protectMemory)
@@ -78,6 +82,13 @@ func run(args []string) int {
 	}
 	if args[0] == workerCommand {
 		return work()
+	}
+	if args[0] == prepareCommand && len(args) == 2 {
+		if err := pdf.Prepare(args[1]); err != nil {
+			fmt.Fprintln(os.Stderr, "scrape:", err)
+			return 1
+		}
+		return 0
 	}
 	command, ok := commands[args[0]]
 	if !ok {

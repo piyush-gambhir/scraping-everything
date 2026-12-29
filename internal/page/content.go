@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	readability "codeberg.org/readeck/go-readability/v2"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/converter"
@@ -50,23 +49,24 @@ const (
 // Content cleans the page. It leaves out what visitors do not see. With mainOnly it also leaves out
 // menus, footers and cookie notices, and keeps the part of the page that the rest is wrapped around.
 func (p *Page) Content(mainOnly bool) *Content {
-	doc := goquery.CloneDocument(p.doc)
-	doc.Find("script, style, noscript, template, svg, iframe, canvas, object, embed, link, meta, source, video, audio, progress, meter").Remove()
-	doc.Find("input, select, textarea").ReplaceWithHtml(" ")
-	p.resolve(doc)
-	body := doc.Find("body")
+	doc, body, hidden := p.seen()
 	content := &Content{}
-	if n := removeHidden(body); n > 0 {
-		content.Warnings = append(content.Warnings, Warning{HiddenTextRemoved, "the page holds text that visitors do not see, which was left out", n})
+	if hidden > 0 {
+		content.Warnings = append(content.Warnings, Warning{HiddenTextRemoved, "the page holds text that visitors do not see, which was left out", hidden})
 	}
 	if mainOnly {
-		full := body.Clone()
 		removeBoilerplate(body)
-		if size(body) < 50 && size(full) > size(body) {
-			body = full
-		} else {
+		left, whole := size(body), false
+		if left < 50 {
+			// What was taken out may be all that there is to read.
+			_, full, _ := p.seen()
+			if whole = size(full) > left; whole {
+				body = full
+			}
+		}
+		if !whole {
 			var found bool
-			if body, found = p.pickMain(doc, body); !found {
+			if body, found = p.pickMain(doc, body, left); !found {
 				content.Warnings = append(content.Warnings, Warning{MainContentFallback, "the main part of the page is not clear, so this is all of it without menus, footers and notices", 0})
 			}
 		}
@@ -74,6 +74,17 @@ func (p *Page) Content(mainOnly bool) *Content {
 	simplify(body)
 	content.root = body.Get(0)
 	return content
+}
+
+// seen returns a copy of the page with nothing in it but what a reader sees, its body, and how many parts with
+// text were hidden.
+func (p *Page) seen() (doc *goquery.Document, body *goquery.Selection, hidden int) {
+	doc = goquery.CloneDocument(p.doc)
+	doc.Find("script, style, noscript, template, svg, iframe, canvas, object, embed, link, meta, source, video, audio, progress, meter").Remove()
+	doc.Find("input, select, textarea").ReplaceWithHtml(" ")
+	p.resolve(doc)
+	body = doc.Find("body")
+	return doc, body, removeHidden(body)
 }
 
 // carriesContent matches addresses that hold a program or a document instead of naming one.
@@ -108,12 +119,20 @@ var (
 	// consentTool is a notice of any length, because it lists every cookie. Its names are not used for
 	// anything else.
 	consentTool = regexp.MustCompile(`(?i)(cybotcookiebot|cookieconsent|cookieyes|onetrust|didomi|usercentrics|osano|truste|\bcky-)`)
+	// noticeParts are in all that these two match. Nearly no name has one.
+	noticeParts = []string{"cookie", "consent", "gdpr", "onetrust", "didomi", "usercentrics", "osano", "truste", "skip", "breadcrumb", "share", "newsletter", "cky-"}
 )
+
+// mayBeNotice is a quick look for the names that notice and consentTool find.
+func mayBeNotice(name string) bool {
+	name = strings.ToLower(name)
+	return slices.ContainsFunc(noticeParts, func(part string) bool { return strings.Contains(name, part) })
+}
 
 func removeBoilerplate(body *goquery.Selection) {
 	// A button in a heading is the question of an answer that folds out. One around a heading or a
 	// paragraph is a card.
-	body.Find("h1 button, h2 button, h3 button, h4 button, h5 button, h6 button, dt button, summary button, button:has(h2, h3, h4, h5, h6, p)").Each(func(_ int, s *goquery.Selection) { unwrap(s.Get(0)) })
+	body.Find("button").Filter("h1 *, h2 *, h3 *, h4 *, h5 *, h6 *, dt *, summary *, :has(h2, h3, h4, h5, h6, p)").Each(func(_ int, s *goquery.Selection) { unwrap(s.Get(0)) })
 	body.Find("nav, dialog, button, [role=navigation], [role=search], [role=dialog], [role=alertdialog], [role=menu], [role=contentinfo], [aria-modal=true]").Remove()
 	body.Find("footer, aside, [role=complementary]").Each(func(_ int, s *goquery.Selection) {
 		// An article may have a footer or a side note of its own.
@@ -131,8 +150,10 @@ func removeBoilerplate(body *goquery.Selection) {
 	look := func(name string) (tool, any bool) {
 		is, ok := known[name]
 		if !ok {
-			is[0] = consentTool.MatchString(name)
-			is[1] = is[0] || notice.MatchString(name)
+			if mayBeNotice(name) {
+				is[0] = consentTool.MatchString(name)
+				is[1] = is[0] || notice.MatchString(name)
+			}
 			known[name] = is
 		}
 		return is[0], is[1]
@@ -151,14 +172,13 @@ func removeBoilerplate(body *goquery.Selection) {
 	})
 }
 
-// pickMain narrows the body to its main part. found is false if no part clearly is, or if it would
-// leave out too much of what there is to read.
-func (p *Page) pickMain(doc *goquery.Document, body *goquery.Selection) (main *goquery.Selection, found bool) {
-	running := unlinked(body)
+// pickMain narrows the body to its main part. total is the size of the body. found is false if no part clearly is
+// the main one, or if it would leave out too much of what there is to read.
+func (p *Page) pickMain(doc *goquery.Document, body *goquery.Selection, total int) (main *goquery.Selection, found bool) {
+	running := total - linked(body)
 	if main := body.Find("main, [role=main]").First(); main.Length() > 0 && unlinked(main)*5 >= running {
 		return main, true
 	}
-	total := size(body)
 	if article := body.Find("article"); article.Length() == 1 && size(article)*2 >= total {
 		return article, true
 	}
@@ -184,9 +204,11 @@ func (p *Page) pickMain(doc *goquery.Document, body *goquery.Selection) (main *g
 }
 
 // unlinked counts the characters that are not in links. Menus and lists of other pages have few.
-func unlinked(s *goquery.Selection) int {
-	n := size(s)
-	s.Find("a").Each(func(_ int, a *goquery.Selection) { n -= size(a) })
+func unlinked(s *goquery.Selection) int { return size(s) - linked(s) }
+
+// linked counts the characters that are in links.
+func linked(s *goquery.Selection) (n int) {
+	s.Find("a").Each(func(_ int, a *goquery.Selection) { n += size(a) })
 	return n
 }
 
@@ -198,7 +220,11 @@ func tableText(s *goquery.Selection) int {
 func cloneNode(s *goquery.Selection) *html.Node { return s.Clone().Get(0) }
 
 // size counts the characters a reader would see.
-func size(s *goquery.Selection) int { return utf8.RuneCountInString(textOf(s)) }
+func size(s *goquery.Selection) int {
+	var w textWriter
+	w.all(s)
+	return tidyLength(w.String())
+}
 
 var keptAttributes = []string{"href", "src", "alt", "title", "colspan", "rowspan", "datetime", "lang", "dir", "start", "cite"}
 
@@ -350,6 +376,8 @@ func (c *Content) Markdown() (string, error) {
 	}
 	text := strings.ReplaceAll(string(out), "\u00a0", " ")
 	text = blankLines.ReplaceAllString(text, "\n\n")
-	text = tableRow.ReplaceAllStringFunc(text, func(row string) string { return cellBreaks.ReplaceAllString(row, "<br />") })
+	if strings.Contains(text, "<br /><br />") {
+		text = tableRow.ReplaceAllStringFunc(text, func(row string) string { return cellBreaks.ReplaceAllString(row, "<br />") })
+	}
 	return strings.TrimSpace(manyLines.ReplaceAllString(text, "\n\n")), nil
 }

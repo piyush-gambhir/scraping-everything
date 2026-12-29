@@ -40,7 +40,36 @@ type Shape struct {
 	Sources []string
 }
 
-const frameworkRoots = "#root, #app, #__next, #__nuxt, #___gatsby, #svelte, #app-root, #react-root, #main-app, app-root, [ng-app], [data-reactroot]"
+// isFrameworkRoot reports whether an element is one that script frameworks fill in.
+func isFrameworkRoot(n *html.Node) bool {
+	if n.Data == "app-root" {
+		return true
+	}
+	for _, a := range n.Attr {
+		switch a.Key {
+		case "ng-app", "data-reactroot":
+			return true
+		case "id":
+			switch a.Val {
+			case "root", "app", "__next", "__nuxt", "___gatsby", "svelte", "app-root", "react-root", "main-app":
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isSkeleton reports whether an element is an empty box that keeps the place of something.
+func isSkeleton(n *html.Node) bool {
+	class := strings.ToLower(attr(n, "class"))
+	placeholder := strings.Contains(class, "placeholder")
+	if !placeholder && !strings.Contains(class, "skeleton") && !strings.Contains(class, "shimmer") {
+		return false
+	}
+	const others = "img, picture, video, svg, iframe, input, textarea" // a placeholder of a picture or a field
+	e := goquery.NewDocumentFromNode(n).Selection
+	return !hasText(0, e) && !e.Is(others) && (!placeholder || e.Find(others).Length() == 0)
+}
 
 // Shape measures the page.
 func (p *Page) Shape() Shape {
@@ -53,10 +82,6 @@ func (p *Page) Shape() Shape {
 		Password: p.doc.Find("input[type=password]").Length() > 0,
 	}
 	s.Hidden = max(0, size(p.doc.Find("body"))-utf8.RuneCountInString(s.Text))
-	s.Skeletons = p.doc.Find(`[class*="skeleton" i], [class*="shimmer" i], [class*="placeholder" i]`).FilterFunction(func(_ int, e *goquery.Selection) bool {
-		const others = "img, picture, video, svg, iframe, input, textarea" // a placeholder of a picture or a field
-		return !hasText(0, e) && !e.Is(others) && (e.Find(others).Length() == 0 || !strings.Contains(strings.ToLower(e.AttrOr("class", "")), "placeholder"))
-	}).Length()
 	p.doc.Find("iframe[src], iframe[data-src], frame[src]").Each(func(_ int, e *goquery.Selection) {
 		at, err := url.Parse(p.absolute(e.AttrOr("src", "")))
 		if err != nil || !strings.HasPrefix(at.Scheme, "http") {
@@ -69,18 +94,27 @@ func (p *Page) Shape() Shape {
 	})
 	own := map[string]bool{}
 	for n := range p.doc.Get(0).Descendants() {
-		if n.Type == html.ElementNode && strings.Contains(n.Data, "-") {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		if strings.Contains(n.Data, "-") {
 			own[n.Data] = true
+		}
+		if isSkeleton(n) {
+			s.Skeletons++
+		}
+		if !s.EmptyRoot && isFrameworkRoot(n) {
+			s.EmptyRoot = len(textOf(goquery.NewDocumentFromNode(n).Selection)) < 40
 		}
 	}
 	s.OwnKinds = len(own)
-	s.Running = utf8.RuneCountInString(runningText(p.doc.Find("body")))
+	s.Running = running(p.doc.Find("body"))
 	s.Heading = p.heading()
 	p.doc.Find("input[type=password]").EachWithBreak(func(_ int, e *goquery.Selection) bool {
 		if e.Closest("["+HiddenMark+"], header, nav, footer, aside, dialog, [role=dialog]").Length() == 0 {
 			form := e.Closest("form")
 			s.SignIn, s.SignInForm = true, form.AttrOr("action", "")
-			s.Beside = s.Running - utf8.RuneCountInString(runningText(form))
+			s.Beside = s.Running - running(form)
 		}
 		return !s.SignIn
 	})
@@ -89,10 +123,6 @@ func (p *Page) Shape() Shape {
 		if kind == "" || kind == "module" || strings.Contains(kind, "javascript") {
 			s.Scripts++
 		}
-	})
-	p.doc.Find(frameworkRoots).EachWithBreak(func(_ int, e *goquery.Selection) bool {
-		s.EmptyRoot = len(textOf(e)) < 40
-		return !s.EmptyRoot
 	})
 	p.doc.Find("script[src], iframe[src], form[action]").Each(func(_ int, e *goquery.Selection) {
 		s.Sources = append(s.Sources, strings.ToLower(e.AttrOr("src", e.AttrOr("action", ""))))

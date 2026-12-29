@@ -1,10 +1,13 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/piyush-gambhir/scraping-everything/internal/testnet"
 )
 
 // sample is a generated page. must are texts that every good read brings back.
@@ -14,8 +17,21 @@ type sample struct {
 	scripted bool
 	html     string
 	must     []string
+	// pdf is true when html is a PDF file.
+	pdf bool
 	// parts are other files of the page. They take a while to come, as on a real site.
 	parts map[string]string
+}
+
+// suits reports whether a page is measured with an engine. A file is measured by itself, as "pdf".
+func (p *sample) suits(engine string) bool {
+	switch engine {
+	case "pdf":
+		return p.pdf
+	case "http", "batch", "crawl":
+		return !p.scripted && !p.pdf
+	}
+	return !p.pdf
 }
 
 var vocabulary = strings.Fields(`bread flour oven morning rye white loaf order phone keep week best day open close street corner
@@ -110,6 +126,15 @@ func samples() []*sample {
 			"/app.js": `document.getElementById("root").innerHTML = "<h1>At the top</h1>"; new IntersectionObserver((e, o) => { if (e.some(x => x.isIntersecting)) { o.disconnect(); fetch("/more").then(r => r.text()).then(t => { document.getElementById("more").innerHTML = t }) } }).observe(document.getElementById("more"))`,
 			"/more":   cards(8, 20),
 		}},
+		{name: "bundle", scripted: true, html: frame("Bundle", "", spa), must: []string{"Store 1", "Store 400", "Ready"}, parts: map[string]string{"/app.js": bundle(), "/data.json": stores(400)}},
+		{name: "moving", scripted: true, html: frame("Moving", "", moving), must: []string{"Slide 5", "Item 4-39"}, parts: map[string]string{
+			// What many shops have: pictures, a carousel, a banner that never stops, and scripts that count visitors.
+			"/app.js": `const slides = document.querySelectorAll(".slide"); let at = 0;
+				setInterval(() => { at = (at + 1) % slides.length; slides.forEach((s, i) => { s.style.transform = "translateX(" + (i - at) * 100 + "%)" }) }, 400);
+				addEventListener("scroll", () => document.querySelector("header").classList.toggle("visually-hidden", scrollY > 1e6));
+				let n = 0; const count = () => { document.getElementById("n").textContent = ++n; requestAnimationFrame(count) }; count()`,
+		}},
+		{name: "prices.pdf", pdf: true, html: priceList(), must: []string{"Price list", "Loaf 3 of page 20"}},
 		{name: "restless", scripted: true, html: frame("Restless", "", spa), must: []string{"Live prices", "Item 9-19"}, parts: map[string]string{
 			// It asks again and again, and shows a clock.
 			"/app.js":    `const root = document.getElementById("root"); fetch("/data.json").then(r => r.text()).then(t => { root.innerHTML = "<h1>Live prices</h1><b id=clock></b><ul>" + t + "</ul>"; setInterval(() => { clock.textContent = Date.now() }, 100); setInterval(() => fetch("/ping"), 300) })`,
@@ -117,6 +142,59 @@ func samples() []*sample {
 		}},
 	}
 	return list
+}
+
+// moving never stands still, and asks for more pictures and fonts than we want.
+var moving = func() string {
+	var b strings.Builder
+	b.WriteString(`<style>@font-face{font-family:x;src:url(/x.woff2)}h1{font-family:x}@keyframes run{to{transform:translateX(-50%)}}.run{animation:run 8s linear infinite;white-space:nowrap}.slides{overflow:hidden;position:relative;height:300px}.slide{position:absolute;inset:0;transition:transform .3s;box-shadow:0 0 30px #888;background:linear-gradient(#eee,#abc)}</style>
+		<script async src="https://www.googletagmanager.com/gtm.js"></script><div class="run"><b>` + words(11, 40) + `</b></div><main><h1>Moving</h1><p id="n">0</p><div class="slides">`)
+	for i := range 6 {
+		fmt.Fprintf(&b, `<div class="slide"><h2>Slide %d</h2><p>%s</p></div>`, i, words(i+40, 30))
+	}
+	b.WriteString(`</div><ul>` + cards(4, 40) + `</ul></main><script src="/app.js"></script>`)
+	return b.String()
+}()
+
+// bundle is a script as build tools make them: much code of which a part runs, a small framework that draws the
+// page from data, and draws it again when something changes.
+func bundle() string {
+	var b strings.Builder
+	b.WriteString("(() => { const m = {};\n")
+	for i := range 5000 {
+		fmt.Fprintf(&b, `m[%d] = (e, t) => { const n = {id: %d, name: "%s", list: [e, t, %d]}; if (t > %d) { for (const r of n.list) n.id += (r | 0) %% 7 } else { n.name = n.name.split(" ").map(r => r.toUpperCase()).join("-") } return Object.assign({}, n, {key: n.name + n.id}) };`+"\n", i, i, words(i, 4), i*3, i%50)
+	}
+	b.WriteString(`let sum = 0; for (let r = 0; r < 20; r++) for (let i = 0; i < 5000; i += 3) sum += m[i](r, i % 60).id;
+		const h = (tag, props, ...kids) => ({tag, props: props || {}, kids: kids.flat()});
+		const make = v => { if (typeof v !== "object") return document.createTextNode(v); const e = document.createElement(v.tag); for (const k in v.props) e.setAttribute(k, v.props[k]); for (const c of v.kids) e.appendChild(make(c)); return e };
+		const patch = (p, a, b, i) => { const e = p.childNodes[i]; if (typeof a !== "object" || typeof b !== "object" || a.tag !== b.tag) { if (a !== b) p.replaceChild(make(b), e); return }
+			for (const k in b.props) if (a.props[k] !== b.props[k]) e.setAttribute(k, b.props[k]); b.kids.forEach((c, j) => a.kids[j] === undefined ? e.appendChild(make(c)) : patch(e, a.kids[j], c, j)) };
+		const view = (s, state) => h("main", null, h("h1", null, state), h("ul", {class: "grid"}, s.map(x => h("li", {class: "grid-item u-" + x.id % 3000}, h("h3", null, x.name), h("p", null, x.text), h("a", {href: "/store/" + x.id}, "See " + x.city), h("ul", null, x.hours.map(d => h("li", null, d)))))));
+		const root = document.getElementById("root"); let old;
+		const draw = v => { if (old) patch(root, old, v, 0); else root.appendChild(make(v)); old = v };
+		fetch("/data.json").then(r => r.json()).then(s => { draw(view(s, "Loading")); let n = 0; const again = () => { draw(view(s.map(x => ({...x, city: x.city + " " + n})), n < 5 ? "Loading " + n : "Ready")); if (n++ < 5) setTimeout(again, 50) }; again() }) })()`)
+	return b.String()
+}
+
+func stores(n int) string {
+	list := make([]map[string]any, n)
+	for i := range list {
+		list[i] = map[string]any{"id": i + 1, "name": fmt.Sprintf("Store %d", i+1), "text": words(i, 40), "city": words(i+3, 1), "hours": []string{"Monday 9 to 18", "Tuesday 9 to 18", "Friday 9 to 20"}}
+	}
+	raw, _ := json.Marshal(list)
+	return string(raw)
+}
+
+func priceList() string {
+	var pages []string
+	for i := range 20 {
+		page := testnet.PDFText(60, 780, 20, "Price list")
+		for row := range 45 {
+			page += testnet.PDFText(60, float64(740-row*15), 10, fmt.Sprintf("Loaf %d of page %d", row, i+1)) + testnet.PDFText(400, float64(740-row*15), 10, fmt.Sprintf("€%d.50", row+i))
+		}
+		pages = append(pages, page)
+	}
+	return string(testnet.PDF("Price list", pages...))
 }
 
 // site serves the samples by path, whatever the host is.
@@ -133,9 +211,24 @@ func site(pages []*sample) http.Handler {
 			fmt.Fprint(w, "User-agent: *\nDisallow: /private\n")
 			return
 		}
+		if r.URL.Path == "/start" {
+			// The first page of a crawl leads to each plain page many times, at another address.
+			fmt.Fprint(w, "<!doctype html><title>Start</title><h1>All pages</h1>")
+			for i := range 250 {
+				for _, p := range pages {
+					if p.suits("crawl") {
+						fmt.Fprintf(w, `<a href="/%s?%d">%s</a> `, p.name, i, p.name)
+					}
+				}
+			}
+			return
+		}
 		for _, p := range pages {
 			if r.URL.Path == "/"+p.name {
 				time.Sleep(20 * time.Millisecond)
+				if p.pdf {
+					w.Header().Set("Content-Type", "application/pdf")
+				}
 				http.SetCookie(w, &http.Cookie{Name: "page", Value: p.name, Path: "/"})
 				fmt.Fprint(w, p.html)
 				return
