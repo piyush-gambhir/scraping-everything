@@ -130,7 +130,9 @@ func Get(ctx context.Context, r Request) (*Response, error) {
 				return nil, err
 			}
 		}
-		at = next
+		if at = next; !SameOrigin(at, r.URL) {
+			r.Headers = nil // also if it leads back, because then somebody else chose the address
+		}
 	}
 	return nil, fault.New(fault.TooManyRedirects, "the page redirected more than %d times", maxRedirects)
 }
@@ -141,10 +143,8 @@ func (r Request) build(ctx context.Context, at *url.URL, jar http.CookieJar) *ht
 	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
 	req.Header.Set("Accept-Language", "en;q=0.8,*;q=0.5")
 	req.Header.Set("Accept-Encoding", "gzip, br, zstd")
-	if SameOrigin(at, r.URL) {
-		for name, value := range r.Headers {
-			req.Header.Set(name, value)
-		}
+	for name, value := range r.Headers {
+		req.Header.Set(name, value)
 	}
 	for _, c := range jar.Cookies(at) {
 		req.AddCookie(c)

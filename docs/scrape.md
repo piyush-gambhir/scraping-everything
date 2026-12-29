@@ -76,7 +76,7 @@ If the plain download lacks one of them, a browser opens the page. If it is stil
 | `country` | none | Two-letter country code for the proxy |
 | `wait_for` | none | CSS selector to wait for in a browser, for up to 30 seconds |
 | `scroll` | `false` | Scroll to the end to load more |
-| `headers` | none | Extra headers. They are only sent to the site in `url` |
+| `headers` | none | Extra headers. They are only sent to the site in `url`, and in a browser only by the page itself, not by frames of other sites in it. Scripts from others that the page runs as its own can send them too |
 | `respect_robots` | `true` | Turn off only for sites you own |
 | `timeout_ms` | `30000` | Time for the whole read, from 1000 to 120000 |
 | `max_bytes` | `5000000` | How much of a page to read, up to 20000000. A longer page is cut. Fewer pages are read at once when this is high |

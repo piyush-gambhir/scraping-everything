@@ -270,7 +270,7 @@ images do. They pin its version with a SHA-256, and the program works without it
 | `country` | none | Two-letter code, sent to the proxy template; needs a proxy |
 | `wait_for` | none | CSS selector to wait for in a browser, for up to 30 seconds |
 | `scroll` | `false` | Scroll to the end to load more, within limits |
-| `headers` | none | Extra request headers for the page's own origin. In a crawl they go to the first page's origin only, and in a batch to every address in the list. Hop-by-hop, Host, User-Agent and proxy headers are refused |
+| `headers` | none | Extra request headers for the page's own origin. A browser sends them only with what the page itself asks for, and its frames of the same origin, not with what others in it ask for. A page that has moved to another origin gets them no more, also if it comes back. In a crawl they go to the first page's origin only, and in a batch to every address in the list. Hop-by-hop, Host, User-Agent and proxy headers are refused |
 | `respect_robots` | `true` | Turn off only for sites you own |
 | `timeout_ms` | `30000` | 1000 to 120000, for the whole read. In a crawl or batch it starts when the page's turn comes |
 | `max_bytes` | `5000000` | Up to 20000000 per page. A longer page is cut and marked `truncated`, and so is one with more parts than we take on; longer JSON is `too_large` |

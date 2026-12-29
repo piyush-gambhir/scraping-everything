@@ -22,6 +22,54 @@ const (
 	framesTime = 6 * time.Second
 )
 
+// maxOwners bounds the frames that are remembered. A page can make them without an end.
+const maxOwners = 10_000
+
+// owners knows which frames only ever had pages of the origin that the read is for. Once a frame has gone to
+// another one, it counts as a stranger's for good, also when it is empty again: whoever was there may have
+// left it like that, and can write into it from another frame.
+type owners struct {
+	parent map[string]string
+	left   map[string]bool
+}
+
+func (o *owners) add(frame, parent string) {
+	if o.parent == nil {
+		o.parent = map[string]string{}
+	}
+	if len(o.parent) < maxOwners {
+		o.parent[frame] = parent
+	}
+}
+
+// leave is for a frame that asks for a page of another origin.
+func (o *owners) leave(frame, page string) {
+	if o.left == nil {
+		o.left = map[string]bool{}
+	}
+	if _, ok := o.parent[frame]; ok || frame == page {
+		o.left[frame] = true // the others are strangers anyway
+	}
+}
+
+// own reports whether a frame, and every frame around it up to the page itself, is of the origin.
+func (o *owners) own(frame, page string) bool {
+	for range 100 {
+		if o.left[frame] {
+			return false
+		}
+		if frame == page {
+			return true
+		}
+		parent, ok := o.parent[frame]
+		if !ok {
+			return false
+		}
+		frame = parent
+	}
+	return false
+}
+
 // frameCount is what we know of the frames of a page while we take them.
 type frameCount struct {
 	taken int

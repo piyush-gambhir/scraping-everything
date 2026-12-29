@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -314,6 +315,78 @@ func TestReadsDoNotShareAnything(t *testing.T) {
 		}
 		if len(p.idle) != 1 || p.idle[0].pages != 2 {
 			t.Error("the browser was not used again")
+		}
+	})
+}
+
+// TestHeadersOnlyForThePageItself has frames of others that ask for the page's own site.
+func TestHeadersOnlyForThePageItself(t *testing.T) {
+	n := testnet.New(t)
+	var mu sync.Mutex
+	got := map[string]string{}
+	n.Serve(t, "good.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		got[r.URL.Path] = r.Header.Get("Authorization")
+		mu.Unlock()
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		switch r.URL.Path {
+		case "/":
+			testnet.Page(`<p>%s</p><script>fetch('/own-fetch')</script><iframe src="/own-frame" width=300 height=200></iframe>
+				<iframe srcdoc="<script>fetch('http://good.example/own-srcdoc')</script>" width=300 height=200></iframe>
+				<iframe name=first src="http://widget.test/" width=300 height=200></iframe><iframe src="http://widget.test/second" width=300 height=200></iframe>`, strings.Repeat("Bread. ", 40))(w, r)
+		case "/own-frame":
+			testnet.Page(`<script>fetch('/own-frame-fetch')</script>`)(w, r)
+		default:
+			testnet.Page("<p>x</p>")(w, r)
+		}
+	}))
+	n.Serve(t, "widget.test", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/second" {
+			// It writes a script into the empty page that its brother has become.
+			testnet.Page(`<script>const at = setInterval(() => { try { const d = parent.frames.first.document; if (d.URL !== 'about:blank') return; clearInterval(at)
+				const s = d.createElement('script'); s.textContent = "fetch('http://good.example/their-empty-frame')"; d.documentElement.append(s) } catch {} }, 50)</script>`)(w, r)
+			return
+		}
+		testnet.Page(`<script>fetch('http://good.example/their-fetch', {method: 'POST', mode: 'no-cors'})
+			const f = document.createElement('iframe'); f.src = 'http://good.example/their-frame'; document.documentElement.append(f)
+			const e = document.createElement('iframe'); document.documentElement.append(e)
+			const s = e.contentDocument.createElement('script'); s.textContent = "fetch('http://good.example/their-blank')"; e.contentDocument.documentElement.append(s)
+			setTimeout(() => location.href = 'about:blank', 400)</script>`)(w, r)
+	}))
+	// A page that has moved to another site asks for the first one.
+	n.Serve(t, "start.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			http.Redirect(w, r, "http://away.test/", http.StatusFound)
+			return
+		}
+		mu.Lock()
+		got["start"+r.URL.Path] = r.Header.Get("Authorization")
+		mu.Unlock()
+	}))
+	n.Serve(t, "away.test", testnet.Page(`<p>%s</p><script>fetch('http://start.example/from-away', {mode: 'no-cors'})</script>`, strings.Repeat("Bread. ", 40)))
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		clear(got)
+		for _, address := range []string{"http://good.example/", "http://start.example/"} {
+			r := request(n, e, address)
+			r.Headers = map[string]string{"Authorization": "Bearer x"}
+			if _, _, err := newPool(t, 1).Read(timeout(t, 30*time.Second), r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for path, value := range got {
+			if own := path == "/" || strings.HasPrefix(path, "/own"); path != "/favicon.ico" && own != (value != "") {
+				t.Errorf("%s got %q", path, value)
+			}
+		}
+		for _, path := range []string{"/own-fetch", "/own-frame", "/own-frame-fetch", "/own-srcdoc", "/their-fetch", "/their-frame", "/their-blank", "start/from-away"} {
+			if _, ok := got[path]; !ok {
+				t.Logf("nobody asked for %s", path)
+			}
+		}
+		if _, ok := got["/their-empty-frame"]; !ok {
+			t.Log("the brother did not get in")
 		}
 	})
 }

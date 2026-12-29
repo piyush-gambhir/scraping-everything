@@ -137,7 +137,8 @@ type tab struct {
 	mime      string
 	loading   map[string]bool
 	apart     map[string]*apart // frames in processes of their own, by session
-	changed   time.Time         // when a request last started or ended
+	owners    owners
+	changed   time.Time // when a request last started or ended
 }
 
 type object = map[string]any
@@ -281,6 +282,14 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 			t.setWorld(0)
 		}
 		return
+	case "Page.frameAttached":
+		var made struct{ FrameID, ParentFrameID string }
+		if json.Unmarshal(params, &made) == nil {
+			t.mu.Lock()
+			t.owners.add(made.FrameID, made.ParentFrameID)
+			t.mu.Unlock()
+		}
+		return
 	case "Page.javascriptDialogOpening":
 		t.pipe.send(session, "Page.handleJavaScriptDialog", object{"accept": true}, nil)
 		return
@@ -343,10 +352,17 @@ func (t *tab) paused(session string, params json.RawMessage) {
 		t.pipe.send(session, "Fetch.failRequest", object{"requestId": e.RequestID, "errorReason": "BlockedByClient"}, nil)
 		return
 	}
+	t.mu.Lock()
+	own := fetch.SameOrigin(u, t.request.URL)
+	byOwn := t.owners.own(e.FrameID, t.targetID)
+	if e.ResourceType == "Document" && !own {
+		t.owners.leave(e.FrameID, t.targetID)
+	}
+	t.mu.Unlock()
 	proceed := func() {
 		answer := object{"requestId": e.RequestID}
 		if len(t.request.Headers) > 0 {
-			answer["headers"] = t.headersFor(u, e.Request.Headers)
+			answer["headers"] = t.headersFor(own && byOwn, e.Request.Headers)
 		}
 		t.pipe.send(session, "Fetch.continueRequest", answer, nil)
 	}
@@ -414,10 +430,9 @@ func (t *tab) wants(u *url.URL, resourceType string) bool {
 	return true
 }
 
-// headersFor adds the caller's headers for the page's own origin. For any other it takes them out,
-// because the browser repeats them when it follows a redirect.
-func (t *tab) headersFor(u *url.URL, headers map[string]string) []object {
-	own := fetch.SameOrigin(u, t.request.URL)
+// headersFor adds the caller's headers to a request of the page's own origin to itself. It takes them out of any
+// other, because the browser repeats them when it follows a redirect.
+func (t *tab) headersFor(own bool, headers map[string]string) []object {
 	ours := http.Header{}
 	for name, value := range t.request.Headers {
 		ours.Set(name, value)

@@ -64,6 +64,23 @@ func TestRedirectsAreChecked(t *testing.T) {
 	wantCode(t, err, fault.TooManyRedirects)
 }
 
+func TestHeadersDoNotComeBack(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			http.Redirect(w, r, "http://b.example/", http.StatusFound)
+		} else if r.Header.Get("Authorization") != "" {
+			t.Error("another site chose the address, and the headers went there")
+		}
+	}))
+	n.Serve(t, "b.example", http.RedirectHandler("http://a.example/delete", http.StatusFound))
+	r := request(n, "http://a.example/")
+	r.Headers = map[string]string{"Authorization": "Bearer x"}
+	if _, err := fetch.Get(t.Context(), r); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestHeadersStayWithTheirOrigin(t *testing.T) {
 	n := testnet.New(t)
 	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
