@@ -10,7 +10,7 @@ Each setting also has a [command line flag](cli.md), apart from the secrets. Sec
 | --- | --- |
 | `SCRAPE_LISTEN` | Address and port of the HTTP API. Default `127.0.0.1:8080` |
 | `SCRAPE_TOKEN` | Secret. The token that callers must send. Required for any address other than your own machine |
-| `SCRAPE_CONCURRENCY` | How many pages to read at once. Default 8. As many `robots.txt` files may be read beside them. One batch or crawl gets at most half, so that there is room for others |
+| `SCRAPE_CONCURRENCY` | How many pages to read at once. Default 8. As many `robots.txt` files may be read beside them. One batch or crawl gets at most half, and all together three quarters, so that there is room for others |
 | `GOMEMLIMIT` | Read by Go itself. Collects garbage sooner when the program takes this much, for example `1500MiB`. Set it if the memory of the machine or container is tight. [How the memory adds up](deploy.md#memory) |
 | `SCRAPE_CACHE_BYTES` | Memory for recent pages, used by `max_age_ms`. Default 64 MB. `0` turns it off |
 
@@ -28,7 +28,7 @@ Pages and results that are not yet delivered share 96 MB for each page of `SCRAP
 
 | Variable | Meaning |
 | --- | --- |
-| `SCRAPE_BROWSERS` | How many browsers to run at once. Default 2. One batch or crawl gets at most half, but always one |
+| `SCRAPE_BROWSERS` | How many browsers to run at once. Default 2. A page keeps one for 20 to 30 seconds at most. One batch or crawl gets at most half, and all together three quarters. With a single browser, everybody shares it |
 | `SCRAPE_CHROMIUM_PATH` | Where Chromium is, if it is not found by itself |
 | `SCRAPE_CHROMIUM_NO_SANDBOX` | Turns off Chromium's own protection. Only for containers that cannot support it |
 | `SCRAPE_BLOOD_PATH` | Where Blood Browser is. It is off unless this is set |

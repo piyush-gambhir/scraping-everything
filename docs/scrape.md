@@ -74,7 +74,7 @@ If the plain download lacks one of them, a browser opens the page. If it is stil
 | `engine` | `auto` | `auto`, `http`, `blood` or `chromium` |
 | `proxy` | `auto` | `auto`, `never` or `always` use the proxy |
 | `country` | none | Two-letter country code for the proxy |
-| `wait_for` | none | CSS selector to wait for in a browser |
+| `wait_for` | none | CSS selector to wait for in a browser, for up to 30 seconds |
 | `scroll` | `false` | Scroll to the end to load more |
 | `headers` | none | Extra headers. They are only sent to the site in `url` |
 | `respect_robots` | `true` | Turn off only for sites you own |

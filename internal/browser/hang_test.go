@@ -1,6 +1,9 @@
 package browser
 
 import (
+	"context"
+	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +53,21 @@ func TestAPageThatHangs(t *testing.T) {
 		}
 		if text, _ := textOf(t, resp); text != "We bake bread." || time.Since(start) > 15*time.Second {
 			t.Errorf("%v: %q", time.Since(start), text)
+		}
+	})
+}
+
+// TestNobodyKeepsABrowser gives pages more time than others would like to wait for them.
+func TestNobodyKeepsABrowser(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "silent.example", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		p := newPool(t, 1)
+		p.pageTime = 2 * time.Second
+		start := time.Now()
+		_, _, err := p.Read(timeout(t, 60*time.Second), request(n, e, "http://silent.example/"))
+		if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 10*time.Second {
+			t.Errorf("got %v after %v", err, time.Since(start))
 		}
 	})
 }

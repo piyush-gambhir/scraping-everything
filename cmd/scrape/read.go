@@ -38,7 +38,7 @@ func addReadFlags(f *flag.FlagSet, fullPage bool) *readFlags {
 	f.StringVar((*string)(&o.Engine), "engine", string(o.Engine), "auto, http, blood or chromium")
 	f.StringVar((*string)(&o.Proxy), "proxy", string(o.Proxy), "use the proxy: auto, never or always")
 	f.StringVar(&o.Country, "country", "", "two-letter country code for the proxy")
-	f.StringVar(&o.WaitFor, "wait-for", "", "CSS selector to wait for in a browser")
+	f.StringVar(&o.WaitFor, "wait-for", "", "CSS selector to wait for in a browser, for up to 30 seconds")
 	f.BoolVar(&o.Scroll, "scroll", false, "scroll to the end to load more")
 	f.Func("header", "`name: value`: an extra header for the page. May be repeated", pair(o.Headers, ":"))
 	f.BoolVar(&r.noRobots, "ignore-robots", false, "do not ask robots.txt. Only for sites you own")

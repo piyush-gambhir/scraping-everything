@@ -81,7 +81,7 @@ type Options struct {
 	Engine        Engine            `json:"engine,omitempty" jsonschema:"Naming one turns the fallback off"`
 	Proxy         Mode              `json:"proxy,omitempty" jsonschema:"When to use the operator's proxy"`
 	Country       string            `json:"country,omitempty" jsonschema:"Two-letter country code for the proxy"`
-	WaitFor       string            `json:"wait_for,omitempty" jsonschema:"CSS selector to wait for in a browser"`
+	WaitFor       string            `json:"wait_for,omitempty" jsonschema:"CSS selector to wait for in a browser, for up to 30 seconds"`
 	Scroll        bool              `json:"scroll,omitempty" jsonschema:"Scroll to the end to load more"`
 	Headers       map[string]string `json:"headers,omitempty" jsonschema:"Extra headers for the page's own origin"`
 	RespectRobots bool              `json:"respect_robots,omitempty" jsonschema:"Turn off only for sites you own"`

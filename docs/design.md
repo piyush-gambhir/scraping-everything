@@ -102,7 +102,8 @@ There is no sign for it, so we look every 200 ms. A page is done when it has loa
 links have stayed the same for 600 ms, and 200 ms more for every 2 seconds that it has taken so far, up to 1.6 seconds. With hardly any text it is 2 seconds. A clock or a text that types itself does not
 count as a change, and neither do requests for what we do not download. A request that stays open for more than 1.5 seconds is not waited for. A
 page that never stops asking for something is done when that has changed nothing for three times as long. After 15 seconds, or three quarters
-of the time that is left, we take the page as it is. If a script keeps the page from answering for 5 seconds, also one in a frame, we stop
+of the time that is left, we take the page as it is. No page keeps a browser for longer than 20 seconds, or 30 with `wait_for` or `scroll`,
+whatever `timeout_ms` says, because others wait for it. If a script keeps the page from answering for 5 seconds, also one in a frame, we stop
 all scripts and take what is there. Blood Browser does not let us, and stops such a script by itself after some seconds.
 
 When the page has loaded, we go to its end once, and then make the window as high as the page, up to 20,000 pixels and twice at most. So parts
@@ -227,7 +228,8 @@ This is the most important part of the program.
   many for their sitemaps.
 - Nobody can take all the places. A batch or a crawl is one caller, whatever it reads, and a caller may not
   hold more than it leaves free. So one batch gets half of the places for pages, robots.txt files and browsers,
-  a second one gets half of the rest, and a single read finds one. The two places of a host go to whoever has
+  and a second one gets half of the rest. All batches and crawls together leave a quarter of the places to
+  single reads, however many there are. Of the 2 browsers that is one. The two places of a host go to whoever has
   fewest of them, and a read that waits for another place gives its own back. Whoever waits for much is not
   overtaken by those who want little.
 - What is remembered about sites is limited in bytes: robots.txt rules for an hour and at most 32 MB.
@@ -266,7 +268,7 @@ images do. They pin its version with a SHA-256, and the program works without it
 | `engine` | `auto` | `auto`, `http`, `blood`, `chromium`. Naming one turns the fallback off |
 | `proxy` | `auto` | `auto`, `never`, `always` |
 | `country` | none | Two-letter code, sent to the proxy template; needs a proxy |
-| `wait_for` | none | CSS selector to wait for in a browser |
+| `wait_for` | none | CSS selector to wait for in a browser, for up to 30 seconds |
 | `scroll` | `false` | Scroll to the end to load more, within limits |
 | `headers` | none | Extra request headers for the page's own origin. In a crawl they go to the first page's origin only, and in a batch to every address in the list. Hop-by-hop, Host, User-Agent and proxy headers are refused |
 | `respect_robots` | `true` | Turn off only for sites you own |

@@ -16,6 +16,7 @@ What the engine will not do, and what may go wrong.
 | Limit | Value |
 | --- | --- |
 | Time for one read | 30 seconds, up to 120 |
+| Time for one page in a browser | 20 seconds, or 30 with `wait_for` or `scroll` |
 | Size of one page | 5 MB, up to 20 MB. A longer page is cut |
 | Parts of one page | 1,000,000 elements and texts, 512 levels deep. A page with more is cut |
 | Size of one result | 5 times `max_bytes`, and 1 MB. A page with more is cut |

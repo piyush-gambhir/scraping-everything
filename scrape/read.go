@@ -141,7 +141,8 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 	defer context.AfterFunc(s.ctx, cancel)()
 
 	r := &reading{s: s, req: req, how: how, started: time.Now(), asked: map[string]egress.Route{}}
-	if r.who = how.caller; r.who == nil {
+	r.who = places.Many{Caller: how.caller}
+	if how.caller == nil {
 		r.who = r
 	}
 	r.result = &Result{URL: req.URL, FetchedAt: r.started.UTC(), Warnings: []Warning{}, Attempts: []Attempt{}}
@@ -298,9 +299,10 @@ func (r *reading) obey(host string, proxied bool, header http.Header) time.Durat
 	if len(r.req.Headers) > 0 {
 		// It may be about a login in the headers, which others do not send. Only the rest of the batch or
 		// crawl does.
-		if lane.Caller = r.how.caller; lane.Caller == nil {
+		if r.how.caller == nil {
 			return retryAfter(header.Get("Retry-After"), time.Now())
 		}
+		lane.Caller = r.who
 	}
 	return r.s.obey(host, lane, header)
 }

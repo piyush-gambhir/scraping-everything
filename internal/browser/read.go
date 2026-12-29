@@ -85,6 +85,12 @@ func (p *Pool) Read(ctx context.Context, r Request) (resp *Response, bytes int64
 	}
 	healthy := false
 	defer func() { p.release(b, healthy) }()
+	limit := p.pageTime
+	if r.Scroll || r.WaitFor != "" {
+		limit = max(limit, longTime)
+	}
+	ctx, stop := context.WithTimeout(ctx, limit)
+	defer stop()
 
 	way := p.proxy.Open(ctx, r.Route, maxTraffic)
 	defer way.Close()

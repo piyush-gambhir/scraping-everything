@@ -2736,7 +2736,7 @@
                   },
                   "wait_for": {
                     "type": "string",
-                    "description": "CSS selector to wait for in a browser"
+                    "description": "CSS selector to wait for in a browser, for up to 30 seconds"
                   },
                   "scroll": {
                     "type": "boolean",
@@ -2977,7 +2977,7 @@
                   },
                   "wait_for": {
                     "type": "string",
-                    "description": "CSS selector to wait for in a browser"
+                    "description": "CSS selector to wait for in a browser, for up to 30 seconds"
                   },
                   "scroll": {
                     "type": "boolean",
@@ -3258,7 +3258,7 @@
                   },
                   "wait_for": {
                     "type": "string",
-                    "description": "CSS selector to wait for in a browser"
+                    "description": "CSS selector to wait for in a browser, for up to 30 seconds"
                   },
                   "scroll": {
                     "type": "boolean",
@@ -3644,7 +3644,7 @@
                   },
                   "wait_for": {
                     "type": "string",
-                    "description": "CSS selector to wait for in a browser"
+                    "description": "CSS selector to wait for in a browser, for up to 30 seconds"
                   },
                   "scroll": {
                     "type": "boolean",

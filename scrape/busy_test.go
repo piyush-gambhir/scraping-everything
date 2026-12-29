@@ -80,3 +80,27 @@ func TestALargeReadGetsItsTurn(t *testing.T) {
 	cancel()
 	all.Wait()
 }
+
+// TestManyBatchesLeaveRoom has more batches than places, and all that they read hangs.
+func TestManyBatchesLeaveRoom(t *testing.T) {
+	for name, robots := range map[string]bool{"pages": false, "robots.txt": true} {
+		t.Run(name, func(t *testing.T) {
+			n := slowSites(t, 40, time.Hour)
+			s := newScraper(t, n, Config{Concurrency: 8})
+			ctx, cancel := context.WithCancel(t.Context())
+			var all sync.WaitGroup
+			for i := range 5 {
+				req := BatchRequest{Options: DefaultOptions()}
+				req.RespectRobots, req.TimeoutMS = robots, 120_000
+				for j := range 8 {
+					req.URLs = append(req.URLs, fmt.Sprintf("http://s%d.example/", 8*i+j))
+				}
+				all.Go(func() { s.Batch(ctx, req, func(BatchResult) error { return nil }) })
+			}
+			time.Sleep(300 * time.Millisecond)
+			soon(t, s, 2*time.Second)
+			cancel()
+			all.Wait()
+		})
+	}
+}

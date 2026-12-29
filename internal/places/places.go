@@ -12,6 +12,8 @@ import (
 // compared: all reads of a batch come as one.
 type Places struct {
 	size int64
+	// reserve is what the callers with many reads leave to the others, all together.
+	reserve int64
 	// greedy callers may take all there is. Others may never hold more than they leave free, unless it
 	// is a single place. So one caller gets half, and there is always something left for the next.
 	greedy bool
@@ -21,6 +23,10 @@ type Places struct {
 	callers map[any]*caller
 	waiting []*Place
 }
+
+// Many is a caller with many reads, such as a batch. All of them together leave a quarter of the places to
+// those with one, however many there are.
+type Many struct{ Caller any }
 
 type caller struct {
 	held   int64
@@ -32,13 +38,14 @@ type Place struct {
 	of      *Places
 	who     any
 	caller  *caller
+	many    bool
 	amount  int64
 	granted chan struct{}
 }
 
 // New makes an amount of which nobody can take everything.
 func New(size int64) *Places {
-	return &Places{size: size, callers: map[any]*caller{}}
+	return &Places{size: size, reserve: (size + 2) / 4, callers: map[any]*caller{}}
 }
 
 // NewGreedy makes an amount of which one caller can take everything, for as long as nobody else waits.
@@ -66,7 +73,8 @@ func (p *Places) Ask(who any, amount int64) *Place {
 		p.callers[who] = c
 	}
 	c.places++
-	place := &Place{of: p, who: who, caller: c, amount: amount, granted: make(chan struct{})}
+	_, many := who.(Many)
+	place := &Place{of: p, who: who, caller: c, many: many, amount: amount, granted: make(chan struct{})}
 	p.waiting = append(p.waiting, place)
 	p.next()
 	return place
@@ -89,8 +97,12 @@ func (p *Places) Enter(ctx context.Context, who any, amount int64) (*Place, erro
 	}
 }
 
-// may reports whether a caller may have an amount if there is enough.
+// may reports whether a caller may have an amount if there is enough. Whoever comes when nothing is taken
+// may have any.
 func (p *Places) may(w *Place) bool {
+	if w.many && p.used > 0 && p.used+w.amount > p.size-p.reserve {
+		return false // and nobody waits because of it
+	}
 	return p.greedy || w.caller.held == 0 || w.caller.held+w.amount <= p.size-p.used
 }
 

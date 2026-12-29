@@ -44,6 +44,24 @@ func TestSomethingIsLeftForTheNext(t *testing.T) {
 	}
 }
 
+func TestManyLeaveSomeToOthers(t *testing.T) {
+	for _, tc := range []struct{ size, many int }{{1, 1}, {2, 1}, {4, 3}, {8, 6}} {
+		p, got := New(int64(tc.size)), 0
+		for i := range 40 {
+			if place, ok := free(p, Many{i % 10}, 1); ok {
+				defer place.Leave()
+				got++
+			}
+		}
+		if got != tc.many {
+			t.Errorf("ten batches got %d of %d places, want %d", got, tc.size, tc.many)
+		}
+		if _, ok := free(p, "one", 1); !ok && tc.size > 1 {
+			t.Errorf("a single read found none of %d", tc.size)
+		}
+	}
+}
+
 func TestMuchIsNotOvertaken(t *testing.T) {
 	p := New(100)
 	small, _ := free(p, "a", 50)
@@ -53,6 +71,11 @@ func TestMuchIsNotOvertaken(t *testing.T) {
 	}
 	small.Leave()
 	<-much.Granted()
+	batch := p.Ask(Many{"d"}, 90)
+	defer batch.Leave()
+	if _, ok := free(p, "c", 10); !ok {
+		t.Error("a single read waited for a batch")
+	}
 }
 
 func TestWhoHoldsLeastGoesFirst(t *testing.T) {

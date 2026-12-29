@@ -14,6 +14,10 @@ import (
 const (
 	pagesPerProcess = 50
 	idleTime        = time.Minute
+	// pageTime is how long one page may keep a browser from the others. It gets longTime when the caller asks
+	// for something that takes time.
+	pageTime = 20 * time.Second
+	longTime = 30 * time.Second
 )
 
 // Pool runs browsers. Each one opens a single page at a time, so a page that hangs can be killed
@@ -22,6 +26,7 @@ type Pool struct {
 	proxy     *egress.Proxy
 	userAgent string
 	slots     *places.Places
+	pageTime  time.Duration
 	ctx       context.Context
 	stop      context.CancelFunc
 
@@ -38,7 +43,7 @@ func NewPool(size int, userAgent string) (*Pool, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Pool{proxy: proxy, userAgent: userAgent, slots: places.New(int64(size))}
+	p := &Pool{proxy: proxy, userAgent: userAgent, slots: places.New(int64(size)), pageTime: pageTime}
 	p.ctx, p.stop = context.WithCancel(context.Background())
 	return p, nil
 }
