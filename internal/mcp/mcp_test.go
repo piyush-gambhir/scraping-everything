@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -149,5 +150,38 @@ func TestPagesOfAllKinds(t *testing.T) {
 				t.Errorf("%s %v: failed %v, no %s in %s", tc.tool, tc.arguments, failed, want, got)
 			}
 		}
+	}
+}
+
+type depthReader struct {
+	*scrape.Scraper
+	depth chan int
+}
+
+func (r *depthReader) Crawl(_ context.Context, req scrape.CrawlRequest, _ func(scrape.CrawlResult) error) (*scrape.CrawlSummary, error) {
+	r.depth <- req.MaxDepth
+	return &scrape.CrawlSummary{}, nil
+}
+
+func TestZeroDepth(t *testing.T) {
+	reader := &depthReader{depth: make(chan int, 1)}
+	here, there := mcp.NewInMemoryTransports()
+	if _, err := New(reader, "test", "").Connect(t.Context(), there, nil); err != nil {
+		t.Fatal(err)
+	}
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(t.Context(), here, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	args := map[string]any{"url": "https://a.example/"}
+	for _, want := range []int{2, 0} {
+		if text, failed := call(t, client, "crawl", args); failed {
+			t.Fatal(text)
+		}
+		if got := <-reader.depth; got != want {
+			t.Errorf("depth %d, want %d", got, want)
+		}
+		args["max_depth"] = 0
 	}
 }

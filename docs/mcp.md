@@ -31,7 +31,7 @@ claude mcp add scrape -- /usr/local/bin/scrape mcp
 | --- | --- |
 | `scrape` | Reads one page or PDF. With `if_hash`, it leaves out a page that [has not changed](results.md#see-if-a-page-changed) |
 | `map` | Lists the pages of a site |
-| `crawl` | Reads several pages of a site, up to 50. With `include_pdfs`, its PDFs too |
+| `crawl` | Reads several pages of a site, up to 50. `max_depth` defaults to 2. Zero reads just the starting page. With `include_pdfs`, its PDFs too |
 | `extract` | Fills in a JSON Schema from a page. Only there if a [model provider](extract.md) is set up, because it costs money |
 
 Long texts are cut so that they fit in a conversation: 50,000 characters for one page and 5,000 for each page of a crawl. The assistant can ask for more.

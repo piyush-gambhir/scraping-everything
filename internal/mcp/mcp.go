@@ -50,7 +50,7 @@ func (in scrapeInput) request() scrape.Request {
 type crawlInput struct {
 	URL           string   `json:"url" jsonschema:"Where to start"`
 	Limit         int      `json:"limit,omitempty" jsonschema:"The most pages to read, up to 50. Default: 10"`
-	MaxDepth      int      `json:"max_depth,omitempty" jsonschema:"How many links away from the first page to go. Default: 2"`
+	MaxDepth      *int     `json:"max_depth,omitempty" jsonschema:"How many links away from the first page to go. Default: 2"`
 	Include       []string `json:"include,omitempty" jsonschema:"Only follow paths that match one of these, as in /blog/*"`
 	Exclude       []string `json:"exclude,omitempty" jsonschema:"Do not follow paths that match one of these"`
 	IncludePDFs   bool     `json:"include_pdfs,omitempty" jsonschema:"Also read PDF files"`
@@ -109,8 +109,8 @@ func New(reader server.Reader, version, provider string) *mcp.Server {
 			if in.Limit != 0 {
 				req.Limit = in.Limit
 			}
-			if in.MaxDepth != 0 {
-				req.MaxDepth = in.MaxDepth
+			if in.MaxDepth != nil {
+				req.MaxDepth = *in.MaxDepth
 			}
 			if req.Limit > maxCrawlPages {
 				return nil, errors.New("limit can be at most 50 here")
