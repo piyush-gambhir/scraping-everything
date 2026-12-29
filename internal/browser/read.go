@@ -24,6 +24,10 @@ const (
 	settleTime = 15 * time.Second
 	scrollTime = 10 * time.Second
 	pollEvery  = 200 * time.Millisecond
+	// stuckTime is how long a page may keep us waiting for a look at it, and copyTime for a copy. After that
+	// its scripts are stopped for good.
+	stuckTime = 5 * time.Second
+	copyTime  = 10 * time.Second
 	// maxNavigations bounds how often one page may move on to another address, redirects included.
 	maxNavigations = 20
 
@@ -109,8 +113,10 @@ type tab struct {
 	crash   context.CancelCauseFunc
 
 	contextID, targetID, session string
-	frames                       int // how many were taken
+	frames                       frameCount
 	mark                         page.Mark
+	// stuck is true when the page's scripts had to be stopped.
+	stuck bool
 
 	mu sync.Mutex
 	// world is a place in the page for our own scripts, which the page's scripts cannot reach.
@@ -485,12 +491,30 @@ const lookup = `const doc = name => Object.getOwnPropertyDescriptor(Document.pro
 
 // evaluate runs the body of a function in our own world of the page.
 func (t *tab) evaluate(body string, result any) error {
-	_, err := t.evaluateIn(t.session, t.targetID, body, result)
-	return err
+	return t.unstuck(stuckTime, func(ctx context.Context) error {
+		_, err := t.evaluateIn(ctx, t.session, t.targetID, body, result)
+		return err
+	})
+}
+
+// unstuck does something with the page. A script that never ends would keep us waiting, also one in a frame, because
+// some browsers run them all in one process. So if there is no answer in time, the scripts are stopped, and
+// we ask again.
+func (t *tab) unstuck(limit time.Duration, do func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(t.ctx, limit)
+	defer cancel()
+	err := do(ctx)
+	if err == nil || ctx.Err() == nil || t.ctx.Err() != nil || t.stuck {
+		return err
+	}
+	t.stuck = true
+	t.pipe.send(t.session, "Runtime.terminateExecution", object{}, nil)
+	t.pipe.send(t.session, "Emulation.setScriptExecutionDisabled", object{"value": true}, nil)
+	return do(t.ctx)
 }
 
 // evaluateIn does it in a frame of the page, and returns the number of our world there.
-func (t *tab) evaluateIn(session, frame, body string, result any) (world int, err error) {
+func (t *tab) evaluateIn(ctx context.Context, session, frame, body string, result any) (world int, err error) {
 	var out struct {
 		Result struct {
 			Value json.RawMessage `json:"value"`
@@ -508,7 +532,7 @@ func (t *tab) evaluateIn(session, frame, body string, result any) (world int, er
 			var made struct {
 				ExecutionContextID int `json:"executionContextId"`
 			}
-			if err := t.pipe.call(t.ctx, session, "Page.createIsolatedWorld", object{"frameId": frame, "worldName": "scrape"}, &made); err != nil {
+			if err := t.pipe.call(ctx, session, "Page.createIsolatedWorld", object{"frameId": frame, "worldName": "scrape"}, &made); err != nil {
 				return err
 			}
 			world = made.ExecutionContextID
@@ -516,10 +540,10 @@ func (t *tab) evaluateIn(session, frame, body string, result any) (world int, er
 				t.setWorld(world)
 			}
 		}
-		return t.pipe.call(t.ctx, session, "Runtime.evaluate", object{"expression": "(() => {" + lookup + body + "})()", "returnByValue": true, "contextId": world}, &out)
+		return t.pipe.call(ctx, session, "Runtime.evaluate", object{"expression": "(() => {" + lookup + body + "})()", "returnByValue": true, "contextId": world}, &out)
 	}
 	err = run()
-	if err != nil && main && t.ctx.Err() == nil {
+	if err != nil && main && ctx.Err() == nil {
 		// The world ends when the page moves on to another address.
 		t.setWorld(0)
 		err = run()
@@ -640,7 +664,7 @@ func (t *tab) settle() error {
 				// It is probably still working.
 				enough = 10
 			}
-			if last.Ready == "complete" && calm && steady >= enough || restless && steady >= 3*enough || waited > limit {
+			if t.stuck || last.Ready == "complete" && calm && steady >= enough || restless && steady >= 3*enough || waited > limit {
 				return nil
 			}
 		}
@@ -660,7 +684,9 @@ func (t *tab) stretch(height int) error {
 }
 
 func (t *tab) window(height int) error {
-	return t.call("Emulation.setDeviceMetricsOverride", object{"width": viewportWidth, "height": height, "deviceScaleFactor": 1, "mobile": false}, nil)
+	return t.unstuck(stuckTime, func(ctx context.Context) error {
+		return t.pipe.call(ctx, t.session, "Emulation.setDeviceMetricsOverride", object{"width": viewportWidth, "height": height, "deviceScaleFactor": 1, "mobile": false}, nil)
+	})
 }
 
 // scroll goes to the end again and again, until nothing new appears.
@@ -821,10 +847,10 @@ const copyPage = `const made = DOMImplementation.prototype.createHTMLDocument.ca
 `
 
 // snapshot takes a document with its shadow roots and frames, as internal/page puts them together.
-func (t *tab) snapshot(session, frame string, depth int) (*document, error) {
+func (t *tab) snapshot(ctx context.Context, session, frame string) (*document, error) {
 	limit, _ := json.Marshal(t.request.MaxBytes)
 	var d document
-	world, err := t.evaluateIn(session, frame, `const mark = "`+string(t.mark)+`", e = doc("documentElement"), max = `+string(limit)+`;
+	world, err := t.evaluateIn(ctx, session, frame, `const mark = "`+string(t.mark)+`", e = doc("documentElement"), max = `+string(limit)+`;
 		let h = "", marked = false, seen = [], names = [];
 		try {
 			`+findHidden+copyPage+`
@@ -841,17 +867,22 @@ func (t *tab) snapshot(session, frame string, depth int) (*document, error) {
 		// The browser counts characters, and we count bytes.
 		d.HTML, d.Truncated = strings.ToValidUTF8(d.HTML[:t.request.MaxBytes], ""), true
 	}
-	if len(d.Frames) > 0 {
-		t.fillFrames(&d, session, frame, world, depth)
-	}
+	d.world = world
 	return &d, nil
 }
 
 func (t *tab) take() (*Response, error) {
-	d, err := t.snapshot(t.session, t.targetID, 0)
+	var d *document
+	err := t.unstuck(copyTime, func(ctx context.Context) (err error) {
+		d, err = t.snapshot(ctx, t.session, t.targetID)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(t.ctx, framesTime)
+	defer cancel()
+	t.fillFrames(ctx, d, t.session, t.targetID, 0)
 	at, err := url.Parse(d.URL)
 	if err != nil || (at.Scheme != "http" && at.Scheme != "https") {
 		return nil, fault.New(fault.BrowserFailed, "the browser ended up on something that is not a web page")
@@ -871,7 +902,9 @@ func (t *tab) take() (*Response, error) {
 			"width":  min(max(d.Width, viewportWidth), 2*viewportWidth),
 			"height": min(max(d.Height, viewportHeight), maxScreenshotHeight),
 		}
-		if err := t.call("Page.captureScreenshot", object{"format": "png", "captureBeyondViewport": true, "clip": clip}, &shot); err != nil {
+		if err := t.unstuck(copyTime, func(ctx context.Context) error {
+			return t.pipe.call(ctx, t.session, "Page.captureScreenshot", object{"format": "png", "captureBeyondViewport": true, "clip": clip}, &shot)
+		}); err != nil {
 			return nil, err
 		}
 		resp.Screenshot = shot.Data

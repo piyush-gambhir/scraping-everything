@@ -102,7 +102,8 @@ There is no sign for it, so we look every 200 ms. A page is done when it has loa
 links have stayed the same for 600 ms, and 200 ms more for every 2 seconds that it has taken so far, up to 1.6 seconds. With hardly any text it is 2 seconds. A clock or a text that types itself does not
 count as a change, and neither do requests for what we do not download. A request that stays open for more than 1.5 seconds is not waited for. A
 page that never stops asking for something is done when that has changed nothing for three times as long. After 15 seconds, or three quarters
-of the time that is left, we take the page as it is.
+of the time that is left, we take the page as it is. If a script keeps the page from answering for 5 seconds, also one in a frame, we stop
+all scripts and take what is there. Blood Browser does not let us, and stops such a script by itself after some seconds.
 
 When the page has loaded, we go to its end once, and then make the window as high as the page, up to 20,000 pixels and twice at most. So parts
 that load or fade in when a reader comes by do that at once. This brings one more round of an endless list, not all of it: `scroll` goes
@@ -124,7 +125,8 @@ Visitors see the parts of a page as one, so we return them as one.
   either, unless a screenshot is asked for.
 
 The rules on hidden text hold in both, and links are resolved against the frame's own address. All parts together stay
-within `max_bytes`, and at most 100 frames of a page are looked at. A frame that does not fit is left out, and the page is `truncated`. Everything a frame loads passes the same
+within `max_bytes`, and at most 100 frames of a page are looked at. One gets 2 seconds to answer, and all together 6, because a script in
+it may never end. A frame that does not fit or answer is left out, and the page is `truncated`. Everything a frame loads passes the same
 checks as the page. In `raw_html`, a shadow root is a `<template shadowrootmode>` and the page in a frame is its `srcdoc`.
 
 ## Work on a page
