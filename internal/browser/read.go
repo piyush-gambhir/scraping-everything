@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -97,7 +98,7 @@ func (p *Pool) Read(ctx context.Context, r Request) (resp *Response, bytes int64
 	way := p.proxy.Open(ctx, r.Route, maxTraffic)
 	defer way.Close()
 
-	t := &tab{pipe: b.pipe, request: r, way: way, ctx: ctx, mark: page.Mark("m" + strings.ToLower(rand.Text())), crash: cancel, at: r.URL, loading: map[string]bool{}, apart: map[string]*apart{}}
+	t := &tab{pipe: b.pipe, request: r, way: way, ctx: ctx, mark: page.Mark("m" + strings.ToLower(rand.Text())), crash: cancel, at: r.URL, loading: map[string]asking{}, apart: map[string]*apart{}}
 	defer func() {
 		// Cookies, storage and cache go with the context. If that does not work, the process goes.
 		clean, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -123,8 +124,8 @@ type tab struct {
 	contextID, targetID, session string
 	frames                       frameCount
 	mark                         page.Mark
-	// stuck is true when the page's scripts had to be stopped.
-	stuck bool
+	// stuck is true when the page's scripts had to be stopped, and cut when it did not come to rest in time.
+	stuck, cut bool
 
 	mu sync.Mutex
 	// world is a place in the page for our own scripts, which the page's scripts cannot reach.
@@ -137,12 +138,21 @@ type tab struct {
 	status    int
 	header    http.Header
 	mime      string
-	loading   map[string]bool
+	loading   map[string]asking
 	apart     map[string]*apart // frames in processes of their own, by session
 	owners    owners
 	asked     asked
 	changed   time.Time // when a request last started or ended
 }
+
+// asking is a request that has no answer yet.
+type asking struct {
+	since time.Time
+	data  bool // that can change what the page says
+}
+
+// longRequest is how long a request may stay open before nobody waits for it any more.
+const longRequest = 1500 * time.Millisecond
 
 type object = map[string]any
 
@@ -316,11 +326,11 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 	case "Network.requestWillBeSent":
 		// What we do not download brings no text, and counters never stop.
 		if u, err := url.Parse(e.Request.URL); err == nil && t.wants(u, e.Type) && e.Type != "Image" && e.Type != "Font" {
-			t.loading[id] = true
 			t.changed = time.Now()
+			t.loading[id] = asking{t.changed, slices.Contains([]string{"XHR", "Fetch", "Script", "Document"}, e.Type)}
 		}
 	case "Network.loadingFinished", "Network.loadingFailed":
-		if t.loading[id] {
+		if _, ok := t.loading[id]; ok {
 			delete(t.loading, id)
 			t.changed = time.Now()
 		}
@@ -640,6 +650,18 @@ func (t *tab) quiet() (running int, since time.Duration) {
 	return len(t.loading), time.Since(t.changed)
 }
 
+// waitsForData reports whether the page has asked for data that is taking long.
+func (t *tab) waitsForData() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, r := range t.loading {
+		if r.data && time.Since(r.since) >= longRequest {
+			return true
+		}
+	}
+	return false
+}
+
 func (t *tab) sleep(d time.Duration) error {
 	select {
 	case <-time.After(d):
@@ -683,12 +705,12 @@ func (t *tab) settle() error {
 		}
 		waited := time.Since(start)
 		if t.request.WaitFor != "" && !last.Found {
-			if deadline, ok := t.ctx.Deadline(); ok && time.Until(deadline) < time.Second {
+			if deadline, ok := t.ctx.Deadline(); ok && time.Until(deadline) < time.Second || t.stuck {
 				return fault.New(fault.Timeout, "wait_for never appeared")
 			}
 		} else {
 			running, since := t.quiet()
-			calm := t.framesAsked() == 0 && (running == 0 || since > 1500*time.Millisecond)
+			calm := t.framesAsked() == 0 && (running == 0 || since > longRequest)
 			// Pages that load slowly also make longer pauses.
 			enough := 3 + min(int(waited/(2*time.Second)), 5)
 			// Some pages never stop asking for something. If that has changed nothing for long, it will not.
@@ -707,6 +729,7 @@ func (t *tab) settle() error {
 				enough = 10
 			}
 			if t.stuck || last.Ready == "complete" && calm && steady >= enough || restless && steady >= 3*enough || waited > limit {
+				t.cut = waited > limit
 				return nil
 			}
 		}
@@ -914,6 +937,7 @@ func (t *tab) snapshot(ctx context.Context, session, frame string) (*document, e
 }
 
 func (t *tab) take() (*Response, error) {
+	unfinished := t.cut || t.waitsForData()
 	var d *document
 	err := t.unstuck(copyTime, func(ctx context.Context) (err error) {
 		d, err = t.snapshot(ctx, t.session, t.targetID)
@@ -930,6 +954,9 @@ func (t *tab) take() (*Response, error) {
 	ctx, cancel := context.WithTimeout(t.ctx, framesTime)
 	defer cancel()
 	t.fillFrames(ctx, d, t.session, t.targetID, 0)
+	if unfinished || t.stuck {
+		resp.Warnings = append(resp.Warnings, page.Warning{Code: page.PageUnfinished, Message: "the page was still loading when it was taken, so something may be missing. Use wait_for or expect for what has to be there"})
+	}
 	if t.frames.out > 0 {
 		resp.Warnings = append(resp.Warnings, page.Warning{Code: page.FramesLeftOut, Message: "frames of other sites were left out, because their robots.txt does not allow them, there were too many, or their turn did not come in time", Count: t.frames.out})
 	}

@@ -1,0 +1,61 @@
+package browser
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/piyush-gambhir/scraping-everything/internal/page"
+	"github.com/piyush-gambhir/scraping-everything/internal/testnet"
+)
+
+func TestSaysWhenAPageWasNotDone(t *testing.T) {
+	menu := `<p>` + strings.Repeat("Bread. ", 40) + `</p>`
+	n := testnet.New(t)
+	slow := func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/slow" {
+			w.Write([]byte("x"))
+			return
+		}
+		select {
+		case <-time.After(6 * time.Second):
+		case <-r.Context().Done():
+		}
+	}
+	serve := func(host, source string) {
+		n.Serve(t, host, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/" {
+				slow(w, r)
+				return
+			}
+			testnet.Page("%s", menu+source)(w, r)
+		}))
+	}
+	n.Serve(t, "www.google-analytics.com", http.HandlerFunc(slow))
+	pages := map[string]bool{
+		"article": true, "poll": false, "count": false, "beacon": false, "still": false,
+	}
+	serve("article.example", `<script>fetch('/slow').then(r => r.text()).then(x => document.body.append('The article'))</script>`)
+	serve("poll.example", `<script>setInterval(() => fetch('/quick'), 300)</script>`)
+	serve("count.example", `<img src="/slow"><script>fetch('http://www.google-analytics.com/slow', {mode: 'no-cors'}); </script>`)
+	serve("beacon.example", `<script>navigator.sendBeacon('/slow', 'x')</script>`)
+	serve("still.example", ``)
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		p := newPool(t, 1)
+		for name, want := range pages {
+			if name == "beacon" && e.Name == "blood" {
+				continue // it says that this is an ordinary request
+			}
+			resp, _, err := p.Read(timeout(t, 30*time.Second), request(n, e, "http://"+name+".example/"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := slices.ContainsFunc(resp.Warnings, func(w page.Warning) bool { return w.Code == page.PageUnfinished })
+			if got != want {
+				t.Errorf("%s: warned %v", name, got)
+			}
+		}
+	})
+}

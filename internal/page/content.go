@@ -39,6 +39,8 @@ const (
 	HiddenTextRemoved = "hidden_text_removed"
 	// HiddenTextUnchecked warns that the browser could not work out what visitors do not see.
 	HiddenTextUnchecked = "hidden_text_unchecked"
+	// PageUnfinished warns that the page was still loading when it was taken.
+	PageUnfinished = "page_unfinished"
 	// FramesLeftOut warns that frames of other sites are missing, because we may not read them.
 	FramesLeftOut = "frames_left_out"
 )

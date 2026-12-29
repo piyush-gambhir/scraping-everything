@@ -48,6 +48,7 @@ The page was read, but look at the content before you rely on it.
 | --- | --- |
 | `main_content_fallback` | No part of the page is clearly the main one. The content is the whole page without menus, footers and notices |
 | `hidden_text_removed` | The page holds text that visitors do not see. It was left out, and `count` says how many parts there were. Most pages have some, such as closed menus |
+| `page_unfinished` | The page was still loading when it was taken. Something may be missing, such as an article that comes from an API. Use [`wait_for`](scrape.md) or [`expect`](scrape.md#say-what-must-be-there) for what has to be there |
 | `frames_left_out` | The page shows frames of other sites that we may not read: their `robots.txt` does not allow it, there were more than 5 of one site, or its turn did not come in time. `count` says how many |
 | `hidden_text_unchecked` | The browser could not work out what visitors do not see. The content may hold such text |
 

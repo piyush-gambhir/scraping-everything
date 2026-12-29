@@ -104,7 +104,8 @@ count as a change, and neither do requests for what we do not download. A reques
 page that never stops asking for something is done when that has changed nothing for three times as long. After 15 seconds, or three quarters
 of the time that is left, we take the page as it is. No page keeps a browser for longer than 20 seconds, or 30 with `wait_for` or `scroll`,
 whatever `timeout_ms` says, because others wait for it. If a script keeps the page from answering for 5 seconds, also one in a frame, we stop
-all scripts and take what is there. Blood Browser does not let us, and stops such a script by itself after some seconds.
+all scripts and take what is there. If the page was cut short like that, or had asked for data more than 1.5 seconds before and not got it, the
+result has the warning `page_unfinished`. Nobody can know what a page will do later by a clock of its own. Blood Browser does not let us, and stops such a script by itself after some seconds.
 
 When the page has loaded, we go to its end once, and then make the window as high as the page, up to 20,000 pixels and twice at most. So parts
 that load or fade in when a reader comes by do that at once. This brings one more round of an endless list, not all of it: `scroll` goes
@@ -305,6 +306,7 @@ Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `i
 | --- | --- |
 | `main_content_fallback` | No part of the page is clearly the main one, so the content is all of it without menus, footers and notices |
 | `hidden_text_removed` | The page holds text that visitors do not see. `count` is how many parts were left out |
+| `page_unfinished` | The page in the browser was still loading when we took it: it waited for data, or our time for it was up |
 | `frames_left_out` | Frames of other sites are missing, because their robots.txt does not allow them, there were too many, or their turn did not come. `count` is how many |
 | `hidden_text_unchecked` | The browser could not work out what visitors do not see, so the content may hold such text |
 

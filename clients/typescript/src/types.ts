@@ -122,11 +122,12 @@ export interface PageError {
  *
  * - `main_content_fallback`: no part of the page is clearly the main one, so the content is all of it without menus.
  * - `hidden_text_removed`: the page holds text that visitors do not see, which was left out. `count` says how many parts.
+ * - `page_unfinished`: the page was still loading when it was taken, so something may be missing.
  * - `frames_left_out`: frames of other sites are missing, because we may not read them. `count` says how many.
  * - `hidden_text_unchecked`: the browser could not work out what visitors do not see, so the content may hold such text.
  */
 export interface Warning {
-  code: "main_content_fallback" | "hidden_text_removed" | "hidden_text_unchecked" | "frames_left_out";
+  code: "main_content_fallback" | "hidden_text_removed" | "hidden_text_unchecked" | "page_unfinished" | "frames_left_out";
   message: string;
   count?: number;
 }
