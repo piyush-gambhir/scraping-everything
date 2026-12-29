@@ -1292,3 +1292,25 @@ func TestPagesInDoubtComeWithTheirContent(t *testing.T) {
 		t.Errorf("a refusal: got %v", r.Error)
 	}
 }
+
+// TestProxyLimitAfterAWait has reads that all begin before the first has used up the limit.
+func TestProxyLimitAfterAWait(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page(words))
+	up := n.HTTPProxy(t, "me", "s3cret")
+	s := newScraper(t, n, Config{ProxyURL: "http://me:s3cret@" + up.Addr, ProxyMaxBytes: 10})
+	req := NewRequest("http://a.example/")
+	req.Proxy, req.RespectRobots = Always, false
+	batch := BatchRequest{Options: req.Options}
+	for i := range 8 {
+		batch.URLs = append(batch.URLs, fmt.Sprintf("http://a.example/%d", i))
+	}
+	outcomes := map[fault.Code]int{}
+	if err := s.Batch(t.Context(), batch, func(r BatchResult) error { outcomes[code(&r.Result)]++; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	// Two reads of a site run at once.
+	if read := outcomes[""]; read < 1 || read > 3 || outcomes[fault.ProxyUnavailable] != 8-read {
+		t.Errorf("got %v", outcomes)
+	}
+}

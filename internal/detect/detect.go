@@ -141,6 +141,8 @@ var (
 	explains = regexp.MustCompile(`(?i)\b(errors|explain(s|ed)?|how (to|do|we|i)|fix(ing|ed)?|why|what (is|are|does)|guide|meaning|examples?|tips)\b`)
 	// home matches the addresses that stand for the home page.
 	home = regexp.MustCompile(`(?i)^/*(([a-z]{2}([-_][a-z]{2})?|(index|default|home|main|start|welcome|app|web|global|world|international|intl)(\.\w+)?)(/+|$)){0,3}$`)
+	// landing matches those where a site sends readers whose page is gone. The other names in home can be pages of their own.
+	landing = regexp.MustCompile(`(?i)^/*(([a-z]{2}([-_][a-z]{2})?|(index|default|home)(\.\w+)?)(/+|$)){0,3}$`)
 )
 
 func saysNotFound(title string) bool {
@@ -170,7 +172,7 @@ func saysNotFound(title string) bool {
 func sentHome(requested, final *url.URL) bool {
 	host := func(u *url.URL) string { return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.") }
 	return host(requested) == host(final) && !home.MatchString(requested.Path) &&
-		strings.Trim(final.Path, "/") == "" && final.RawQuery == "" && final.Fragment == ""
+		landing.MatchString(final.Path) && final.RawQuery == "" && final.Fragment == ""
 }
 
 func captcha() *fault.Error {

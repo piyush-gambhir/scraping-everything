@@ -44,7 +44,6 @@ func TestConditionalReads(t *testing.T) {
 		"etag":          func(r *Request) { r.ETag = first.ETag },
 		"last_modified": func(r *Request) { r.LastModified = first.LastModified },
 		"both":          func(r *Request) { r.ETag, r.LastModified = first.ETag, first.LastModified },
-		"a header":      func(r *Request) { r.Headers = map[string]string{"if-none-match": first.ETag} },
 	} {
 		req := NewRequest("http://a.example/")
 		req.Expect.Contains = []string{"croissant"} // nobody can say
@@ -159,5 +158,18 @@ func TestBrowserReadsHaveNoETag(t *testing.T) {
 	r := get(t, newScraper(t, n, c), NewRequest("http://a.example/"))
 	if !r.OK || r.Engine != Chromium || r.ETag != "" || r.LastModified != "" || r.ContentHash == "" {
 		t.Errorf("got %+v, %v", r, r.Error)
+	}
+}
+
+func TestReservedConditions(t *testing.T) {
+	for header, option := range map[string]string{"if-NONE-match": "etag", "If-Modified-Since": "last_modified"} {
+		r := NewCrawlRequest("https://a.example/")
+		r.Headers = map[string]string{header: "v1"}
+		batch := BatchRequest{URLs: []string{r.URL}, Options: r.Options}
+		for _, err := range []error{r.Request.Validate(), r.Validate(), batch.Validate()} {
+			if err == nil || !strings.Contains(err.Error(), option) {
+				t.Errorf("%s: %v", header, err)
+			}
+		}
 	}
 }

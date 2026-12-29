@@ -472,3 +472,27 @@ func TestPDFsHaveTheirOwnWorkers(t *testing.T) {
 		t.Errorf("%d workers with the parser wait", len(p.readers))
 	}
 }
+
+func TestSelectorBoundaries(t *testing.T) {
+	job := Job{}
+	hash := func(a, b []string) string {
+		return job.hash(&Content{Selectors: map[string][]string{"available": a, "sold_out": b}}, nil)
+	}
+	sku := []string{"SKU7"}
+	if hash(sku, nil) == hash(nil, sku) || hash(nil, []string{" "}) != "" {
+		t.Error("lost selector boundaries or hashed empty text")
+	}
+	// Callers keep the hashes of pages with one selector or none, so those stay as they were.
+	if got := job.hash(&Content{Selectors: map[string][]string{"price": sku}}, nil); got != Hash("", "SKU7") {
+		t.Errorf("one selector: %s", got)
+	}
+}
+
+func TestFrameBudget(t *testing.T) {
+	u, _ := url.Parse("https://a.example")
+	source := strings.Repeat(`<iframe srcdoc="<p>one</p>"></iframe>`, 100) + `<iframe srcdoc="<p>last</p>"></iframe>`
+	a := work(&Job{URL: u, Requested: u, Status: 200, Formats: []string{Text}, EvenShell: true}, source)
+	if a.Content == nil || !a.Cut || strings.Count(*a.Content.Text, "one") != 100 || strings.Contains(*a.Content.Text, "last") {
+		t.Errorf("cut %v, characters %d, refusal %v", a.Cut, a.Characters, a.Refusal)
+	}
+}

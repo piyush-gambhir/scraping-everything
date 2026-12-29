@@ -128,7 +128,7 @@ func addSettings(f *flag.FlagSet) (*settings, error) {
 	f.StringVar(&s.ChromiumPath, "chromium-path", e.text("SCRAPE_CHROMIUM_PATH", scrape.FindChromium()), "Chromium or Chrome")
 	f.BoolVar(&s.ChromiumNoSandbox, "chromium-no-sandbox", e.yes("SCRAPE_CHROMIUM_NO_SANDBOX"), "turn off Chromium's own protection. Only for containers that cannot support it")
 	f.StringVar(&s.ProxyCountry, "proxy-country", os.Getenv("SCRAPE_PROXY_COUNTRY"), "country for the proxy when a request names none")
-	f.Int64Var(&s.ProxyMaxBytes, "proxy-max-bytes", e.number("SCRAPE_PROXY_MAX_BYTES", 0, 64), "stop using the proxy after this many bytes. 0 is no limit")
+	f.Int64Var(&s.ProxyMaxBytes, "proxy-max-bytes", e.number("SCRAPE_PROXY_MAX_BYTES", 0, 64), "start no more reads through the proxy after this many bytes. 0 is no limit")
 	f.StringVar(&s.UserAgent, "user-agent", e.text("SCRAPE_USER_AGENT", scrape.DefaultUserAgent), "how to introduce ourselves to sites")
 	f.BoolVar(&s.AllowPrivateNetworks, "allow-private-networks", e.yes("SCRAPE_ALLOW_PRIVATE_NETWORKS"), "allow this machine and private networks. Only for local development")
 	f.Int64Var(&s.CacheBytes, "cache-bytes", e.number("SCRAPE_CACHE_BYTES", 64<<20, 64), "memory for recent pages. 0 turns it off")

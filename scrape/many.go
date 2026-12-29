@@ -52,10 +52,7 @@ func (s *Scraper) Crawl(ctx context.Context, req CrawlRequest, emit func(CrawlRe
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
-	start, err := parseURL(req.URL)
-	if err != nil {
-		return nil, bad("url cannot be read")
-	}
+	start, _ := parseURL(req.URL) // checked by Validate
 	home := crawl.Normalize(start)
 	started := time.Now()
 	ctx, cancel := context.WithCancelCause(ctx)
@@ -69,7 +66,7 @@ func (s *Scraper) Crawl(ctx context.Context, req CrawlRequest, emit func(CrawlRe
 
 	var mu sync.Mutex
 	turn := sync.NewCond(&mu)
-	running := 0
+	running, depth := 0, 0
 	mu.Lock()
 	for ctx.Err() == nil {
 		if running >= crawlWorkers || sum.Pages+running >= req.Limit && running > 0 {
@@ -87,6 +84,15 @@ func (s *Scraper) Crawl(ctx context.Context, req CrawlRequest, emit func(CrawlRe
 			turn.Wait()
 			continue
 		}
+		// All pages at this depth may run together. A slower one can still
+		// supply a shorter route to a page beyond the next layer.
+		for next.Depth != depth && running > 0 && ctx.Err() == nil {
+			turn.Wait()
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		depth = next.Depth
 		running++
 		go func() {
 			one := req.Request

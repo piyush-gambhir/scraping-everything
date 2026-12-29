@@ -57,7 +57,7 @@ You know best what the page should hold. A page with prices needs a price:
 }
 ```
 
-`contains` lists texts that a visitor must see. Upper and lower case are the same. `selectors` lists CSS selectors that must match something that is not empty.
+`contains` lists texts that a visitor must see. Upper and lower case are the same. `selectors` lists CSS selectors that must match an element with visible content. Hidden text still appears in ordinary `selectors` results.
 
 If the plain download lacks one of them, a browser opens the page. If it is still missing, `ok` is `false` and `error` has the code `incomplete` and the list `missing`. The content is there all the same, so you can see what the page shows instead.
 
@@ -84,7 +84,7 @@ A scan has no text in it, and gives `empty_page`. A PDF that is longer than `max
 | `country` | none | Two-letter country code for the proxy |
 | `wait_for` | none | CSS selector to wait for in a browser, for up to 30 seconds |
 | `scroll` | `false` | Scroll to the end to load more |
-| `headers` | none | Extra headers. They are only sent to the site in `url`, and in a browser only by the page itself, not by frames of other sites in it. Scripts from others that the page runs as its own can send them too |
+| `headers` | none | Extra headers. They are only sent to the site in `url`, and in a browser only by the page itself, not by frames of other sites in it. Scripts from others that the page runs as its own can send them too. `If-None-Match` and `If-Modified-Since` are refused. Use `etag` and `last_modified` on scrape and extract only |
 | `respect_robots` | `true` | Turn off only for sites you own |
 | `timeout_ms` | `30000` | Time for the whole read, from 1000 to 120000 |
 | `max_bytes` | `5000000` | How much of a page to read, up to 20000000. A longer page is cut. Fewer pages are read at once when this is high |

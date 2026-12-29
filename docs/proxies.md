@@ -39,7 +39,7 @@ With `auto`, a proxy is not tried when `robots.txt` says no, or for a 401, a 404
 
 ## Keep the cost down
 
-Proxy providers often charge by the amount of data. `usage.proxy_bytes` on each result says how much went through. Set `SCRAPE_PROXY_MAX_BYTES` to stop using the proxy after that many bytes. The count starts again when the program restarts.
+Proxy providers often charge by the amount of data. `usage.proxy_bytes` on each result says how much went through. Set `SCRAPE_PROXY_MAX_BYTES` to start no more reads through the proxy after that many bytes. Reads that have begun go on to their end, so the total can be higher. The count starts again when the program restarts.
 
 ## Safety
 

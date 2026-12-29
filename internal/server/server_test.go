@@ -131,6 +131,14 @@ func TestEndpoints(t *testing.T) {
 	}
 }
 
+func TestMalformedCrawlURL(t *testing.T) {
+	s := New(nil, "", 1)
+	got, err := s.Invoke(t.Context(), Invocation{Path: "/v1/crawl", Body: json.RawMessage(`{"url":"https://a.example/%zz"}`)})
+	if err != nil || !strings.Contains(string(got), `"status":400`) || !strings.Contains(string(got), "invalid_request") {
+		t.Fatalf("got %s, %v", got, err)
+	}
+}
+
 func TestBadRequests(t *testing.T) {
 	api, _, _ := newAPI(t, "", 4, testnet.Page(text))
 	for name, tc := range map[string]struct {

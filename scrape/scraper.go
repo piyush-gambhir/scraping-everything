@@ -48,7 +48,7 @@ type Config struct {
 	ProxyURL string
 	// ProxyCountry is used for {country} when a request names none.
 	ProxyCountry string
-	// ProxyMaxBytes stops the use of the proxy after this many bytes. 0 is no limit.
+	// ProxyMaxBytes is after how many bytes no more reads begin through the proxy. 0 is no limit.
 	ProxyMaxBytes int64
 
 	// AllowedPorts are allowed besides 80 and 443.
@@ -191,6 +191,14 @@ func fillProxy(template, country, session string) string {
 	return strings.NewReplacer("{country}", url.PathEscape(strings.ToLower(country)), "{session}", session).Replace(template)
 }
 
+// proxyBudget says no when finished reads have used up what the proxy may carry.
+func (s *Scraper) proxyBudget() error {
+	if s.config.ProxyMaxBytes > 0 && s.proxySpent.Load() >= s.config.ProxyMaxBytes {
+		return fault.New(fault.ProxyUnavailable, "the proxy's byte limit is used up")
+	}
+	return nil
+}
+
 // proxyRoute returns the way through the operator's proxy, or why there is none.
 func (s *Scraper) proxyRoute(country string, count *atomic.Int64) (egress.Route, error) {
 	template := s.config.ProxyURL
@@ -199,8 +207,9 @@ func (s *Scraper) proxyRoute(country string, count *atomic.Int64) (egress.Route,
 		return egress.Route{}, fault.New(fault.ProxyUnavailable, "no proxy is set up")
 	case country != "" && !strings.Contains(template, "{country}"):
 		return egress.Route{}, fault.New(fault.ProxyUnavailable, "the proxy cannot choose a country")
-	case s.config.ProxyMaxBytes > 0 && s.proxySpent.Load() >= s.config.ProxyMaxBytes:
-		return egress.Route{}, fault.New(fault.ProxyUnavailable, "the proxy's byte limit is used up")
+	}
+	if err := s.proxyBudget(); err != nil {
+		return egress.Route{}, err
 	}
 	if country == "" {
 		country = s.config.ProxyCountry

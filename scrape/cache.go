@@ -41,7 +41,7 @@ func cacheKey(r *reading) string {
 	}
 	req := r.req
 	req.MaxAgeMS, req.TimeoutMS, req.IfHash, req.ETag, req.LastModified = 0, 0, "", "", ""
-	key, err := json.Marshal([]any{req, r.how.links, r.how.model})
+	key, err := json.Marshal([]any{req, r.how.links, r.how.model, r.how.noPDF})
 	if err != nil {
 		return ""
 	}
@@ -53,11 +53,6 @@ func (s *Scraper) fromCache(ctx context.Context, r *reading) bool {
 	found := s.cache.get(r)
 	if found == nil {
 		return false
-	}
-	if !r.how.patient {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, r.req.timeout())
-		defer cancel()
 	}
 	var err error
 	if r.memory, err = s.takeMemory(ctx, r.who, copies*int64(found.weight)); err != nil {

@@ -170,11 +170,19 @@ func (s *Scraper) read(ctx context.Context, req Request, how how) *reading {
 		r.compare()
 		r.finish(r.weight())
 	}()
+	if !how.patient {
+		var stop context.CancelFunc
+		ctx, stop = context.WithTimeout(ctx, req.timeout())
+		defer stop()
+	}
 	if s.fromCache(ctx, r) {
 		return r
 	}
 
-	err := r.run(ctx)
+	err := ctx.Err()
+	if err == nil {
+		err = r.run(ctx)
+	}
 	r.result.Usage.DurationMS = time.Since(r.started).Milliseconds()
 	r.result.Usage.ProxyBytes = r.proxyBytes.Load()
 	s.proxySpent.Add(r.proxyBytes.Load())
@@ -231,13 +239,6 @@ func (r *reading) run(ctx context.Context) (err error) {
 		return err
 	}
 
-	wait := ctx
-	if !r.how.patient {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, r.req.timeout())
-		defer cancel()
-		wait = ctx
-	}
 	first, second, err := r.routes()
 	if err != nil {
 		return err
@@ -252,8 +253,14 @@ func (r *reading) run(ctx context.Context) (err error) {
 	}
 
 	// With an error, only the proxy is left to try.
-	if err := r.turn(wait, err != nil || first.Upstream != nil); err != nil {
+	if err := r.turn(ctx, err != nil || first.Upstream != nil); err != nil {
 		return err
+	}
+	if first.Upstream != nil {
+		// Others may have used up the limit while this read waited. One that has begun is not stopped.
+		if err := r.s.proxyBudget(); err != nil {
+			return err
+		}
 	}
 	if r.how.patient {
 		var cancel context.CancelFunc
@@ -274,7 +281,7 @@ func (r *reading) run(ctx context.Context) (err error) {
 			doc, err = r.climb(ctx, *first)
 		}
 	}
-	if err != nil && r.wasRefused() && second != nil {
+	if err != nil && r.wasRefused() && second != nil && r.s.proxyBudget() == nil {
 		if wait := r.s.pacer.Paused(u.Hostname(), r.lane(true)); wait > 0 {
 			return tooSoon(wait)
 		}
@@ -653,6 +660,13 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 	if d.unchanged {
 		return nil
 	}
+	if d.status == http.StatusPartialContent && d.engine != HTTP {
+		// A browser gives us the DOM, so we cannot verify the downloaded length.
+		if _, err := fetch.RangeSize(d.header); err != nil {
+			return err
+		}
+		d.truncated, d.partial = true, true
+	}
 	d.html, d.pdf = isHTML(d.contentType), d.contentType == pdfType
 	if d.pdf {
 		if refusal := detect.Refusal(d.status, d.header, nil); refusal != nil {
@@ -667,14 +681,9 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 		}
 	}
 	if d.html || d.pdf {
-		var err error
-		if d.answer, err = r.s.workers.Do(ctx, r.who, r.job(d), d.source); err != nil {
+		if err := r.process(ctx, d, false); err != nil {
 			return err
 		}
-		if d.answer.Refusal != nil {
-			return d.answer.Refusal
-		}
-		d.missing = d.answer.Missing
 		if d.stuck && d.empty() {
 			return fault.New(fault.BrowserFailed, "the page's scripts kept the browser busy, and there was nothing to read when they were stopped")
 		}
@@ -690,6 +699,20 @@ func (r *reading) inspect(ctx context.Context, d *document) error {
 		return fault.New(fault.TooLarge, "the file is larger than max_bytes, or came only in part")
 	}
 	d.missing = append(page.TextLacks(d.source, r.req.Expect.Contains), r.req.Expect.Selectors...)
+	return nil
+}
+
+func (r *reading) process(ctx context.Context, d *document, evenShell bool) error {
+	job := r.job(d)
+	job.EvenShell = evenShell
+	answer, err := r.s.workers.Do(ctx, r.who, job, d.source)
+	if err != nil {
+		return err
+	}
+	if answer.Refusal != nil {
+		return answer.Refusal
+	}
+	d.answer, d.missing = answer, answer.Missing
 	return nil
 }
 
@@ -885,10 +908,7 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	}
 	if d.answer.Content == nil {
 		// It looked like a shell or lacks something, and turned out to be the best there is.
-		job := r.job(d)
-		job.EvenShell = true
-		var err error
-		if d.answer, err = r.s.workers.Do(ctx, r.who, job, d.source); err != nil {
+		if err := r.process(ctx, d, true); err != nil {
 			return err
 		}
 	}

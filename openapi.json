@@ -2761,7 +2761,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "CSS selectors that must match something that is not empty"
+                        "description": "CSS selectors that must match an element with visible content"
                       }
                     },
                     "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
@@ -2812,7 +2812,7 @@
                   },
                   "headers": {
                     "type": "object",
-                    "description": "Extra headers for the page's own origin",
+                    "description": "Extra headers for the page's own origin. If-None-Match and If-Modified-Since are refused. Use etag and last_modified on scrape and extract only",
                     "additionalProperties": {
                       "type": "string"
                     }
@@ -3002,7 +3002,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "CSS selectors that must match something that is not empty"
+                        "description": "CSS selectors that must match an element with visible content"
                       }
                     },
                     "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
@@ -3053,7 +3053,7 @@
                   },
                   "headers": {
                     "type": "object",
-                    "description": "Extra headers for the page's own origin",
+                    "description": "Extra headers for the page's own origin. If-None-Match and If-Modified-Since are refused. Use etag and last_modified on scrape and extract only",
                     "additionalProperties": {
                       "type": "string"
                     }
@@ -3096,7 +3096,7 @@
                   },
                   "max_depth": {
                     "type": "integer",
-                    "description": "How many links away from the first page to go",
+                    "description": "How many links away from the first page to go. Zero reads just the first page",
                     "default": 3
                   },
                   "include": {
@@ -3299,7 +3299,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "CSS selectors that must match something that is not empty"
+                        "description": "CSS selectors that must match an element with visible content"
                       }
                     },
                     "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
@@ -3350,7 +3350,7 @@
                   },
                   "headers": {
                     "type": "object",
-                    "description": "Extra headers for the page's own origin",
+                    "description": "Extra headers for the page's own origin. If-None-Match and If-Modified-Since are refused. Use etag and last_modified on scrape and extract only",
                     "additionalProperties": {
                       "type": "string"
                     }
@@ -3697,7 +3697,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "CSS selectors that must match something that is not empty"
+                        "description": "CSS selectors that must match an element with visible content"
                       }
                     },
                     "description": "What must be on the page. If a plain read lacks it, a browser is opened. If it is still missing, the result is incomplete",
@@ -3748,7 +3748,7 @@
                   },
                   "headers": {
                     "type": "object",
-                    "description": "Extra headers for the page's own origin",
+                    "description": "Extra headers for the page's own origin. If-None-Match and If-Modified-Since are refused. Use etag and last_modified on scrape and extract only",
                     "additionalProperties": {
                       "type": "string"
                     }

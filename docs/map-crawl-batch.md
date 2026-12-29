@@ -42,7 +42,7 @@ You can send every [scrape option](scrape.md), and these:
 | Field | Meaning |
 | --- | --- |
 | `limit` | The most pages to read, up to 10000. Default 50 |
-| `max_depth` | How many links away from the first page to go. Default 3 |
+| `max_depth` | How many links away from the first page to go. Default 3. Zero reads just the first page |
 | `include` | A list of patterns. Only follow addresses that match one |
 | `exclude` | A list of patterns. Do not follow addresses that match one |
 | `include_subdomains` | Also follow links to subdomains |
@@ -50,7 +50,7 @@ You can send every [scrape option](scrape.md), and these:
 
 In a pattern, `*` stands for anything. `/blog/*` matches every address that starts with `/blog/`. A pattern that starts with `http` is compared with the whole address.
 
-Each page has a `depth`: how many links away from the first page it is. Links to files, such as images and archives, are not followed. PDFs are read if you ask for them.
+Pages are read nearest first, in parallel at each depth. Each page has a `depth`: how many links away from the first page it is. Links to files, such as images and archives, are not followed. PDFs are read if you ask for them.
 
 If you send `headers`, only pages with the same scheme, host and port as the first page get them. A subdomain does not, and neither does the `https` version of a site that you started with `http`.
 
