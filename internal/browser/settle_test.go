@@ -46,6 +46,17 @@ func TestWaitsForWhatComesLate(t *testing.T) {
 		}))
 	}
 	n.Serve(t, "clock.example", testnet.Page(`%s<b id=x></b><script>setInterval(() => x.textContent = '.'.repeat(Date.now() / 100 %% 4), 90)</script>`, plenty))
+	n.Serve(t, "busy.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			// It is never loaded, and never without a request.
+			testnet.Page(`%s<script async src="/never"></script><script>setInterval(() => fetch('/ping'), 100)</script>`, plenty)(w, r)
+		case "/never":
+			<-r.Context().Done()
+		default:
+			time.Sleep(300 * time.Millisecond)
+		}
+	}))
 	eachEngine(t, func(t *testing.T, e *Engine) {
 		p := newPool(t, 1)
 		for _, name := range []string{"lazy", "scroll", "fade", "chain", "slow"} {
@@ -57,10 +68,12 @@ func TestWaitsForWhatComesLate(t *testing.T) {
 				t.Errorf("%s: got %q", name, text[max(0, len(text)-60):])
 			}
 		}
-		// A page that never stands still does not cost all the time there is.
-		start := time.Now()
-		if _, _, err := p.Read(timeout(t, 30*time.Second), request(n, e, "http://clock.example/")); err != nil || time.Since(start) > 5*time.Second {
-			t.Errorf("%v after %v", err, time.Since(start))
+		// Pages that never stand still do not cost all the time there is.
+		for _, name := range []string{"clock", "busy"} {
+			start := time.Now()
+			if _, _, err := p.Read(timeout(t, 30*time.Second), request(n, e, "http://"+name+".example/")); err != nil || time.Since(start) > 9*time.Second {
+				t.Errorf("%s: %v after %v", name, err, time.Since(start))
+			}
 		}
 	})
 }

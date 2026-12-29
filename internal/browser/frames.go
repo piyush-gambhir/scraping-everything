@@ -10,8 +10,8 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/page"
 )
 
-// maxFrames is how many frames of one page are taken. Every one costs a few milliseconds.
-const maxFrames = 50
+// maxFrames is how many frames of one page are looked at. Every one costs a few milliseconds.
+const maxFrames = 100
 
 // counters are the hosts of scripts that only watch visitors, show adverts or open a chat. A page reads the
 // same without them, as every visitor with a content blocker knows. Tools that hold the page back until they
@@ -84,13 +84,16 @@ func (t *tab) fillFrames(d *document, mark, session, frame string, world, depth 
 		at, _ := url.Parse(d.URL)
 		for _, c := range t.children(session, frame) {
 			u, err := url.Parse(c.url)
-			i := t.number(session, c.id, world)
-			if err != nil || at == nil || i < 0 || i >= len(d.Frames) || !page.OwnFrame(at, u, d.Frames[i]) {
+			if err != nil || at == nil || !page.OwnFrame(at, u, "") {
 				continue
 			}
 			if t.frames++; t.frames > maxFrames {
 				d.Truncated = true
 				break
+			}
+			i := t.number(session, c.id, world)
+			if i < 0 || i >= len(d.Frames) || !page.OwnFrame(at, u, d.Frames[i]) {
+				continue // a visitor does not see it
 			}
 			inner, err := t.snapshot(c.session, c.id, depth+1)
 			if err != nil {

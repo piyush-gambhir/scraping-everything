@@ -43,10 +43,11 @@ func Shell(s page.Shape) bool {
 }
 
 // Unfinished is Shell for a page from a browser. Its scripts have run, so a short page is a short page, and
-// another browser is only worth its time when there is next to nothing or something is still on its way.
+// many pages keep a few empty boxes for good. Another browser is only worth its time when there is next to
+// nothing.
 func Unfinished(s page.Shape) bool {
 	length := utf8.RuneCountInString(s.Text)
-	return s.Scripts > 0 && s.Links < 15 && (length < 200 || s.EmptyRoot && length < 1000) || s.Skeletons >= 5
+	return s.Scripts > 0 && s.Links < 15 && (length < 200 || s.EmptyRoot && length < 1000)
 }
 
 // A challenge page is short. The same words in a long article mean nothing.

@@ -229,7 +229,10 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 		LoaderID  string `json:"loaderId"`
 		FrameID   string `json:"frameId"`
 		Type      string `json:"type"`
-		Response  struct {
+		Request   struct {
+			URL string `json:"url"`
+		} `json:"request"`
+		Response struct {
 			URL      string            `json:"url"`
 			Status   int               `json:"status"`
 			Headers  map[string]string `json:"headers"`
@@ -284,11 +287,16 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 	defer t.mu.Unlock()
 	switch method {
 	case "Network.requestWillBeSent":
-		t.loading[id] = true
-		t.changed = time.Now()
+		// What we do not download brings no text, and counters never stop.
+		if u, err := url.Parse(e.Request.URL); err == nil && t.wants(u, e.Type) && e.Type != "Image" && e.Type != "Font" {
+			t.loading[id] = true
+			t.changed = time.Now()
+		}
 	case "Network.loadingFinished", "Network.loadingFailed":
-		delete(t.loading, id)
-		t.changed = time.Now()
+		if t.loading[id] {
+			delete(t.loading, id)
+			t.changed = time.Now()
+		}
 	case "Network.responseReceived":
 		if e.Type != "Document" || e.FrameID != t.targetID {
 			return
@@ -612,7 +620,12 @@ func (t *tab) settle() error {
 		} else {
 			running, since := t.quiet()
 			calm := running == 0 || since > 1500*time.Millisecond
-			if want := min(now.Height, maxWindow); err == nil && last.Ready == "complete" && stretched < 2 && want > height && waited < limit {
+			// Pages that load slowly also make longer pauses.
+			enough := 3 + min(int(waited/(2*time.Second)), 5)
+			// Some pages never stop asking for something. If that has changed nothing for long, it will not.
+			restless := !calm && last.Text >= 200
+			loaded := last.Ready == "complete" || restless && steady >= 2*enough
+			if want := min(now.Height, maxWindow); err == nil && loaded && stretched < 2 && want > height && waited < limit {
 				stretched++
 				height = want
 				if err := t.stretch(height); err != nil {
@@ -620,13 +633,11 @@ func (t *tab) settle() error {
 				}
 				steady = 0
 			}
-			// A page with next to nothing on it gets longer, because it is probably still working.
-			// Pages that load slowly also make longer pauses.
-			enough := 3 + min(int(waited/(2*time.Second)), 5)
 			if last.Text < 200 {
+				// It is probably still working.
 				enough = 10
 			}
-			if last.Ready == "complete" && calm && steady >= enough || waited > limit {
+			if last.Ready == "complete" && calm && steady >= enough || restless && steady >= 3*enough || waited > limit {
 				return nil
 			}
 		}

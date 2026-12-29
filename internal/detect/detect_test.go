@@ -28,11 +28,11 @@ func TestUnfinished(t *testing.T) {
 		source string
 		want   bool
 	}{
-		"a short page":          {script + strings.Repeat(`<a href="/x">x</a> `, 20) + `<h1>Salon</h1><p>Open from nine to five.</p>`, false},
-		"a short text":          {script + `<p>` + long[:300], false},
-		"nothing yet":           {script + `<div id="root"></div>`, true},
-		"next to nothing":       {script + `<p>Loading</p>`, true},
-		"boxes are still empty": {script + `<p>` + long + strings.Repeat(`<div class="skeleton"></div>`, 5), true},
+		"a short page":    {script + strings.Repeat(`<a href="/x">x</a> `, 20) + `<h1>Salon</h1><p>Open from nine to five.</p>`, false},
+		"a short text":    {script + `<p>` + long[:300], false},
+		"nothing yet":     {script + `<div id="root"></div>`, true},
+		"next to nothing": {script + `<p>Loading</p>`, true},
+		"boxes left over": {script + `<p>` + long + strings.Repeat(`<div class="skeleton"></div>`, 5), false},
 	} {
 		if got := Unfinished(shape(t, tc.source)); got != tc.want {
 			t.Errorf("%s: got %v", name, got)
