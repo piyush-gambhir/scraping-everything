@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"net/url"
 	"regexp"
 	"strings"
@@ -150,7 +151,7 @@ func share(there, all int) float64 {
 	if all == 0 {
 		return -1
 	}
-	return float64(there) / float64(all)
+	return math.Round(1000*float64(there)/float64(all)) / 1000
 }
 
 func (w *wanted) in(s string, links []string) found {
