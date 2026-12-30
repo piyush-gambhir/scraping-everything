@@ -157,7 +157,8 @@ type Image struct {
 	// OldFormat is worked out from the names of its files.
 	OldFormat bool `json:"old_format" jsonschema:"A JPEG or PNG, and the page offers no AVIF or WebP instead"`
 
-	// Addresses are all of them as they are written: src, srcset and the sources of a picture element.
+	// Addresses are those in src and srcset, as they are written, and then the first 200 in the sources of its picture
+	// element. They can be cut off there, and nothing says so.
 	Addresses []string `json:"-"`
 	// Main is the address in src, as it is written. If there is only a stand-in, it is the one that a script loads later,
 	// from data-src or data-lazy-src. It is empty if there is none.
