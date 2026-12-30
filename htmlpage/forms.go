@@ -28,6 +28,8 @@ type Field struct {
 	Required    bool     `json:"required" jsonschema:"By its attributes, or by a star in its label or placeholder"`
 	Hidden      bool     `json:"hidden,omitempty" jsonschema:"The HTML itself hides it. Such a field is often a trap for robots"`
 	Options     []Option `json:"options,omitempty"`
+	// Asks is filled in by Details. See Purpose.
+	Asks Ask `json:"asks,omitempty" jsonschema:"What it seems to ask for, by its type or by English words beside it: email, phone, website, message, name of a person, consent, one_time_code, or private for passwords and the numbers of cards, accounts and identity documents"`
 
 	ID string `json:"-"`
 	// Must is Required without the stars.

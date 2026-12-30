@@ -308,6 +308,8 @@ export interface Details {
     decorative: boolean;
     hidden: boolean;
     pixel: boolean;
+    /** A JPEG or PNG, and the page offers no AVIF or WebP instead. */
+    old_format: boolean;
   }[];
   forms: {
     name?: string;
@@ -322,6 +324,16 @@ export interface Details {
       required: boolean;
       hidden?: boolean;
       options?: { text: string; value?: string }[];
+      /** A guess from the type or from English words beside it. `private` is for passwords and the numbers of cards, accounts and identity documents. */
+      asks?:
+        | "email"
+        | "phone"
+        | "website"
+        | "message"
+        | "name"
+        | "consent"
+        | "one_time_code"
+        | "private";
     }[];
   }[];
   /** A guess from English words near the amount. */
@@ -341,8 +353,29 @@ export interface Details {
     links_that_need_scripts: number;
     characters: number;
   };
+  /** Texts that nobody meant to publish. */
+  mistakes: {
+    kind:
+      | "template_token"
+      | "placeholder_copy"
+      | "truncated_description"
+      | "broken_cell";
+    text: string;
+  }[];
+  /** What an assistant in a browser, or a person with a screen reader, cannot make out. */
+  access: {
+    unnamed_fields: number;
+    unnamed_buttons: number;
+    unnamed_links: number;
+    /** Buttons that call themselves selected or invalid. */
+    wrong_states: number;
+    /** `div` and `span` elements that only say so to a mouse. */
+    clickable_boxes: number;
+    /** The forms that the page offers to assistants by WebMCP. */
+    tools: { name: string; description: string; usable: boolean }[];
+  };
   /** The lists that hold only a part. */
-  incomplete?: ("languages" | "prices")[];
+  incomplete?: ("languages" | "prices" | "mistakes" | "asks")[];
 }
 
 /** What the page says about itself. Dates are as the page writes them. */

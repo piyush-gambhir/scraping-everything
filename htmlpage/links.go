@@ -2,6 +2,7 @@ package htmlpage
 
 import (
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -153,15 +154,65 @@ type Image struct {
 	Hidden     bool     `json:"hidden" jsonschema:"The HTML itself hides it"`
 	Pixel      bool     `json:"pixel" jsonschema:"At most one pixel high or wide, as counters of visitors are"`
 
+	// OldFormat is worked out from the names of its files.
+	OldFormat bool `json:"old_format" jsonschema:"A JPEG or PNG, and the page offers no AVIF or WebP instead"`
+
 	// Addresses are all of them as they are written: src, srcset and the sources of a picture element.
-	Addresses []string   `json:"-"`
-	Node      *html.Node `json:"-"`
+	Addresses []string `json:"-"`
+	// Main is the address in src, as it is written. If there is only a stand-in, it is the one that a script loads later,
+	// from data-src or data-lazy-src. It is empty if there is none.
+	Main string     `json:"-"`
+	Node *html.Node `json:"-"`
+}
+
+// Undescribed reports whether a description is missing that somebody who cannot see the picture would need.
+func (i *Image) Undescribed() bool { return i.Alt == nil && !i.Decorative }
+
+var (
+	oldFormat   = regexp.MustCompile(`(?i)\.(?:jpe?g|png)$`)
+	newerFormat = regexp.MustCompile(`(?i)image/(?:avif|webp)|\.(?:avif|webp)(?:[\s\x{a0}\x{feff}\x{2000}-\x{200a}\x{3000}?#,]|$)`)
+)
+
+// mainAddress is Image.Main.
+func mainAddress(n *html.Node) string {
+	standIn := func(address string) bool { return address == "" || strings.HasPrefix(address, "data:") }
+	address := Trim(value(n, "src"))
+	if standIn(address) {
+		later, ok := Attr(n, "data-src")
+		if !ok {
+			later = value(n, "data-lazy-src")
+		}
+		address = Trim(later)
+	}
+	if standIn(address) {
+		return ""
+	}
+	return address
+}
+
+// offersNewer reports whether the page has an img element in a newer format too. known keeps what picture elements offer.
+func offersNewer(n *html.Node, known map[*html.Node]bool) bool {
+	if newerFormat.MatchString(value(n, "srcset")) || newerFormat.MatchString(value(n, "data-srcset")) {
+		return true
+	}
+	picture := Closest(n, is(atom.Picture))
+	if picture == nil {
+		return false
+	}
+	newer, ok := known[picture]
+	if !ok {
+		newer = first(picture, nil, func(c *html.Node) bool {
+			return c.DataAtom == atom.Source && (newerFormat.MatchString(value(c, "type")) || newerFormat.MatchString(value(c, "srcset")))
+		}) != nil
+		known[picture] = newer
+	}
+	return newer
 }
 
 // Images lists every picture in the body, in the order of the page.
 func (p *Page) Images() []Image {
 	images := []Image{}
-	hiding, sources := map[*html.Node]bool{}, map[*html.Node][]string{}
+	hiding, newer, sources := map[*html.Node]bool{}, map[*html.Node]bool{}, map[*html.Node][]string{}
 	for _, n := range p.kept {
 		if n.DataAtom != atom.Img || !p.inBody(n) {
 			continue
@@ -199,6 +250,10 @@ func (p *Page) Images() []Image {
 				image.URL = u.String()
 				break
 			}
+		}
+		if image.Main = mainAddress(n); image.Main != "" {
+			u, err := p.base.Parse(image.Main)
+			image.OldFormat = err == nil && oldFormat.MatchString(u.Path) && !offersNewer(n, newer)
 		}
 		images = append(images, image)
 	}
@@ -247,27 +302,33 @@ func (p *Page) style(n *html.Node) map[string]string {
 		return style
 	}
 	out, important := map[string]string{}, map[string]bool{}
-	for declaration := range strings.SplitSeq(raw, ";") {
+	eachDeclaration(strings.ToLower(raw), func(name, value string, first bool) {
+		if name == "" || value == "" || important[name] && !first {
+			return
+		}
+		out[name] = value
+		important[name] = important[name] || first
+	})
+	p.styles[n] = out
+	return out
+}
+
+// eachDeclaration takes a style attribute apart. first is true for one marked as important.
+func eachDeclaration(style string, yield func(name, value string, first bool)) {
+	for declaration := range strings.SplitSeq(style, ";") {
 		name, value, ok := strings.Cut(declaration, ":")
 		if !ok {
 			continue
 		}
-		name = strings.ToLower(Trim(name))
-		value = strings.ToLower(Trim(value))
+		value = Trim(value)
 		first := false
 		if rest, ok := strings.CutSuffix(value, "important"); ok {
 			if rest, ok = strings.CutSuffix(Trim(rest), "!"); ok {
 				value, first = Trim(rest), true
 			}
 		}
-		if name == "" || value == "" || important[name] && !first {
-			continue
-		}
-		out[name] = value
-		important[name] = important[name] || first
+		yield(Trim(name), value, first)
 	}
-	p.styles[n] = out
-	return out
 }
 
 // Dimension reads the number that a width or height starts with.
