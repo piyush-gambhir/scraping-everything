@@ -65,7 +65,8 @@ begins like an archive or another binary file, is `unsupported_content`. One tha
 
 The plain download copes with what real servers do, as browsers do: cookies set on a redirect, a `Content-Encoding`
 that is wrong, unknown or a character set, `deflate` that nobody asked for, and a character set that the page names late or not at all. The byte order
-mark counts first, then the `Content-Type`, then the page's own meta tag. But a page that is UTF-8 is read as that, whatever it is called. A
+mark counts first, then the `Content-Type`, then the page's own meta tag. But a page that is UTF-8 is read as that, whatever it is called. In Chinese, Japanese, Korean and
+Thai encodings a few letters can look like UTF-8 by chance, so it counts there whether they make sense. A
 transfer that ends too early gives what came, marked `truncated`; if nothing came, it is `connect_failed`. A name's IPv6 and
 IPv4 addresses are tried in turns, 300 ms apart, and the first connection wins.
 

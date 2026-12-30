@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/andybalholm/brotli"
@@ -91,8 +92,8 @@ const maxEncodings = 3
 
 // Text returns a page as UTF-8. What counts is, in this order, what the HTML standard says: the byte order mark, the
 // charset of the content type, and the page's own meta tag. Two things are different. A text that is UTF-8 is read as
-// that, whatever its server or its meta tag calls it, because nothing else looks like it by chance. And a meta tag counts
-// after the first 1024 bytes too, as it does in browsers. Without any sign, a page is windows-1252.
+// that, whatever its server or its meta tag calls it: see isUTF8. And a meta tag counts after the first 1024 bytes too, as it
+// does in browsers. Without any sign, a page is windows-1252.
 func Text(b []byte, contentType string) string {
 	enc, name := find(b, contentType)
 	if enc == nil {
@@ -110,21 +111,21 @@ func Text(b []byte, contentType string) string {
 
 // find returns the encoding of a page, or nil for UTF-8.
 func find(b []byte, contentType string) (encoding.Encoding, string) {
-	enc, name, certain := charset.DetermineEncoding(b, contentType)
-	if !certain {
+	if bytes.HasPrefix(b, []byte("\xff\xfe")) || bytes.HasPrefix(b, []byte("\xfe\xff")) {
+		enc, name, _ := charset.DetermineEncoding(b, contentType)
+		return enc, name
+	}
+	enc, name, named := charset.DetermineEncoding(b, contentType)
+	if !named {
 		if late, lateName := lateCharset(b); late != nil {
-			enc, name = late, lateName
+			enc, name, named = late, lateName, true
 		}
 		if strings.HasPrefix(name, "utf-16") {
 			name = "utf-8" // the tag itself could not be read otherwise
 		}
 	}
-	switch {
-	case name == "utf-8", name == "replacement": // the second one is for encodings that browsers refuse, and show nothing of
-		return nil, ""
-	case strings.HasPrefix(name, "utf-16"), name == "iso-2022-jp": // these can look like UTF-8
-		return enc, name
-	case looksUTF8(b, name):
+	// "replacement" is for encodings that browsers refuse, and show nothing of.
+	if name == "utf-8" || name == "replacement" || isUTF8(b, enc, name, named) {
 		return nil, ""
 	}
 	return enc, name
@@ -141,23 +142,90 @@ func lateCharset(b []byte) (encoding.Encoding, string) {
 	return nil, ""
 }
 
-// looksUTF8 reports whether a text is UTF-8, maybe with a few broken places. name is what else it may be. In
-// Chinese, Japanese and Korean encodings, one letter in seven looks like UTF-8 by itself, so there it takes a few.
-func looksUTF8(b []byte, name string) bool {
+// isUTF8 reports whether a text is UTF-8 although it is called something else, or nothing. Hardly any text in another
+// encoding looks like UTF-8, but a very short one can: "模式" in GBK is "ģʽ" in UTF-8. So it counts whether the letters make sense.
+func isUTF8(b []byte, enc encoding.Encoding, name string, named bool) bool {
 	good, bad := 0, 0
-	for len(b) > 0 {
-		r, size := utf8.DecodeRune(b)
+	for rest := b; len(rest) > 0; {
+		r, size := utf8.DecodeRune(rest)
 		switch {
 		case r == utf8.RuneError && size == 1:
 			bad++
 		case size > 1:
 			good++
 		}
-		b = b[size:]
+		rest = rest[size:]
 	}
 	switch name {
-	case "gbk", "gb18030", "big5", "euc-jp", "euc-kr", "shift_jis":
-		return good > 4*bad && good > 3 || good+bad == 0
+	case "utf-16le", "utf-16be":
+		return bad == 0 && bytes.IndexByte(b, 0) < 0 // its marks and spaces are half zeros
+	case "iso-2022-jp":
+		return good > 0 && bad == 0 || good+bad == 0 && bytes.IndexByte(b, 0x1b) < 0 // it has only ASCII, and escapes
+	case "gbk", "gb18030", "big5", "euc-jp", "euc-kr", "shift_jis", "windows-874":
+		// One letter in seven looks like UTF-8 by itself.
+		if bad > 0 {
+			return good > 3 && good > 4*bad && sensible(string(b), true)
+		}
+		return good == 0 || !readable(b, enc) || sensible(string(b), name != "windows-874")
 	}
-	return good > 4*bad || good+bad == 0
+	if good == 0 {
+		return bad == 0
+	}
+	if bad > 0 && (!named || name == "windows-1252") {
+		// Many servers call everything that. A few broken bytes must not cost the good letters.
+		return good > bad && sensible(string(b), true)
+	}
+	return good > 4*bad
+}
+
+// readable reports whether a text can be all in this encoding.
+func readable(b []byte, enc encoding.Encoding) bool {
+	text, err := enc.NewDecoder().Bytes(b)
+	return err == nil && !bytes.ContainsRune(text, utf8.RuneError)
+}
+
+// sensible reports whether most letters beyond ASCII are where they would be in a text of people: signs anywhere, a Latin
+// letter with an accent beside another Latin one, and other scripts in words. single allows words of one accented letter.
+func sensible(text string, single bool) bool {
+	letters := []rune(text)
+	latin := func(i int) bool { return i >= 0 && i < len(letters) && unicode.Is(unicode.Latin, letters[i]) }
+	fits := func(i int, r rune) bool {
+		switch {
+		case r == 'ˆ', r == '˜':
+			return true // these are in windows-1252
+		case unicode.Is(unicode.Lm, r):
+			return false
+		case r <= 0xff && !latin(i), unicode.Is(unicode.Greek, r), r >= 0x800:
+			return true // signs, units and formulas, and three bytes that fit are no accident
+		case latin(i):
+			ipa := r >= 0x250 && r < 0x2b0
+			return !ipa && (latin(i-1) || latin(i+1) || single && strings.ContainsRune("àèéìòóùáíúýåæøöâêôûÀÈÉÒÓÅÆØÖÁÍÚÂ", r))
+		case unicode.IsMark(r):
+			return i > 0 && unicode.IsLetter(letters[i-1])
+		}
+		return sameScript(letters, i, i-1) || sameScript(letters, i, i+1)
+	}
+	good, all := 0, 0
+	for i, r := range letters {
+		if r < 0x80 || r == utf8.RuneError {
+			continue
+		}
+		all++
+		if fits(i, r) {
+			good++
+		}
+	}
+	return good*2 > all || all == 0
+}
+
+func sameScript(letters []rune, i, j int) bool {
+	if j < 0 || j >= len(letters) {
+		return false
+	}
+	for _, script := range []*unicode.RangeTable{unicode.Cyrillic, unicode.Hebrew, unicode.Arabic, unicode.Armenian} {
+		if unicode.Is(script, letters[i]) {
+			return unicode.Is(script, letters[j])
+		}
+	}
+	return false
 }
