@@ -63,8 +63,8 @@ export interface ReadOptions<F extends readonly Format[] = readonly Format[]> {
    */
   frames?: boolean;
   /**
-   * With `render: "auto"`, also open a browser for a page that can be read but has empty places that a script probably fills.
-   * Default `true`. `false` costs less.
+   * With `render: "auto"`, also open a browser for a page that can be read but has empty places that a script may fill.
+   * Default `false`. Costs more.
    */
   fill_gaps?: boolean;
   /** Names and CSS selectors. Returns the matching texts. */

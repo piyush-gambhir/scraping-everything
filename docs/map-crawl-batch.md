@@ -52,7 +52,7 @@ In a pattern, `*` stands for anything. `/blog/*` matches every address that star
 
 Pages are read nearest first, in parallel at each depth. Each page has a `depth`: how many links away from the first page it is. Links to files, such as images and archives, are not followed. PDFs are read if you ask for them.
 
-**What it costs.** Many sites have the same [empty place](how-a-page-is-read.md#what-auto-costs) on every page, so a crawl can open a browser for each. That takes seconds a page instead of parts of one. If a browser brings nothing for three pages of a host in a row, the crawl opens no more for that reason. If it does bring something, it goes on, because you would miss it otherwise. Send `"fill_gaps": false` for a quick crawl. The same goes for a batch.
+**What it costs.** Most pages of a crawl are plain downloads. With `"fill_gaps": true`, pages with an [empty place](how-a-page-is-read.md#what-auto-costs) open a browser, and many sites have the same one on every page. That takes seconds a page instead of parts of one. If a browser brings nothing for three pages of a host in a row, the crawl opens no more for that reason. If it does bring something, it goes on. The same goes for a batch.
 
 If you send `headers`, only pages with the same scheme, host and port as the first page get them. A subdomain does not, and neither does the `https` version of a site that you started with `http`.
 

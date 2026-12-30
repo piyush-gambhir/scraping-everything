@@ -26,7 +26,7 @@ type scrapeInput struct {
 	Formats       []scrape.Format   `json:"formats,omitempty" jsonschema:"What to return. Default: markdown and metadata"`
 	FullPage      bool              `json:"full_page,omitempty" jsonschema:"Keep menus and footers, where contact details and opening hours often are"`
 	Frames        *bool             `json:"frames,omitempty" jsonschema:"Set to false to leave out what is in frames, which can be of another company. Default: true"`
-	FillGaps      *bool             `json:"fill_gaps,omitempty" jsonschema:"Set to false to open fewer browsers, which is faster. Default: true"`
+	FillGaps      bool              `json:"fill_gaps,omitempty" jsonschema:"Also open a browser for a page that can be read but has empty places that a script may fill, as the warning may_need_browser says. Slower"`
 	Selectors     map[string]string `json:"selectors,omitempty" jsonschema:"Names and CSS selectors. Returns the matching texts"`
 	Render        scrape.Mode       `json:"render,omitempty" jsonschema:"When to open a browser. Default: auto"`
 	WaitFor       string            `json:"wait_for,omitempty" jsonschema:"CSS selector to wait for in a browser"`
@@ -46,7 +46,7 @@ func (in scrapeInput) request() scrape.Request {
 	}
 	req.MainContent = !in.FullPage
 	req.Frames = in.Frames == nil || *in.Frames
-	req.FillGaps = in.FillGaps == nil || *in.FillGaps
+	req.FillGaps = in.FillGaps
 	req.Selectors, req.WaitFor, req.Scroll, req.Country, req.IfHash = in.Selectors, in.WaitFor, in.Scroll, in.Country, in.IfHash
 	return req
 }

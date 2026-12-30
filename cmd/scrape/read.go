@@ -21,7 +21,6 @@ type readFlags struct {
 	formats  string
 	fullPage bool
 	noFrames bool
-	noGaps   bool
 	noRobots bool
 	timeout  time.Duration
 	maxAge   time.Duration
@@ -33,7 +32,7 @@ func addReadFlags(f *flag.FlagSet, fullPage bool) *readFlags {
 	o.Selectors, o.Headers = map[string]string{}, map[string]string{}
 	f.StringVar(&r.formats, "formats", "", "what to return, separated by commas: "+formatNames())
 	f.BoolVar(&r.fullPage, "full-page", fullPage, "keep menus, footers and cookie notices")
-	f.BoolVar(&r.noGaps, "no-fill-gaps", false, "open no browser for a page that can be read but has empty places. Costs less")
+	f.BoolVar(&o.FillGaps, "fill-gaps", o.FillGaps, "also open a browser for a page that can be read but has empty places. Costs more")
 	f.BoolVar(&r.noFrames, "no-frames", false, "leave out what is in frames, such as a booking form of another company")
 	f.Func("selector", "`name=css`: return the texts that match a CSS selector. May be repeated", pair(o.Selectors, "="))
 	f.Func("expect", "a `text` that must be on the page. Opens a browser if it is not there at once. May be repeated", list(&o.Expect.Contains))
@@ -79,7 +78,7 @@ func (r *readFlags) result() scrape.Options {
 			o.Formats = append(o.Formats, scrape.Format(strings.TrimSpace(name)))
 		}
 	}
-	o.MainContent, o.Frames, o.FillGaps, o.RespectRobots = !r.fullPage, !r.noFrames, !r.noGaps, !r.noRobots
+	o.MainContent, o.Frames, o.RespectRobots = !r.fullPage, !r.noFrames, !r.noRobots
 	o.TimeoutMS, o.MaxAgeMS = int(r.timeout.Milliseconds()), r.maxAge.Milliseconds()
 	return o
 }

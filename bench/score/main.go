@@ -41,6 +41,9 @@ var engines = []string{"http", "blood", "chromium", "auto"}
 
 const older = " before"
 
+// fillGaps is an option that the older program may not know.
+var fillGaps bool
+
 type site struct {
 	Kind    string `json:"kind"`
 	Builder string `json:"builder"`
@@ -105,9 +108,11 @@ func main() {
 	before := flag.String("before", "", "an older scrape program, to compare on the same visit")
 	workers := flag.Int("workers", 4, "hosts to read at once")
 	only := flag.String("only", "", "read only addresses that contain one of these, to try things out")
+	fill := flag.Bool("fill-gaps", false, "send fill_gaps to the newer program")
 	keep := flag.String("keep", "", "also write the pages of the part to tune on to this folder. They do not belong in this repository")
 	print := flag.String("print", "", "read nothing, and print the tables for this result file")
 	flag.Parse()
+	fillGaps = *fill
 	if *print != "" {
 		raw, err := os.ReadFile(*print)
 		var r report
@@ -243,7 +248,7 @@ func measure(ctx context.Context, sites []*site, programs map[string]string, wor
 // read reads a page with every engine and twice with the reference. The reference stays away from sites
 // that said no.
 func (s *site) read(ctx context.Context, servers map[string]*server, chromium *chromium, turn int, keep string) {
-	first := servers["http"].read(ctx, s.URL, "http")
+	first := servers["http"].read(ctx, s.URL, "http", false)
 	s.Reads["http"] = first
 	refused := slices.Contains([]string{"robots_disallowed", "dns_failed", "robots_unavailable"}, first.Outcome) ||
 		slices.Contains([]int{401, 403, 429, 503}, first.Status)
@@ -260,7 +265,7 @@ func (s *site) read(ctx context.Context, servers map[string]*server, chromium *c
 			s.Reads[engine] = &read{Outcome: "not_asked"}
 			continue
 		}
-		s.Reads[engine] = servers[engine].read(ctx, s.URL, strings.TrimSuffix(engine, older))
+		s.Reads[engine] = servers[engine].read(ctx, s.URL, strings.TrimSuffix(engine, older), fillGaps && engine == "auto")
 	}
 	if refused {
 		return
@@ -372,15 +377,14 @@ func (s *server) stop() {
 	s.cmd.Wait()
 }
 
-func (s *server) read(ctx context.Context, address, engine string) *read {
+func (s *server) read(ctx context.Context, address, engine string, fill bool) *read {
 	req := scrape.NewRequest(address)
 	req.Engine, req.MainContent = scrape.Engine(engine), false
+	req.FillGaps = fill
 	req.Formats = []scrape.Format{scrape.Text, scrape.Links, scrape.RawHTML}
 	raw, _ := json.Marshal(req)
 	// The zero value of an option means its default, and false is a zero value.
 	raw = bytes.Replace(raw, []byte("{"), []byte(`{"main_content":false,`), 1)
-	// An older program refuses options that it does not know. This is the default of the newer one.
-	raw = bytes.Replace(raw, []byte(`"fill_gaps":true,`), nil, 1)
 	post, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+s.address+"/v1/scrape", bytes.NewReader(raw))
 	post.Header.Set("Content-Type", "application/json")
 	resp, err := s.way.RoundTrip(post)

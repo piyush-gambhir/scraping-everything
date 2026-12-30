@@ -4733,8 +4733,7 @@
                   },
                   "fill_gaps": {
                     "type": "boolean",
-                    "description": "With render auto, also open a browser for a page that can be read but has empty places that a script probably fills. If false, such a page only has a warning, which costs less",
-                    "default": true
+                    "description": "With render auto, also open a browser for a page that can be read but has empty places that a script may fill. Without it, such a page has a warning. Costs more"
                   },
                   "selectors": {
                     "type": "object",
@@ -4985,8 +4984,7 @@
                   },
                   "fill_gaps": {
                     "type": "boolean",
-                    "description": "With render auto, also open a browser for a page that can be read but has empty places that a script probably fills. If false, such a page only has a warning, which costs less",
-                    "default": true
+                    "description": "With render auto, also open a browser for a page that can be read but has empty places that a script may fill. Without it, such a page has a warning. Costs more"
                   },
                   "selectors": {
                     "type": "object",
@@ -5293,8 +5291,7 @@
                   },
                   "fill_gaps": {
                     "type": "boolean",
-                    "description": "With render auto, also open a browser for a page that can be read but has empty places that a script probably fills. If false, such a page only has a warning, which costs less",
-                    "default": true
+                    "description": "With render auto, also open a browser for a page that can be read but has empty places that a script may fill. Without it, such a page has a warning. Costs more"
                   },
                   "selectors": {
                     "type": "object",
@@ -5702,8 +5699,7 @@
                   },
                   "fill_gaps": {
                     "type": "boolean",
-                    "description": "With render auto, also open a browser for a page that can be read but has empty places that a script probably fills. If false, such a page only has a warning, which costs less",
-                    "default": true
+                    "description": "With render auto, also open a browser for a page that can be read but has empty places that a script may fill. Without it, such a page has a warning. Costs more"
                   },
                   "selectors": {
                     "type": "object",

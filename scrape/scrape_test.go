@@ -606,7 +606,9 @@ func TestEmptyPlacesTakeNothingAway(t *testing.T) {
 		"no browser": newScraper(t, n, Config{}), "one that fails": newScraper(t, n, Config{ChromiumPath: "/usr/bin/false"}), "a browser": newScraper(t, n, c),
 	} {
 		for _, host := range []string{"root", "nav", "track", "late"} {
-			r := get(t, s, NewRequest("http://"+host+".example/"))
+			req := NewRequest("http://" + host + ".example/")
+			req.FillGaps = true
+			r := get(t, s, req)
 			filled := name == "a browser" && host == "late"
 			if !r.OK || r.ContentHash == "" || r.Markdown == nil || strings.Contains(*r.Markdown+r.ContentHash, "Bread and cakes") && !filled {
 				t.Errorf("%s, %s: %+v", name, host, r)
@@ -622,10 +624,8 @@ func TestEmptyPlacesTakeNothingAway(t *testing.T) {
 			}
 		}
 	}
-	// The cheaper choice.
-	req := NewRequest("http://late.example/")
-	req.FillGaps = false
-	if r := get(t, newScraper(t, n, c), req); outcomes(r) != "http:ok" || !strings.Contains(warned(r), "may_need_browser") || r.ContentHash != hashes["late"] {
+	// Nobody has to pay for that.
+	if r := get(t, newScraper(t, n, c), NewRequest("http://late.example/")); outcomes(r) != "http:ok" || !strings.Contains(warned(r), "may_need_browser") || r.ContentHash != hashes["late"] {
 		t.Errorf("%s, %s, %q", outcomes(r), warned(r), r.ContentHash)
 	}
 }
@@ -649,7 +649,7 @@ func TestCrawlStopsOpeningBrowsersInVain(t *testing.T) {
 	s := newScraper(t, n, withBrowsers(t))
 	for host, want := range map[string]int{"vain": maxInVain, "worth": 12} {
 		req := NewCrawlRequest("http://" + host + ".example/")
-		req.Limit = 12
+		req.Limit, req.FillGaps = 12, true
 		opened := 0
 		if _, err := s.Crawl(t.Context(), req, func(r CrawlResult) error {
 			if strings.Contains(outcomes(&r.Result), "chromium") {
