@@ -3,6 +3,10 @@
 // dialled. A redirect is an answer like any other, and is not followed.
 //
 // It takes any type of content and does not look at robots.txt, so that is up to the caller.
+//
+// Unlike the other reads of this module, it also talks to servers that only know the RSA key exchange of TLS 1.2, which
+// has no forward secrecy: who gets the server's key later can read what was recorded. The certificate is checked all the
+// same. It is meant for public pages, so do not send secrets with it.
 package download
 
 import (
