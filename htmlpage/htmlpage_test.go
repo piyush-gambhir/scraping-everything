@@ -330,7 +330,8 @@ func TestPurpose(t *testing.T) {
 		"<input autocomplete=cc-number>": AskPrivate, "<input type=tel autocomplete='section-a cc-csc'>": AskPrivate, "<input autocomplete=bday>": AskPrivate,
 		"<input type=date name=dob>": AskPrivate, "<input name=socialSecurityNumber>": AskPrivate, "<input type=date name=arrival>": "", "<input autocomplete=cc-name>": AskName, "<input autocomplete=given-name>": AskName,
 		"<input autocomplete=country-name>": "", "<input autocomplete=email name=x>": AskEmail,
-		"<input placeholder=000000 autocomplete=off>": AskCode, "<input placeholder='One-time password'>": AskCode,
+		"<input maxlength=8 autocomplete=postal-code>": "", "<input placeholder=xxxx name=card>": "", "<input placeholder=____ name=year>": "",
+		"<label>Year <input placeholder=0000></label>": "", "<input placeholder=000000 autocomplete=off>": AskCode, "<input placeholder='One-time password'>": AskCode,
 		"<input name=business_card>": "", "<input name=postcard_text>": "", "<input name=pincode>": "", "<input name=identity>": "", "<input name=account>": "",
 	} {
 		if got := parse(t, "<form>"+field).Forms()[0].Fields[0].Purpose(); got != want {

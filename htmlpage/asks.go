@@ -113,8 +113,10 @@ func (f *Field) Purpose() Ask {
 		if AskCode.In(words) && !strings.Contains(strings.ToLower(words), "card") {
 			return AskCode
 		}
+		// How a field looks counts only if nothing says what it is. A label can be a copy of the placeholder.
+		silent := Trim(name) == "" && autocomplete == "" && (label == "" || label == CleanLabel(placeholder))
 		most := f.MaxLength()
-		if codePlaceholder.MatchString(placeholder) || most >= 4 && most <= 8 && f.Name == "" && f.ID == "" && label == "" {
+		if silent && (codePlaceholder.MatchString(placeholder) || label == "" && most >= 4 && most <= 8) {
 			return AskCode
 		}
 	}
