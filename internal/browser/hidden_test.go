@@ -47,6 +47,7 @@ func TestPagesCannotTouchTheMarks(t *testing.T) {
 		"a part of React's":    `<!--$?--><template id="B:0"></template><!--/$--><div class=h id="S:0">no</div>`,
 		"a box of no height":   `<div style="height:0;overflow:hidden"><p>no</p><iframe srcdoc="<p>no" width=300 height=200></iframe></div><div style="width:0;overflow:clip">no</div>`,
 		"a scale of nothing":   `<div style="transform:scale(0)">no</div><div style="scale:0">no</div><div style="transform:scaleY(0)">no</div>`,
+		"closed details":       `<details><summary>Q</summary><ol><li>yes</ol><p class=h>no</p></details>`,
 		"what a bar says":      `<progress>no</progress><meter>no</meter>`,
 		"content that is off":  `<div style="content-visibility:hidden">no</div>`,
 		"a drawing of its own": script + `document.body.append(document.createElementNS('http://www.w3.org/2000/svg', 'p'));document.body.lastChild.append('no')</script>`,

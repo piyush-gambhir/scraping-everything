@@ -854,8 +854,10 @@ var findHidden = `const read = (type, name) => { const get = Object.getOwnProper
 		const v = s.transform.slice(s.transform.indexOf("(") + 1).split(",").map(parseFloat);
 		return Math.abs(v.length > 6 ? v[0] * v[5] - v[1] * v[4] : v[0] * v[3] - v[1] * v[2]) < 1e-6;
 	};
+	// Blood Browser hides the content of closed details in this way, and says so. Chromium does it out of sight.
+	const folded = (e, p = read(Node, "parentNode")(e)) => blood && name(e) !== "summary" && p && type(p) === 1 && name(p) === "details" && !Element.prototype.hasAttribute.call(p, "open");
 	const off = (e, s) => s.display === "none" || parseFloat(s.opacity) === 0 && !movesIn(s) || shrunk(s) ||
-		s.contentVisibility === "hidden" && attribute(e, "hidden").toLowerCase() !== "until-found";
+		s.contentVisibility === "hidden" && attribute(e, "hidden").toLowerCase() !== "until-found" && !folded(e);
 	// above says whether the element around is shown, because visibility and size are inherited.
 	const visit = (e, above) => {
 		const s = getComputedStyle(e);
@@ -963,7 +965,7 @@ func (t *tab) snapshot(ctx context.Context, session, frame string) (*document, e
 	limit, _ := json.Marshal(t.request.MaxBytes)
 	var d document
 	world, err := t.evaluateIn(ctx, session, frame, `const mark = "`+string(t.mark)+`", e = doc("documentElement"), max = `+string(limit)+`;
-		const noFrames = `+strconv.FormatBool(t.request.NoFrames)+`, frameLimit = `+strconv.Itoa(maxFrames-t.frames.marked)+`;
+		const blood = `+strconv.FormatBool(t.request.Engine.Name == "blood")+`, noFrames = `+strconv.FormatBool(t.request.NoFrames)+`, frameLimit = `+strconv.Itoa(maxFrames-t.frames.marked)+`;
 		let h = "", marked = false, seen = [], names = [], framesCut = false;
 		try {
 			`+findHidden+copyPage+`
