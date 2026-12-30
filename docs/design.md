@@ -53,8 +53,8 @@ robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26
 3. If the page is a scripted shell or only sends the reader on with a meta refresh (another address, and less than 300 characters), open it in a browser:
    Blood Browser if it is turned on, else Chromium. A shell has scripts, and very little text with few or no
    links, or a frame that a reader may see, or less than 1300 characters for 20 scripts or more, or less than 500 characters besides links and menus, or little text while it hides more than twice as much, or at least five
-   empty boxes ("skeletons", "placeholders") that keep the place of what a script will bring, or at least 15 kinds of elements of the site's own (`<shop-card>`), because their text can be in shadow roots, or
-   an [empty place](#empty-places) that a script probably fills. A short page without scripts and frames is never a shell. A page that lacks something in `expect` goes to a browser too.
+   empty boxes ("skeletons", "placeholders") that keep the place of what a script will bring, or at least 15 kinds of elements of the site's own (`<shop-card>`), because their text can be in shadow roots. A short page without scripts and frames is never a shell. A page that lacks something in `expect` goes to a browser too, and so does
+   one with an [empty place](#empty-places) that a script probably fills.
 4. If Blood Browser fails, crashes, times out or its page lacks something in `expect`, open it in Chromium. The same if
    there are still less than 200 characters and few links. A page that is just short does not need a second browser.
 5. With `proxy: auto` and a proxy configured, retry through it only when the direct read was refused
@@ -66,17 +66,23 @@ robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26
 Every page has boxes with nothing in them: for lines, menus that are closed, or things that show up later. Some are where a script puts a part of the page.
 These count, if the page has three scripts or more:
 
-- a box whose id names a part of a page, such as `results`, `product-list`, `reviews` or `site-header`, or says `mount`, `app` or `root`;
+- a box whose id has a word for a part of a page, such as `results`, `product-list` or `siteHeader`, or `mount`, `app` or `root`;
 - a `header`, `footer`, `nav` or `main`, if no other one on the page holds anything, and not in a part that does;
 - one with 20 elements or more in it and no word, one that keeps 100 pixels or more free, and one that says `aria-busy`;
 - lists and tables, if there are three.
 
-Those that are hidden, or whose name says that they are for something else, such as a cart, an advert or a dialog, do not. A box with something to look at is not empty.
-One with 10 elements or more is only worth a warning. Nothing here names a site. On 30 December 2026, the rules were made on 213 pages of which no other rule caught 137. They open 38 of
-those in a browser, which have 65% of what the plain reads lacked. A page can lack a part and have no such place, and nobody can tell then.
+Those that are hidden, or whose name says that they are for something else, such as a cart, an advert, a newsletter or a dialog, do not. A box with something to look
+at is not empty. One with 10 elements or more is only worth a warning. Nothing here names a site. A page can lack a part and have no such place, and nobody can tell then.
 
-If the page looks unfinished, or has such a place, and the answer comes from the plain read, it has the warning `may_need_browser`. That is so with `render: never`, and
-when there is no browser. It is not when a browser has brought less.
+Unlike a shell, such a page can be read as it is. So whatever happens in a browser takes nothing from it:
+
+- If no browser works, or `render` is `never`, the plain read is the answer, with its `content_hash` and `etag`, and the warning `may_need_browser`.
+- If the browser says no more than the plain read did, but for a few words, numbers and notices about cookies, the plain read is the answer too, without the warning. If it was
+  still waiting for data, the warning stays.
+- After three pages of a host in a row for which a browser brought nothing, a crawl or a batch opens no more for the empty places on that host. Until the first one brings something, no more
+  than three are open at once.
+- With `fill_gaps: false`, no browser is opened for empty places at all, but for shells and what `expect` names. That is what `auto` did before 31 December 2026. A browser takes about
+  1 to 1.5 seconds of processor time a page, and a plain read 0.02. The option is not part of `content_hash`.
 
 ### What servers send
 
@@ -134,14 +140,14 @@ solving or stealth. A site that says no gets `blocked`.
 
 There is no sign for it, so we look every 200 ms. A page is done when it has loaded, no request is running and its text and
 links have stayed the same for 600 ms, and 200 ms more for every 2 seconds that it has taken so far, up to 1.6 seconds. With hardly any text it is 2 seconds, and so it is
-while the page shows no more than the plain read that sent us to the browser. A clock or a text that types itself does not
+while the page shows no more than the plain read that sent us to the browser, also with a page that never stops asking for something. A clock or a text that types itself does not
 count as a change, and neither do requests for what we do not download. A request that stays open for more than 1.5 seconds is not waited for. A
 page that never stops asking for something is done when that has changed nothing for three times as long. After 15 seconds, or three quarters
 of the time that is left, we take the page as it is. No page keeps a browser for longer than 20 seconds, or 30 with `wait_for` or `scroll`,
 whatever `timeout_ms` says, because others wait for it. If a script keeps the page from answering for 5 seconds, also one in a frame, we stop
 all scripts and take what is there. If the page was cut short like that, or had asked for data more than 1.5 seconds before and not got it, the
 result has the warning `page_unfinished`. So it has if its own site refused data because it was busy (429 or 5xx) or broke off, and if that happened to any script or data
-and the page shows no more than the plain read. Nobody can know what a page will do later by a clock of its own. Blood Browser does not let us, and stops such a script by itself after some seconds.
+and the page shows no more than the plain read. What a page only reports does not count: a POST that is no GraphQL, and paths such as `/track`. Nobody can know what a page will do later by a clock of its own. Blood Browser does not let us, and stops such a script by itself after some seconds.
 
 When the page has loaded, we go to its end once, and then make the window as high as the page, up to 20,000 pixels and twice at most. So parts
 that load or fade in when a reader comes by do that at once. This brings one more round of an endless list, not all of it: `scroll` goes
@@ -366,6 +372,7 @@ images do. They pin its version with a SHA-256, and the program works without it
 | `formats` | `["markdown","metadata"]` | `markdown`, `text`, `html` (cleaned), `raw_html`, `links`, `images`, `metadata`, `structured_data`, `forms`, `tables`, `details`, `screenshot` |
 | `main_content` | `true`, for extract `false` | Leave out menus, footers and cookie notices from `markdown`, `text` and `html` |
 | `frames` | `true` | `false` leaves what is in frames out of everything but `raw_html` and `screenshot`: [components and frames](#components-and-frames) |
+| `fill_gaps` | `true` | With `render: auto`, also open a browser for a page that can be read but has [empty places](#empty-places). `false` costs less, and such a page has the warning `may_need_browser` |
 | `selectors` | none | Map of name to CSS selector; returns the matching texts |
 | `expect` | none | `contains`: texts that a visitor must see. `selectors`: CSS selectors that must match an element with visible content. Up to 100 together. If one is still missing after the last engine, the error is `incomplete`, `error.missing` lists them, and the content is there all the same |
 | `render` | `auto` | `auto`, `never`, `always` |

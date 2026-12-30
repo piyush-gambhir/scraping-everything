@@ -20,16 +20,32 @@ type Gaps struct {
 }
 
 var (
-	// partNames are ids of boxes that hold a part of the page.
-	partNames = regexp.MustCompile(`(?i)result|list|product|course|review|rating|stor(y|ies)|headline|news|feed|article|grid|recommend|related|popular|schedule|pric|content|catalog|ranking|header|footer|toc|nav|menu`)
-	// mounts are ids that say that a script puts something there.
-	mounts = regexp.MustCompile(`(?i)(^|[-_])(mount|app|root|react|vue)([-_]|$)`)
-	// asides are boxes that are empty for most visitors, or for good.
+	// asides are boxes that are empty for most visitors, or for good, and those of adverts and newsletters.
 	asides = regexp.MustCompile(`(?i)modal|pop-?(up|over)|overlay|toast|alert|dialog|tooltip|backdrop|curtain|portal|notif|message|error|cookie|consent|onetrust|captcha|chat|login|cart|paywall|subscri` +
-		`|advert|banner|(^|[-_ ])(ads?|gpt|dfp|prebid|guard|bg|fb-root)([-_ ]|$)|spacer|separator|divider|border|shadow|background|mask|arrow|icon|clear|sentinel|anchor|progress|load(er|ing)|pagination|scrollbar` +
+		`|advert|adsense|banner|sponsor|taboola|outbrain|revcontent|mgid|criteo|newsletter|klaviyo|mailchimp|mc4wp|sign-?up` +
+		`|(^|[-_ ])(ads?|gpt|dfp|prebid|guard|bg|fb-root)([-_ ]|$)|spacer|separator|divider|border|shadow|background|mask|arrow|icon|clear|sentinel|anchor|progress|load(er|ing)|pagination|scrollbar` +
 		`|button|btn|close|toggle|burger|filter|autocomplete|suggest|history|recent|print|breadcrumb|video|player|ima?ge?|photo|picture|media|logo|avatar|cos_wrapper|shopify-section`)
 	hides = regexp.MustCompile(`(?i)(^|[-_ ])(hidden|hide|d-none|invisible|sr-only|mobile|empty)([-_ ]|$)`)
 )
+
+// parts are words in the id of a box that holds a part of the page, or where a script puts one.
+var parts = map[string]bool{}
+
+func init() {
+	for word := range strings.FieldsSeq(`result list listing product course review rating story headline new feed article grid recommendation recommend recommended
+		related popular schedule price pricing content catalog catalogue ranking header footer toc nav navbar navigation menu submenu
+		mount app root react vue`) {
+		parts[word], parts[word+"s"] = true, true
+	}
+	parts["stories"] = true
+}
+
+var wordsInName = regexp.MustCompile(`[A-Z]?[a-z]+|[A-Z]+`)
+
+// namesPart reports whether an id has one of those words. "newscast" and "contentment" do not.
+func namesPart(id string) bool {
+	return slices.ContainsFunc(wordsInName.FindAllString(id, -1), func(word string) bool { return parts[strings.ToLower(word)] })
+}
 
 const (
 	// manyBoxes in one box without a word are the frame of something that is still to come.
@@ -88,7 +104,7 @@ func (p *Page) Gaps() Gaps {
 		id, class := attr(g.n, "id"), attr(g.n, "class")
 		counts := &out.Maybe
 		switch {
-		case g.boxes >= manyBoxes, isLandmark(g.n) && !filled[g.n.DataAtom], keepsRoom(g.n), id != "" && (partNames.MatchString(id) || mounts.MatchString(id)):
+		case g.boxes >= manyBoxes, isLandmark(g.n) && !filled[g.n.DataAtom], keepsRoom(g.n), namesPart(id):
 			counts = &out.Sure
 		case g.n.DataAtom == atom.Ul || g.n.DataAtom == atom.Ol || g.n.DataAtom == atom.Table:
 			counts = &lists

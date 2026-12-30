@@ -1,6 +1,7 @@
 package scrape
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -558,8 +559,10 @@ func TestSaysThatABrowserMayBringMore(t *testing.T) {
 	}{
 		"results": {long + `<div id="results"></div>`, 1},
 		"boxes":   {long + `<div>` + strings.Repeat("<div></div>", 12) + `</div>`, 1},
-		"shell":   {strings.Repeat(`<a href="/x">Bread and cakes</a> `, 20) + `<script>1</script>`, 0},
-		"whole":   {long, -1},
+		// A framework's root that is empty says little beside plenty of text.
+		"grey":  {long + words + words + strings.Repeat(`<div class="skeleton"></div>`, 5) + `<div id="root"></div>`, 1},
+		"shell": {strings.Repeat(`<a href="/x">Bread and cakes</a> `, 20) + `<script>1</script>`, 0},
+		"whole": {long, -1},
 	}
 	for name, page := range pages {
 		n.Serve(t, name+".example", testnet.Page("%s", page.source))
@@ -574,6 +577,87 @@ func TestSaysThatABrowserMayBringMore(t *testing.T) {
 			if !r.OK || r.ContentHash == "" && render == Never || (at >= 0) != (page.count >= 0) || at >= 0 && r.Warnings[at].Count != page.count {
 				t.Errorf("%s, %s: %+v, %+v", name, render, r.Warnings, r.Error)
 			}
+		}
+	}
+}
+
+// TestEmptyPlacesTakeNothingAway has whole pages with an empty place. Whatever happens in a browser, they are as good as without one.
+func TestEmptyPlacesTakeNothingAway(t *testing.T) {
+	c := withBrowsers(t)
+	n := testnet.New(t)
+	long := `<header>Shop</header><main>` + strings.Repeat(words, 6) + `</main>` + strings.Repeat(`<script>1</script>`, 3)
+	for host, source := range map[string]string{
+		"root":  long + `<div id="root"></div>`,
+		"nav":   long + `<nav></nav>`,
+		"track": long + `<nav></nav><script>fetch('/api/items', {method: 'POST'}); fetch('/api/track')</script>`,
+		"late":  long + `<nav id=x></nav><script>setTimeout(() => x.textContent = 'Bread and cakes for every day of the week', 700)</script>`,
+	} {
+		n.Serve(t, host+".example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/api/") {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			w.Header().Set("ETag", `"v1"`)
+			testnet.Page("%s", source)(w, r)
+		}))
+	}
+	hashes := map[string]string{}
+	for name, s := range map[string]*Scraper{
+		"no browser": newScraper(t, n, Config{}), "one that fails": newScraper(t, n, Config{ChromiumPath: "/usr/bin/false"}), "a browser": newScraper(t, n, c),
+	} {
+		for _, host := range []string{"root", "nav", "track", "late"} {
+			r := get(t, s, NewRequest("http://"+host+".example/"))
+			filled := name == "a browser" && host == "late"
+			if !r.OK || r.ContentHash == "" || r.Markdown == nil || strings.Contains(*r.Markdown+r.ContentHash, "Bread and cakes") && !filled {
+				t.Errorf("%s, %s: %+v", name, host, r)
+				continue
+			}
+			if (r.Engine == Chromium) != filled || !filled && r.ETag == "" || strings.Contains(warned(r), "may_need_browser") != (name != "a browser") || strings.Contains(warned(r), "page_unfinished") {
+				t.Errorf("%s, %s: %s, etag %q, warnings %s, %s", name, host, r.Engine, r.ETag, warned(r), outcomes(r))
+			}
+			if before := cmp.Or(hashes[host], r.ContentHash); !filled && before != r.ContentHash {
+				t.Errorf("%s, %s: another hash", name, host)
+			} else if !filled {
+				hashes[host] = before
+			}
+		}
+	}
+	// The cheaper choice.
+	req := NewRequest("http://late.example/")
+	req.FillGaps = false
+	if r := get(t, newScraper(t, n, c), req); outcomes(r) != "http:ok" || !strings.Contains(warned(r), "may_need_browser") || r.ContentHash != hashes["late"] {
+		t.Errorf("%s, %s, %q", outcomes(r), warned(r), r.ContentHash)
+	}
+}
+
+// TestCrawlStopsOpeningBrowsersInVain has two sites whose pages all have an empty place. Only in one of them does a script fill it.
+func TestCrawlStopsOpeningBrowsersInVain(t *testing.T) {
+	n := testnet.New(t)
+	for host, script := range map[string]string{"vain": "1", "worth": "document.getElementById('results').textContent = 'Rye, white and seeded bread for ' + location.pathname + ' and more every day'"} {
+		n.Serve(t, host+".example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/robots.txt" {
+				http.NotFound(w, r)
+				return
+			}
+			links := ""
+			for i := range 12 {
+				links += fmt.Sprintf(`<a href="/p%d">Page %d</a> `, i, i)
+			}
+			testnet.Page("%s", `<main>`+strings.Repeat(words, 6)+r.URL.Path+links+`</main><div id="results"></div>`+strings.Repeat(`<script>1</script>`, 3)+`<script>`+script+`</script>`)(w, r)
+		}))
+	}
+	s := newScraper(t, n, withBrowsers(t))
+	for host, want := range map[string]int{"vain": maxInVain, "worth": 12} {
+		req := NewCrawlRequest("http://" + host + ".example/")
+		req.Limit = 12
+		opened := 0
+		if _, err := s.Crawl(t.Context(), req, func(r CrawlResult) error {
+			if strings.Contains(outcomes(&r.Result), "chromium") {
+				opened++
+			}
+			return nil
+		}); err != nil || opened != want {
+			t.Errorf("%s: %d browsers, %v", host, opened, err)
 		}
 	}
 }

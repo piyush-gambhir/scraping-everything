@@ -33,6 +33,8 @@ func TestSaysWhatDidNotCome(t *testing.T) {
 	}{
 		"busy":    {`<script>fetch('/busy')</script>`, 0, true},
 		"dropped": {`<script>fetch('/dropped').catch(() => {})</script>`, 0, true},
+		"reports": {`<script>fetch('/busy', {method: 'POST'}); fetch('/api/track').catch(() => {})</script>`, 300, false},
+		"graphql": {`<script>fetch('/graphql', {method: 'POST'}).catch(() => {})</script>`, 0, true},
 		"gone":    {`<script>fetch('/gone')</script>`, 0, false},
 		// What others do not deliver only counts if the page shows nothing new.
 		"script": {`<script src="http://other.example/busy"></script>`, 300, true},

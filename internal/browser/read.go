@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -167,7 +168,12 @@ type asking struct {
 	data  bool   // that can change what the page says
 	page  bool   // for the page itself, and not in a frame
 	own   bool   // data of the page's own site
+	// wanted is true for a request whose answer the page needs, and false for one that tells something.
+	wanted bool
 }
+
+// reports are paths that a page tells its counters. Their answers change nothing in it.
+var reports = regexp.MustCompile(`(?i)(^|[/._-])(track(ing|er)?|analytics|collect|beacon|pixel|metrics|telemetry|rum|logs?|stats|events?)([/._-]|$)`)
 
 // longRequest is how long a request may stay open before nobody waits for it any more.
 const longRequest = 1500 * time.Millisecond
@@ -277,7 +283,8 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 		FrameID   string `json:"frameId"`
 		Type      string `json:"type"`
 		Request   struct {
-			URL string `json:"url"`
+			URL    string `json:"url"`
+			Method string `json:"method"`
 		} `json:"request"`
 		Response struct {
 			URL      string            `json:"url"`
@@ -351,6 +358,9 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 			r := asking{since: t.changed, data: slices.Contains([]string{"XHR", "Fetch", "Script", "Document"}, e.Type)}
 			r.page = session == t.session && (e.FrameID == t.targetID || e.FrameID == "")
 			r.own = (e.Type == "XHR" || e.Type == "Fetch") && page.SameSite(t.at, u)
+			// What a page only reports is no loss to it.
+			asks := e.Request.Method == "" || e.Request.Method == http.MethodGet || strings.Contains(strings.ToLower(u.Path), "graphql")
+			r.wanted = r.data && asks && !reports.MatchString(u.Path)
 			if e.Type == "Document" && e.FrameID != t.targetID {
 				r.frame = e.FrameID
 				delete(t.asked.failed, e.FrameID)
@@ -389,7 +399,7 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 
 // lose counts a request that did not bring what the page had asked for.
 func (t *tab) lose(r asking) {
-	if r.data && r.page && r.frame == "" {
+	if r.wanted && r.page && r.frame == "" {
 		t.lost++
 		if r.own {
 			t.lostOwn++
@@ -776,11 +786,14 @@ func (t *tab) settle() error {
 				}
 				steady = 0
 			}
-			if last.Text < 200 || t.nothingNew(last.Text) {
+			still := 3 * enough // for a page that never stops asking
+			if last.Text < 200 {
 				// It is probably still working.
-				enough = max(enough, 10)
+				enough, still = 10, 30
+			} else if t.nothingNew(last.Text) {
+				enough, still = max(enough, 10), max(still, 10)
 			}
-			if t.stuck || last.Ready == "complete" && calm && steady >= enough || restless && steady >= 3*enough || waited > limit {
+			if t.stuck || last.Ready == "complete" && calm && steady >= enough || restless && steady >= still || waited > limit {
 				t.cut, t.shown = waited > limit, last.Text
 				return nil
 			}

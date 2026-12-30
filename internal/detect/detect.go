@@ -33,13 +33,16 @@ func Shell(s page.Shape) bool {
 		// Hardly anything but links, a page that hides itself, boxes that wait for something, or a page made of
 		// components, which can keep their text where only a browser finds it.
 		return true
-	case length < 1300 && s.Scripts >= 20, s.Gaps.Sure > 0 && s.Scripts >= 3:
+	case length < 1300 && s.Scripts >= 20:
 		return true
 	case length < 600 && s.Links < 5 && (needsScripts.MatchString(s.NoScript) || needsScripts.MatchString(s.Text)):
 		return true
 	}
 	return false
 }
+
+// Lacks reports whether the page has empty places that a script probably fills. Unlike a shell, there is something to read.
+func Lacks(s page.Shape) bool { return s.Gaps.Sure > 0 && s.Scripts >= 3 }
 
 // SendsOn reports whether a page with a meta refresh to another address is only there to send the reader on.
 // Such a page often says so in a line, with a link for browsers that do not follow.

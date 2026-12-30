@@ -100,6 +100,7 @@ A scan has no text in it, and gives `empty_page`. A PDF that is longer than `max
 | `frames` | `true` | Read the pages in frames as parts of the page. With `false`, nothing in a frame counts, for example if you want only what a business says itself, and not the booking form of another company in it |
 | `selectors` | none | Names and CSS selectors for exact parts |
 | `expect` | none | Texts and CSS selectors that must be on the page |
+| `fill_gaps` | `true` | With `render: auto`, also open a browser for a page that can be read but has [empty places](how-a-page-is-read.md#what-auto-costs) that a script probably fills. `false` costs less |
 | `render` | `auto` | `auto`, `never` or `always` open a browser |
 | `engine` | `auto` | `auto`, `http`, `blood` or `chromium` |
 | `proxy` | `auto` | `auto`, `never` or `always` use the proxy |

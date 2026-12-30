@@ -55,6 +55,8 @@ type Job struct {
 	Selectors map[string]string
 	// The texts and selectors that must be on the page.
 	Contains, Has []string
+	// Known is the text of a plain read of the page. See Answer.Adds.
+	Known string
 	// Follow asks for the addresses that the page links to.
 	Follow bool
 	// ForModel asks for the page as a model should see it, up to this many bytes.
@@ -81,6 +83,11 @@ type Answer struct {
 	EmptyRoot bool
 	// Gaps are the empty places of a plain page that a script may fill, and Frames the pages in it that only a browser gets.
 	Gaps, Frames int
+	// Lacks is true for a plain page that is no shell, but has empty places that a script probably fills. Text is what it says then.
+	Lacks bool
+	Text  string
+	// Adds is true if the page says more than Job.Known.
+	Adds bool
 	// Missing is what the job says must be on the page, and is not.
 	Missing []string
 	// Characters is the length of the text that a reader sees.
@@ -159,6 +166,11 @@ func do(job *Job, source string) (answer *Answer) {
 	}
 	if job.Mark == "" {
 		answer.Gaps, answer.Frames = shape.Gaps.Sure+shape.Gaps.Maybe, shape.Frames
+		if answer.Lacks = !answer.Shell && detect.Lacks(shape); answer.Lacks {
+			answer.Text = shape.Text
+		}
+	} else if job.Known != "" {
+		answer.Adds = p.Adds(job.Known)
 	}
 	if answer.Refusal != nil {
 		return answer

@@ -62,6 +62,11 @@ export interface ReadOptions<F extends readonly Format[] = readonly Format[]> {
    * form of another company. `raw_html` keeps what the page itself holds of it.
    */
   frames?: boolean;
+  /**
+   * With `render: "auto"`, also open a browser for a page that can be read but has empty places that a script probably fills.
+   * Default `true`. `false` costs less.
+   */
+  fill_gaps?: boolean;
   /** Names and CSS selectors. Returns the matching texts. */
   selectors?: Record<string, string>;
   /**

@@ -58,8 +58,11 @@ type reading struct {
 	// waits does not hold on to them.
 	asked map[string]egress.Route
 	delay time.Duration // what the page's own robots.txt asks for
-	// had is how much text the plain read had, if a browser may bring more.
-	had int
+	// had is how much text the plain read had, if a browser may bring more. known is that text, if the page only has empty places.
+	had   int
+	known string
+	// gained is true when a browser has filled them.
+	gained bool
 	// refused is set when the direct read was turned away because of our address.
 	refused bool
 }
@@ -81,6 +84,8 @@ type how struct {
 	noPDF bool
 	// model asks for the page as a model should see it.
 	model bool
+	// gains is what browsers have brought for pages with empty places. The reads of a crawl or a batch share it.
+	gains *gains
 }
 
 // kept is what a caller inside this package needs besides the result.
@@ -135,6 +140,9 @@ func (d *document) doubt() *fault.Error {
 	}
 	return d.answer.Doubt
 }
+
+// lacks reports whether the page can be read, but has empty places that a browser may fill.
+func (d *document) lacks() bool { return d.engine == HTTP && d.html && d.answer.Lacks }
 
 // wanting reports whether a browser is likely to bring something that is not here.
 func (d *document) wanting() bool {
@@ -523,7 +531,15 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 		if err != nil {
 			return nil, err
 		}
-		if !doc.wanting() || r.req.Engine == HTTP || r.req.Render == Never || len(rungs) == 0 && !doc.shell() {
+		try := doc.wanting()
+		if !try && r.fills(doc) && len(rungs) > 0 {
+			host := doc.url.Hostname()
+			if try = r.how.gains.start(ctx, host); try {
+				defer func() { r.how.gains.done(host, r.gained) }()
+				r.result.Attempts[len(r.result.Attempts)-1].Outcome = NeedsBrowser
+			}
+		}
+		if !try || r.req.Engine == HTTP || r.req.Render == Never || len(rungs) == 0 && !doc.shell() {
 			return doc, nil
 		}
 		if len(rungs) == 0 {
@@ -531,7 +547,7 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 		}
 		plain = doc
 		if doc.html && doc.answer.Frames == 0 {
-			r.had = doc.answer.Characters
+			r.had, r.known = doc.answer.Characters, doc.answer.Text
 		}
 	}
 	if len(rungs) == 0 {
@@ -559,6 +575,15 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 			break
 		}
 	}
+	if plain != nil && plain.lacks() && !plain.wanting() {
+		// The page was there without a browser, so nothing that happened in one takes anything from it.
+		r.gained = best != plain && best.doubt() == nil && best.answer.Adds
+		if best != plain && best.doubt() == nil && !r.gained {
+			best = plain
+		}
+		plain.compared = opened && !partial
+		return best, nil
+	}
 	if best == plain && plain != nil {
 		plain.compared = opened
 		plain.partial = plain.partial || partial || last != nil // a browser may bring more the next time
@@ -572,10 +597,15 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 	return best, nil
 }
 
+// fills reports whether the caller wants a browser for empty places.
+func (r *reading) fills(d *document) bool {
+	return r.req.FillGaps && r.req.Render == Auto && r.req.Engine == AutoEngine && d.doubt() == nil && d.lacks()
+}
+
 // keepShell decides what a shell is worth when no browser could open it. Some short pages only look
 // like one.
 func keepShell(doc *document, err error) (*document, error) {
-	if doc.answer.EmptyRoot || doc.answer.Characters < 50 {
+	if doc.answer.EmptyRoot && doc.answer.Characters < 1000 || doc.answer.Characters < 50 {
 		return nil, err
 	}
 	return doc, nil
@@ -729,7 +759,7 @@ func (r *reading) process(ctx context.Context, d *document, evenShell bool) erro
 func (r *reading) job(d *document) *worker.Job {
 	job := &worker.Job{
 		Requested: r.url, URL: d.url, Status: d.status, Header: d.header, Mark: d.mark, PDF: d.pdf, Robot: robots.Token(r.s.config.UserAgent),
-		MainContent: r.req.MainContent, NoFrames: !r.req.Frames, Selectors: r.req.Selectors, Follow: r.how.links, HashKey: r.req.hashKey(),
+		MainContent: r.req.MainContent, NoFrames: !r.req.Frames, Selectors: r.req.Selectors, Follow: r.how.links, Known: r.known, HashKey: r.req.hashKey(),
 		Contains: r.req.Expect.Contains, Has: r.req.Expect.Selectors,
 	}
 	for _, f := range r.req.Formats {
