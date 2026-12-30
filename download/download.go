@@ -12,6 +12,7 @@ package download
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -25,6 +26,7 @@ import (
 
 	"golang.org/x/net/http/httpguts"
 
+	"github.com/piyush-gambhir/scraping-everything/internal/body"
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/netguard"
 	"github.com/piyush-gambhir/scraping-everything/weburl"
@@ -94,6 +96,39 @@ func (r *Response) Get(name string) string {
 	}
 	return ""
 }
+
+// Content is the body without the compression that its Content-Encoding names. Some servers compress although nobody asked
+// for it. A name that is wrong or none is passed over, as browsers do. No more than limit bytes come back. cut is true if
+// that is not all, or if Body itself is only the start. The error is for a body that is not what its Content-Encoding says, or
+// breaks off although Body is whole. What came before that point can be nonsense, so use Body then.
+func (r *Response) Content(limit int64) (content []byte, cut bool, err error) {
+	var encodings []string
+	for _, h := range r.Headers {
+		if strings.EqualFold(h.Name, "Content-Encoding") {
+			encodings = append(encodings, h.Value)
+		}
+	}
+	unpacked, err := body.Unpack(bytes.NewReader(r.Body), strings.Join(encodings, ","))
+	if err != nil {
+		return nil, false, fault.Wrap(err, fault.UnsupportedContent, "the body cannot be unpacked")
+	}
+	defer unpacked.Close()
+	content, err = io.ReadAll(io.LimitReader(unpacked, limit+1))
+	switch {
+	case int64(len(content)) > limit:
+		return content[:limit], true, nil
+	case err == nil, errors.Is(err, gzip.ErrHeader) && len(content) > 0: // the second one has something after its end
+		return content, r.Truncated, nil
+	case r.Truncated && errors.Is(err, io.ErrUnexpectedEOF) && len(content) > 0:
+		return content, true, nil
+	}
+	return nil, false, fault.Wrap(err, fault.UnsupportedContent, "the body cannot be unpacked")
+}
+
+// Text returns a page as UTF-8, without a byte order mark. The encoding is what the HTML standard says: that of the byte
+// order mark, or else of the content type, or else of the page's own meta tag, or else windows-1252. Only a text that is
+// UTF-8 is read as that whatever it is called, also if a few of its bytes are broken; those become U+FFFD.
+func Text(content []byte, contentType string) string { return body.Text(content, contentType) }
 
 // InvalidHeaderError says that a header cannot be sent.
 type InvalidHeaderError struct {

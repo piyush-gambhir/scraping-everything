@@ -24,6 +24,7 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
     internal/netguard/     which addresses may be reached; guarded dialer
     internal/egress/       loopback proxy that every browser must use
     internal/fetch/        plain HTTP reads
+    internal/body/         compression and character encodings
     internal/browser/      DevTools driver; Blood Browser and Chromium launchers and pool
     internal/robots/ internal/sitemap/ internal/pace/
     internal/page/         HTML to content
@@ -63,7 +64,9 @@ A file whose type is missing or makes no sense is what its first bytes say. One 
 begins like an archive or another binary file, is `unsupported_content`. One that begins like a PDF is read as a [PDF](#pdf-files).
 
 The plain download copes with what real servers do, as browsers do: cookies set on a redirect, a `Content-Encoding`
-that is wrong, unknown or a character set, `deflate` that nobody asked for, and a character set that the page names late or not at all. A
+that is wrong, unknown or a character set, `deflate` that nobody asked for, and a character set that the page names late or not at all. The byte order
+mark counts first, then the `Content-Type`, then the page's own meta tag. But a page that is UTF-8 is read as that, whatever it is called. In Chinese, Japanese, Korean and
+Thai encodings a few letters can look like UTF-8 by chance, so it counts there whether they make sense. A
 transfer that ends too early gives what came, marked `truncated`; if nothing came, it is `connect_failed`. A name's IPv6 and
 IPv4 addresses are tried in turns, 300 ms apart, and the first connection wins.
 
@@ -221,7 +224,8 @@ hidden elements too, and does not know every way to name one. `Page.Knowledge` w
 form attributes are not in that draft: they are described apart from it, and Chrome and Edge try them out.
 
 `download`, `htmlpage` and `weburl` are public because a program may need one of them without robots.txt, browsers and models. `download` uses
-the guard of `internal/netguard` and follows no redirects, so a caller decides about each step. `Refuse` can only take addresses away. It
+the guard of `internal/netguard` and follows no redirects, so a caller decides about each step. The body comes as it was sent. `Response.Content`
+unpacks it, and `Text` reads it in its character encoding. `Refuse` can only take addresses away. It
 sends the headers that it is given and no others, in their order. A caller that parses pages of strangers in its own process must be able to
 end that process, because Go cannot stop the work.
 

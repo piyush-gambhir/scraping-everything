@@ -1,6 +1,8 @@
 package download_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -231,5 +233,53 @@ func TestFoldedHeaders(t *testing.T) {
 	start = time.Now()
 	if _, err := client(n).Do(t.Context(), download.Request{URL: "http://larger.example/"}); download.Code(err) != "http_error" || time.Since(start) > time.Second {
 		t.Errorf("%v after %v", err, time.Since(start))
+	}
+}
+
+// TestContent has servers that compress although nobody asked for it, some of them badly.
+func TestContent(t *testing.T) {
+	const page = "<p>Fresh bread"
+	var packed bytes.Buffer
+	w := gzip.NewWriter(&packed)
+	io.WriteString(w, strings.Repeat(page, 100))
+	w.Close()
+	whole := strings.Repeat(page, 100)
+	picture := "\x89PNG\r\n\x1a\n" + strings.Repeat("\x00\x01\xfe\xff", 900)
+	for name, tc := range map[string]struct {
+		encoding, body, want string
+		start, cut, fails    bool // start is for a body that is only the start of one
+	}{
+		"gzip":       {encoding: "gzip", body: packed.String(), want: whole},
+		"none":       {body: page, want: page},
+		"a lie":      {encoding: "gzip", body: page, want: page},
+		"too early":  {encoding: "gzip", body: packed.String()[:packed.Len()-9], fails: true},
+		"its start":  {encoding: "gzip", body: packed.String()[:packed.Len()-9], start: true, cut: true},
+		"and more":   {encoding: "gzip", body: packed.String() + "\r\n and what a server adds", want: whole},
+		"unreadable": {encoding: "compress", body: page, fails: true},
+		// These have no mark that says that they are none.
+		"data as deflate":       {encoding: "deflate", body: `{"a": "cafe", "b": [1, 2]}`, want: `{"a": "cafe", "b": [1, 2]}`},
+		"page as deflate":       {encoding: "deflate", body: "\n" + whole, want: "\n" + whole},
+		"word as deflate":       {encoding: "deflate", body: "ready", fails: true},
+		"data as brotli":        {encoding: "br", body: `{"a": [1, 2, 3, 4]}`, want: `{"a": [1, 2, 3, 4]}`},
+		"marked page as brotli": {encoding: "br", body: "\xef\xbb\xbf" + whole, want: "\xef\xbb\xbf" + whole},
+		"picture as deflate":    {encoding: "deflate", body: picture, fails: true},
+		"its start as deflate":  {encoding: "deflate", body: picture, start: true, fails: true},
+		"picture as brotli":     {encoding: "br", body: picture, fails: true},
+	} {
+		r := download.Response{Body: []byte(tc.body), Truncated: tc.start}
+		if tc.encoding != "" {
+			r.Headers = []download.Header{{Name: "content-encoding", Value: tc.encoding}}
+		}
+		got, cut, err := r.Content(1 << 20)
+		if (err != nil) != tc.fails || cut != tc.cut || !tc.cut && string(got) != tc.want || tc.cut && (len(got) == 0 || !strings.HasPrefix(whole, string(got))) {
+			t.Errorf("%s: %d bytes, cut %v, %v", name, len(got), cut, err)
+		}
+	}
+	r := download.Response{Headers: []download.Header{{Name: "Content-Encoding", Value: "gzip"}}, Body: packed.Bytes()}
+	if got, cut, err := r.Content(20); len(got) != 20 || !cut || err != nil {
+		t.Errorf("got %d bytes, cut %v, %v", len(got), cut, err)
+	}
+	if got := download.Text([]byte("caf\xe9"), "text/html; charset=iso-8859-1"); got != "café" {
+		t.Errorf("got %q", got)
 	}
 }

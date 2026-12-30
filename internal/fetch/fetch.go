@@ -2,11 +2,6 @@
 package fetch
 
 import (
-	"bufio"
-	"bytes"
-	"compress/flate"
-	"compress/gzip"
-	"compress/zlib"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -17,18 +12,14 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/andybalholm/brotli"
-	"github.com/klauspost/compress/zstd"
-	"golang.org/x/net/html/charset"
 	"golang.org/x/net/http/httpguts"
 	"golang.org/x/net/publicsuffix"
-	"golang.org/x/text/encoding"
 
+	"github.com/piyush-gambhir/scraping-everything/internal/body"
 	"github.com/piyush-gambhir/scraping-everything/internal/egress"
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 )
@@ -237,10 +228,10 @@ func (r Request) read(ctx context.Context, at *url.URL, resp *http.Response) (*R
 		}
 	}
 	wire := &countingReader{r: io.LimitReader(resp.Body, r.MaxBytes+1)}
-	body, err := decode(wire, resp.Header.Get("Content-Encoding"))
+	unpacked, err := body.Unpack(wire, resp.Header.Get("Content-Encoding"))
 	if err == nil {
-		out.Body, err = io.ReadAll(io.LimitReader(body, r.MaxBytes+1))
-		body.Close()
+		out.Body, err = io.ReadAll(io.LimitReader(unpacked, r.MaxBytes+1))
+		unpacked.Close()
 	}
 	if len(out.Body) > 0 && errors.Is(err, io.ErrUnexpectedEOF) && ctx.Err() == nil {
 		// The server stopped in the middle, or counted wrong. Browsers show what came too.
@@ -257,7 +248,7 @@ func (r Request) read(ctx context.Context, at *url.URL, resp *http.Response) (*R
 		out.Truncated, err = true, nil
 	}
 	if err != nil {
-		if ctx.Err() == nil && errors.Is(err, errEncoding) {
+		if ctx.Err() == nil && errors.Is(err, body.ErrEncoding) {
 			return out, fault.Wrap(err, fault.UnsupportedContent, "the page uses an unknown compression")
 		}
 		return out, classify(ctx, err)
@@ -277,56 +268,6 @@ func trimPartialRune(b []byte) []byte {
 	}
 	return b
 }
-
-var errEncoding = errors.New("unknown content encoding")
-
-// decode undoes a Content-Encoding. Many servers name one that they did not use, or that is none, and
-// browsers cope with that.
-func decode(r io.Reader, encodings string) (io.ReadCloser, error) {
-	list := strings.Split(strings.ToLower(encodings), ",")
-	if len(list) > maxEncodings {
-		return nil, errEncoding
-	}
-	var last io.ReadCloser = io.NopCloser(r)
-	for _, name := range slices.Backward(list) {
-		in := bufio.NewReader(last)
-		start, _ := in.Peek(4)
-		last = io.NopCloser(in)
-		var err error
-		switch strings.TrimSpace(name) {
-		case "gzip", "x-gzip":
-			if bytes.HasPrefix(start, []byte("\x1f\x8b")) {
-				last, err = gzip.NewReader(in)
-			}
-		case "deflate":
-			switch {
-			case len(start) < 2 || start[0] == '<':
-			case start[0]&0x0f == 8 && (int(start[0])<<8+int(start[1]))%31 == 0:
-				last, err = zlib.NewReader(in)
-			default:
-				last = flate.NewReader(in) // some servers leave out the header
-			}
-		case "br":
-			last = io.NopCloser(brotli.NewReader(in))
-		case "zstd":
-			if bytes.Equal(start, []byte("\x28\xb5\x2f\xfd")) {
-				var d *zstd.Decoder
-				if d, err = zstd.NewReader(in, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(8<<20)); err == nil {
-					last = d.IOReadCloser()
-				}
-			}
-		case "compress", "x-compress", "dcb", "dcz":
-			err = errEncoding
-		}
-		if err != nil {
-			return nil, err
-		}
-	}
-	return last, nil
-}
-
-// maxEncodings is how many times a body may be compressed.
-const maxEncodings = 3
 
 type countingReader struct {
 	r io.Reader
@@ -373,53 +314,5 @@ func isTLS(err error) bool {
 	return ok && (op.Op == "remote error" || op.Op == "local error")
 }
 
-// Text returns the body as UTF-8, using the header, the byte order mark or the page's own meta tag.
-func (r *Response) Text() string {
-	contentType := r.Header.Get("Content-Type")
-	enc, name, certain := charset.DetermineEncoding(r.Body, contentType)
-	if !certain {
-		if utf8.Valid(r.Body) {
-			name = "utf-8"
-		} else if late, lateName := lateCharset(r.Body); late != nil {
-			enc, name = late, lateName
-		} else if mostlyUTF8(r.Body) {
-			name = "utf-8"
-		}
-	}
-	if name == "utf-8" {
-		return strings.ToValidUTF8(string(bytes.TrimPrefix(r.Body, []byte("\xef\xbb\xbf"))), "\uFFFD")
-	}
-	text, err := enc.NewDecoder().Bytes(r.Body)
-	if err != nil {
-		return strings.ToValidUTF8(string(r.Body), "\uFFFD")
-	}
-	return string(text)
-}
-
-var metaCharset = regexp.MustCompile(`(?i)<meta[^>]{1,200}?charset\s*=\s*["']?\s*([\w-]+)`)
-
-// lateCharset finds the page's own meta tag when it comes after the first 1024 bytes, where the standard
-// wants it. Browsers obey it there too.
-func lateCharset(body []byte) (encoding.Encoding, string) {
-	if m := metaCharset.FindSubmatch(body[:min(len(body), 64<<10)]); m != nil {
-		return charset.Lookup(string(m[1]))
-	}
-	return nil, ""
-}
-
-// mostlyUTF8 reports whether a text is UTF-8 with a few broken places. In any other encoding, its bytes
-// hardly ever look like UTF-8.
-func mostlyUTF8(body []byte) bool {
-	good, bad := 0, 0
-	for len(body) > 0 {
-		r, size := utf8.DecodeRune(body)
-		switch {
-		case r == utf8.RuneError && size == 1:
-			bad++
-		case size > 1:
-			good++
-		}
-		body = body[size:]
-	}
-	return good > 4*bad
-}
+// Text returns the body as UTF-8.
+func (r *Response) Text() string { return body.Text(r.Body, r.Header.Get("Content-Type")) }
