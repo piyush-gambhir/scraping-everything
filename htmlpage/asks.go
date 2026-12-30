@@ -77,8 +77,11 @@ func (f *Field) IsCode() bool {
 const maxWords = 200
 
 // Purpose guesses what a field asks for, from its type or else from the words beside it: its name, id, label, placeholder and
-// autocomplete. It is empty if they do not say.
+// autocomplete. It is empty if they do not say. A field from Details has no Node any more, and its answer in Asks.
 func (f *Field) Purpose() Ask {
+	if f.Node == nil {
+		return f.Asks
+	}
 	switch f.Type {
 	case "email":
 		return AskEmail
