@@ -9,6 +9,9 @@ import (
 
 // Access says what stands in the way of somebody who uses the page without seeing it: an assistant that works in a browser,
 // or a person with a screen reader. Both go by the names and roles in the HTML.
+//
+// It counts more than a browser would: elements that are hidden, fields that only have a title, and buttons and links whose
+// only name is the aria-label of an svg in them.
 type Access struct {
 	UnnamedFields  int `json:"unnamed_fields" jsonschema:"Inputs, selects and textareas without a label. A placeholder is none"`
 	UnnamedButtons int `json:"unnamed_buttons" jsonschema:"Buttons without a text, label or image description"`

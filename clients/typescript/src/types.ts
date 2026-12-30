@@ -353,7 +353,7 @@ export interface Details {
     links_that_need_scripts: number;
     characters: number;
   };
-  /** Texts that nobody meant to publish. */
+  /** Texts that nobody meant to publish. A guess: hidden text counts too, and `{{ name }}` with spaces is not found. */
   mistakes: {
     kind:
       | "template_token"
@@ -362,7 +362,7 @@ export interface Details {
       | "broken_cell";
     text: string;
   }[];
-  /** What an assistant in a browser, or a person with a screen reader, cannot make out. */
+  /** What an assistant in a browser, or a person with a screen reader, cannot make out. Hidden elements count too. The `title` of a field and the `aria-label` of a drawing in a button or link do not count as a name. */
   access: {
     unnamed_fields: number;
     unnamed_buttons: number;

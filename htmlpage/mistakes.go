@@ -16,7 +16,7 @@ const (
 	BrokenCell           = "broken_cell"
 )
 
-// Mistake is a text that nobody meant to publish.
+// Mistake is a text that nobody meant to publish, as far as we can guess. A page about templates can mean it.
 type Mistake struct {
 	Kind string `json:"kind" jsonschema:"template_token for a name that a template should have filled in, placeholder_copy, truncated_description, or broken_cell for a table cell with only a comma"`
 	Text string `json:"text"`
@@ -34,7 +34,8 @@ var (
 	isCell        = is(atom.Td, atom.Th)
 )
 
-// Mistakes finds them in the text of the body, without examples of code. The description is the one to check for a cut
+// Mistakes finds them in the text of the body, without examples of code. Text that is hidden counts too, and a name with
+// spaces beside it, as in {{ first_name }}, is not found. The description is the one to check for a cut
 // end, such as Meta("description"). Placeholders are phrases to look for besides "lorem ipsum dolor sit amet", in any case.
 func (p *Page) Mistakes(description string, placeholders ...string) []Mistake {
 	mistakes := []Mistake{}

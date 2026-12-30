@@ -16,8 +16,8 @@ type Details struct {
 	Files      []File     `json:"files" jsonschema:"The scripts, stylesheets, fonts and pictures that the HTML loads"`
 	Shape      Shape      `json:"shape"`
 	Scripts    Scripts    `json:"scripts"`
-	Mistakes   []Mistake  `json:"mistakes" jsonschema:"Texts that nobody meant to publish"`
-	Access     Access     `json:"access" jsonschema:"What an assistant in a browser, or a person with a screen reader, cannot make out"`
+	Mistakes   []Mistake  `json:"mistakes" jsonschema:"Texts that nobody meant to publish. A guess: hidden text counts too, and {{ name }} with spaces is not found"`
+	Access     Access     `json:"access" jsonschema:"What an assistant in a browser, or a person with a screen reader, cannot make out. Hidden elements count too. The title of a field and the aria-label of a drawing in a button or link do not count as a name"`
 	// Incomplete names the lists that hold only a part.
 	Incomplete []string `json:"incomplete,omitempty" jsonschema:"The lists that hold only a part, because the page has more than we look at. asks means that only the first 1,000 fields say what they ask for"`
 }

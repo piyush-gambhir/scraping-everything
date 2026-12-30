@@ -48,8 +48,8 @@ If the server has a token, add `-H "Authorization: Bearer $SCRAPE_TOKEN"`.
 | `files`, `fonts`, `theme_color` | What the HTML loads and names. What a stylesheet or script loads later is not there |
 | `shape` | A hash of how the page is built, without its texts. It changes when the design does |
 | `scripts` | How many scripts run, how many links need one, and how much text there is without them. Hardly any text and many scripts mean that a plain read misses most of the page |
-| `mistakes` | Texts that nobody meant to publish: `{{name}}` that a template should have filled in, lorem ipsum, a description that was cut off, a table cell with only a comma |
-| `access` | What an assistant in a browser, or a person with a screen reader, cannot make out: fields, buttons and links without a name, and boxes that only a mouse can click. Also the forms that the page offers to assistants by WebMCP, and whether they can be used |
+| `mistakes` | Texts that nobody meant to publish: `{{name}}` that a template should have filled in, lorem ipsum, a description that was cut off, a table cell with only a comma. This is a guess: it includes text that is hidden, and misses `{{ name }}` with spaces |
+| `access` | What an assistant in a browser, or a person with a screen reader, cannot make out: fields, buttons and links without a name, and boxes that only a mouse can click. Also the forms that the page offers to assistants by WebMCP, and whether they can be used. Hidden elements count too, and so do fields that only have a `title`, and buttons and links whose only name is the `aria-label` of an `svg` in them |
 | `incomplete` | Which of these lists hold only a part, because the page has too much |
 
 What is in frames is not in it. If a browser read the page, the HTML is what the scripts have made of it.

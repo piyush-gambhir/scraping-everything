@@ -215,7 +215,8 @@ its hash of the shape of the body does not go into `content_hash`. It runs in th
 An ordinary page takes a few milliseconds.
 
 What `mistakes`, `asks` and `access` say is about any page of anybody. They hold counts and texts, and no scores: how much a missing label
-matters is for the caller to say. `Page.Knowledge` writes the page as plain text for a knowledge base. It is only in the Go package, because
+matters is for the caller to say. `mistakes` and `asks` are guesses. `access` counts
+hidden elements too, and does not know every way to name one. `Page.Knowledge` writes the page as plain text for a knowledge base. It is only in the Go package, because
 `markdown` is the better answer for most, and leaves out more that visitors do not see. The names of WebMCP tools follow its draft of December 2026. Its
 form attributes are not in that draft: they are described apart from it, and Chrome and Edge try them out.
 

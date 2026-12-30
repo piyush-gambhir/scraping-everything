@@ -777,7 +777,7 @@
                   ],
                   "additionalProperties": false
                 },
-                "description": "Texts that nobody meant to publish"
+                "description": "Texts that nobody meant to publish. A guess: hidden text counts too, and {{ name }} with spaces is not found"
               },
               "access": {
                 "type": "object",
@@ -830,7 +830,7 @@
                     "description": "The forms that the page offers to assistants, by the WebMCP attributes toolname and tooldescription"
                   }
                 },
-                "description": "What an assistant in a browser, or a person with a screen reader, cannot make out",
+                "description": "What an assistant in a browser, or a person with a screen reader, cannot make out. Hidden elements count too. The title of a field and the aria-label of a drawing in a button or link do not count as a name",
                 "required": [
                   "unnamed_fields",
                   "unnamed_buttons",
@@ -1846,7 +1846,7 @@
                   ],
                   "additionalProperties": false
                 },
-                "description": "Texts that nobody meant to publish"
+                "description": "Texts that nobody meant to publish. A guess: hidden text counts too, and {{ name }} with spaces is not found"
               },
               "access": {
                 "type": "object",
@@ -1899,7 +1899,7 @@
                     "description": "The forms that the page offers to assistants, by the WebMCP attributes toolname and tooldescription"
                   }
                 },
-                "description": "What an assistant in a browser, or a person with a screen reader, cannot make out",
+                "description": "What an assistant in a browser, or a person with a screen reader, cannot make out. Hidden elements count too. The title of a field and the aria-label of a drawing in a button or link do not count as a name",
                 "required": [
                   "unnamed_fields",
                   "unnamed_buttons",
@@ -2935,7 +2935,7 @@
                       ],
                       "additionalProperties": false
                     },
-                    "description": "Texts that nobody meant to publish"
+                    "description": "Texts that nobody meant to publish. A guess: hidden text counts too, and {{ name }} with spaces is not found"
                   },
                   "access": {
                     "type": "object",
@@ -2988,7 +2988,7 @@
                         "description": "The forms that the page offers to assistants, by the WebMCP attributes toolname and tooldescription"
                       }
                     },
-                    "description": "What an assistant in a browser, or a person with a screen reader, cannot make out",
+                    "description": "What an assistant in a browser, or a person with a screen reader, cannot make out. Hidden elements count too. The title of a field and the aria-label of a drawing in a button or link do not count as a name",
                     "required": [
                       "unnamed_fields",
                       "unnamed_buttons",
@@ -4225,7 +4225,7 @@
                   ],
                   "additionalProperties": false
                 },
-                "description": "Texts that nobody meant to publish"
+                "description": "Texts that nobody meant to publish. A guess: hidden text counts too, and {{ name }} with spaces is not found"
               },
               "access": {
                 "type": "object",
@@ -4278,7 +4278,7 @@
                     "description": "The forms that the page offers to assistants, by the WebMCP attributes toolname and tooldescription"
                   }
                 },
-                "description": "What an assistant in a browser, or a person with a screen reader, cannot make out",
+                "description": "What an assistant in a browser, or a person with a screen reader, cannot make out. Hidden elements count too. The title of a field and the aria-label of a drawing in a button or link do not count as a name",
                 "required": [
                   "unnamed_fields",
                   "unnamed_buttons",
