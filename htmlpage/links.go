@@ -161,7 +161,7 @@ type Image struct {
 // Images lists every picture in the body, in the order of the page.
 func (p *Page) Images() []Image {
 	images := []Image{}
-	hiding := map[*html.Node]bool{}
+	hiding, sources := map[*html.Node]bool{}, map[*html.Node][]string{}
 	for _, n := range p.kept {
 		if n.DataAtom != atom.Img || !p.inBody(n) {
 			continue
@@ -187,13 +187,12 @@ func (p *Page) Images() []Image {
 			image.Addresses = append(image.Addresses, c.URL)
 		}
 		if n.Parent.DataAtom == atom.Picture {
-			for c := n.Parent.FirstChild; c != nil; c = c.NextSibling {
-				if c.DataAtom == atom.Source {
-					for _, candidate := range Candidates(value(c, "srcset")) {
-						image.Addresses = append(image.Addresses, candidate.URL)
-					}
-				}
+			offered, ok := sources[n.Parent]
+			if !ok {
+				offered = sourcesOf(n.Parent)
+				sources[n.Parent] = offered
 			}
+			image.Addresses = append(image.Addresses, offered...)
 		}
 		for _, raw := range image.Addresses {
 			if u, err := p.base.Parse(raw); Trim(raw) != "" && err == nil && (u.Scheme == "http" || u.Scheme == "https") {
@@ -204,6 +203,24 @@ func (p *Page) Images() []Image {
 		images = append(images, image)
 	}
 	return images
+}
+
+// maxSources is how many addresses the source elements of one picture can have. Each img in it gets them all.
+const maxSources = 200
+
+func sourcesOf(picture *html.Node) (addresses []string) {
+	for c := picture.FirstChild; c != nil; c = c.NextSibling {
+		if c.DataAtom != atom.Source {
+			continue
+		}
+		for _, candidate := range Candidates(value(c, "srcset")) {
+			if len(addresses) == maxSources {
+				return addresses
+			}
+			addresses = append(addresses, candidate.URL)
+		}
+	}
+	return addresses
 }
 
 // hidden reports whether the HTML hides n or an element around it. known keeps what was found out.
