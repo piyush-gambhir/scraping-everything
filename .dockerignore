@@ -4,6 +4,9 @@
 !openapi.json
 !cmd
 !scrape
+!download
+!htmlpage
+!weburl
 !internal
 !bench
 !docker
