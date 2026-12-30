@@ -145,7 +145,8 @@ func TestGuard(t *testing.T) {
 func TestHeadersAndTime(t *testing.T) {
 	n := testnet.New(t)
 	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { time.Sleep(time.Second) }))
-	for _, h := range []download.Header{{"a b", "x"}, {"", "x"}, {"a", "x\r\nHost: b"}, {"a", "€"}, {"a\n", "x"}} {
+	for _, h := range []download.Header{{"a b", "x"}, {"", "x"}, {"a", "x\r\nHost: b"}, {"a", "€"}, {"a\n", "x"},
+		{"Transfer-Encoding", "chunked"}, {"transfer-encoding", "identity"}, {"Content-Length", "1"}, {"content-length", "+0"}, {"Content-Length", ""}} {
 		_, err := client(n).Do(t.Context(), download.Request{URL: "http://a.example/", Headers: []download.Header{h}})
 		if _, ok := errors.AsType[*download.InvalidHeaderError](err); !ok {
 			t.Errorf("%q: %v", h, err)
@@ -193,5 +194,23 @@ func TestSlowConnect(t *testing.T) {
 	}
 	if r, err := c.Do(t.Context(), download.Request{URL: "http://slow.example/", MaxBytes: 10}); err != nil || string(r.Body) != "ok" {
 		t.Error(r, err)
+	}
+}
+
+// TestLengthOfItsOwn sends a length that is right, once.
+func TestLengthOfItsOwn(t *testing.T) {
+	n := testnet.New(t)
+	sent := raw(t, n, "a.example", "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+	length := download.Header{Name: "content-length", Value: "3"}
+	r := download.Request{URL: "http://a.example/", Method: "POST", Headers: []download.Header{length}, Body: []byte("b=1")}
+	if _, err := client(n).Do(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(strings.ToLower(*sent), "content-length") != 1 {
+		t.Errorf("sent %q", *sent)
+	}
+	r.Headers = append(r.Headers, length)
+	if _, err := client(n).Do(t.Context(), r); err == nil {
+		t.Error("the length was sent twice")
 	}
 }

@@ -60,7 +60,8 @@ type Request struct {
 	// Method is GET when it is empty.
 	Method string
 	// Headers are sent as they are and in this order. Host, Connection and Content-Length are added if they are
-	// missing, and nothing else.
+	// missing, and nothing else. Transfer-Encoding is refused, and so is a Content-Length that is not that of the body,
+	// because servers that disagree about where a request ends can be tricked into reading a second one.
 	Headers []Header
 	Body    []byte
 	// MaxBytes is how much of the body is read. 0 is none.
@@ -218,7 +219,11 @@ func (r Request) write(u *weburl.URL) ([]byte, error) {
 		if !httpguts.ValidHeaderFieldName(h.Name) {
 			return nil, &InvalidHeaderError{Name: h.Name}
 		}
-		has[strings.ToLower(h.Name)] = true
+		name := strings.ToLower(h.Name)
+		if name == "transfer-encoding" || name == "content-length" && (has[name] || h.Value != strconv.Itoa(len(r.Body))) {
+			return nil, &InvalidHeaderError{Name: h.Name, Value: true}
+		}
+		has[name] = true
 		b = append(b, h.Name+": "...)
 		for _, c := range h.Value {
 			if c > 0xff || c == 0x7f || c < ' ' && c != '\t' {
@@ -234,7 +239,7 @@ func (r Request) write(u *weburl.URL) ([]byte, error) {
 	if !has["connection"] {
 		b = append(b, "Connection: close\r\n"...)
 	}
-	if (len(r.Body) > 0 || r.Method == http.MethodPost) && !has["content-length"] && !has["transfer-encoding"] {
+	if (len(r.Body) > 0 || r.Method == http.MethodPost) && !has["content-length"] {
 		b = append(b, "Content-Length: "+strconv.Itoa(len(r.Body))+"\r\n"...)
 	}
 	return append(append(b, "\r\n"...), r.Body...), nil
