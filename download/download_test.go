@@ -244,22 +244,34 @@ func TestContent(t *testing.T) {
 	io.WriteString(w, strings.Repeat(page, 100))
 	w.Close()
 	whole := strings.Repeat(page, 100)
+	picture := "\x89PNG\r\n\x1a\n" + strings.Repeat("\x00\x01\xfe\xff", 900)
 	for name, tc := range map[string]struct {
 		encoding, body, want string
-		cut, fails           bool
+		start, cut, fails    bool // start is for a body that is only the start of one
 	}{
 		"gzip":       {encoding: "gzip", body: packed.String(), want: whole},
 		"none":       {body: page, want: page},
 		"a lie":      {encoding: "gzip", body: page, want: page},
-		"too early":  {encoding: "gzip", body: packed.String()[:packed.Len()-9], cut: true},
+		"too early":  {encoding: "gzip", body: packed.String()[:packed.Len()-9], fails: true},
+		"its start":  {encoding: "gzip", body: packed.String()[:packed.Len()-9], start: true, cut: true},
+		"and more":   {encoding: "gzip", body: packed.String() + "\r\n and what a server adds", want: whole},
 		"unreadable": {encoding: "compress", body: page, fails: true},
+		// These have no mark that says that they are none.
+		"data as deflate":       {encoding: "deflate", body: `{"a": "cafe", "b": [1, 2]}`, want: `{"a": "cafe", "b": [1, 2]}`},
+		"page as deflate":       {encoding: "deflate", body: "\n" + whole, want: "\n" + whole},
+		"word as deflate":       {encoding: "deflate", body: "ready", fails: true},
+		"data as brotli":        {encoding: "br", body: `{"a": [1, 2, 3, 4]}`, want: `{"a": [1, 2, 3, 4]}`},
+		"marked page as brotli": {encoding: "br", body: "\xef\xbb\xbf" + whole, want: "\xef\xbb\xbf" + whole},
+		"picture as deflate":    {encoding: "deflate", body: picture, fails: true},
+		"its start as deflate":  {encoding: "deflate", body: picture, start: true, fails: true},
+		"picture as brotli":     {encoding: "br", body: picture, fails: true},
 	} {
-		r := download.Response{Body: []byte(tc.body)}
+		r := download.Response{Body: []byte(tc.body), Truncated: tc.start}
 		if tc.encoding != "" {
 			r.Headers = []download.Header{{Name: "content-encoding", Value: tc.encoding}}
 		}
 		got, cut, err := r.Content(1 << 20)
-		if (err != nil) != tc.fails || cut != tc.cut || !tc.cut && string(got) != tc.want || !strings.HasPrefix(whole, string(got)) {
+		if (err != nil) != tc.fails || cut != tc.cut || !tc.cut && string(got) != tc.want || tc.cut && (len(got) == 0 || !strings.HasPrefix(whole, string(got))) {
 			t.Errorf("%s: %d bytes, cut %v, %v", name, len(got), cut, err)
 		}
 	}

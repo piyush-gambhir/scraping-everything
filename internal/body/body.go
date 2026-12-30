@@ -37,7 +37,7 @@ func Unpack(r io.Reader, encodings string) (io.ReadCloser, error) {
 	var last io.ReadCloser = io.NopCloser(r)
 	for _, name := range slices.Backward(list) {
 		in := bufio.NewReader(last)
-		start, _ := in.Peek(4)
+		start, _ := in.Peek(64)
 		last = io.NopCloser(in)
 		var err error
 		switch strings.TrimSpace(name) {
@@ -47,16 +47,18 @@ func Unpack(r io.Reader, encodings string) (io.ReadCloser, error) {
 			}
 		case "deflate":
 			switch {
-			case len(start) < 2 || start[0] == '<':
+			case len(start) < 2 || start[0] == '<' || isPlain(start):
 			case start[0]&0x0f == 8 && (int(start[0])<<8+int(start[1]))%31 == 0:
 				last, err = zlib.NewReader(in)
 			default:
 				last = flate.NewReader(in) // some servers leave out the header
 			}
 		case "br":
-			last = io.NopCloser(brotli.NewReader(in))
+			if !isPlain(start) {
+				last = io.NopCloser(brotli.NewReader(in))
+			}
 		case "zstd":
-			if bytes.Equal(start, []byte("\x28\xb5\x2f\xfd")) {
+			if bytes.HasPrefix(start, []byte("\x28\xb5\x2f\xfd")) {
 				var d *zstd.Decoder
 				if d, err = zstd.NewReader(in, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(8<<20)); err == nil {
 					last = d.IOReadCloser()
@@ -70,6 +72,18 @@ func Unpack(r io.Reader, encodings string) (io.ReadCloser, error) {
 		}
 	}
 	return last, nil
+}
+
+// isPlain reports whether the first bytes of a body are ordinary text. These two compressions have no mark at the start that
+// says so, but one of them hardly ever begins with eight letters.
+func isPlain(start []byte) bool {
+	start = bytes.TrimPrefix(start, []byte("\xef\xbb\xbf"))
+	for _, c := range start {
+		if c >= 0x7f || c < ' ' && c != '\t' && c != '\n' && c != '\r' {
+			return false
+		}
+	}
+	return len(start) >= 8
 }
 
 // maxEncodings is how many times a body may be compressed.

@@ -12,6 +12,7 @@ package download
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -98,7 +99,8 @@ func (r *Response) Get(name string) string {
 
 // Content is the body without the compression that its Content-Encoding names. Some servers compress although nobody asked
 // for it. A name that is wrong or none is passed over, as browsers do. No more than limit bytes come back. cut is true if
-// that is not all, or if the compressed body ends too early. The error is for one that cannot be read at all.
+// that is not all, or if Body itself is only the start. The error is for a body that is not what its Content-Encoding says, or
+// breaks off although Body is whole. What came before that point can be nonsense, so use Body then.
 func (r *Response) Content(limit int64) (content []byte, cut bool, err error) {
 	var encodings []string
 	for _, h := range r.Headers {
@@ -115,10 +117,12 @@ func (r *Response) Content(limit int64) (content []byte, cut bool, err error) {
 	switch {
 	case int64(len(content)) > limit:
 		return content[:limit], true, nil
-	case err != nil && len(content) == 0:
-		return nil, false, fault.Wrap(err, fault.UnsupportedContent, "the body cannot be unpacked")
+	case err == nil, errors.Is(err, gzip.ErrHeader) && len(content) > 0: // the second one has something after its end
+		return content, r.Truncated, nil
+	case r.Truncated && errors.Is(err, io.ErrUnexpectedEOF) && len(content) > 0:
+		return content, true, nil
 	}
-	return content, r.Truncated || err != nil, nil
+	return nil, false, fault.Wrap(err, fault.UnsupportedContent, "the body cannot be unpacked")
 }
 
 // Text returns a page as UTF-8, without a byte order mark. The encoding is what the HTML standard says: that of the byte
