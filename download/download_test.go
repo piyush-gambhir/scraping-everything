@@ -2,10 +2,13 @@ package download_test
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"strings"
 	"testing"
@@ -155,5 +158,22 @@ func TestHeadersAndTime(t *testing.T) {
 	defer cancel()
 	if _, err := client(n).Do(ctx, download.Request{URL: "http://a.example/"}); !errors.Is(err, context.DeadlineExceeded) {
 		t.Error(err)
+	}
+}
+
+// TestOldServer has one that knows only a key exchange that Go does not use by itself.
+func TestOldServer(t *testing.T) {
+	n := testnet.New(t)
+	s := httptest.NewUnstartedServer(testnet.Page("old"))
+	s.TLS = &tls.Config{MaxVersion: tls.VersionTLS12, CipherSuites: []uint16{tls.TLS_RSA_WITH_AES_128_GCM_SHA256}}
+	s.StartTLS()
+	defer s.Close()
+	n.Listen("example.com", 443, s.Listener.Addr().String())
+	c := client(n)
+	c.Roots = x509.NewCertPool()
+	c.Roots.AddCert(s.Certificate())
+	r, err := c.Do(t.Context(), download.Request{URL: "https://example.com/", MaxBytes: 10})
+	if err != nil || string(r.Body) != "old" {
+		t.Error(r, err)
 	}
 }

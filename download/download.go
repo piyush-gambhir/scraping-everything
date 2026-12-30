@@ -164,10 +164,21 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 	return response, err
 }
 
+// suites are those that Go uses by itself, and a few older ones without forward secrecy. Some old servers know nothing
+// else, and browsers still open them. The certificate is checked all the same.
+var suites = func() (out []uint16) {
+	for _, s := range tls.CipherSuites() {
+		out = append(out, s.ID)
+	}
+	return append(out, tls.TLS_RSA_WITH_AES_128_GCM_SHA256, tls.TLS_RSA_WITH_AES_256_GCM_SHA384, tls.TLS_RSA_WITH_AES_128_CBC_SHA,
+		tls.TLS_RSA_WITH_AES_256_CBC_SHA)
+}()
+
 func (c *Client) talk(ctx context.Context, conn net.Conn, u *weburl.URL, r Request, question []byte) (*Response, error) {
 	if u.Scheme == "https" {
 		secure := tls.Client(conn, &tls.Config{
 			ServerName: strings.TrimSuffix(u.Hostname(), "."), NextProtos: []string{"http/1.1"}, MinVersion: tls.VersionTLS12, RootCAs: c.Roots,
+			CipherSuites: suites,
 		})
 		if err := secure.HandshakeContext(ctx); err != nil {
 			return nil, err
