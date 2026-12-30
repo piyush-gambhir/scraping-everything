@@ -39,7 +39,7 @@ func (r report) markdown() string {
 		}
 		sites := slices.DeleteFunc(slices.Clone(r.Sites), func(s *site) bool { return s.Aside != aside })
 		fmt.Fprintf(&b, "\n## %s: %d pages\n\n", title, len(sites))
-		b.WriteString("| Engine | Text | Links | Prices | Below 90% | False success | False failure | Not in reference | Median s | 90% s | Median MB |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
+		b.WriteString("| Engine | Text | Links | Prices | Below 90% | Without a warning | Warned | False success | False failure | Not in reference | Browser used | Median s | 90% s | Median MB |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 		for _, engine := range engines {
 			fmt.Fprintf(&b, "| %s | %s |\n", engine, summary(sites, engine))
 		}
@@ -93,6 +93,8 @@ func (r report) markdown() string {
 type collected struct {
 	text, links, prices, extra, seconds, size []float64
 	partial, wrong, missed, browser           int
+	// warned are the reads that say that something may be missing, and silent those below 90% that do not.
+	warned, silent int
 }
 
 // collect gathers the numbers of an engine. A page that should have been read and was not counts as nothing.
@@ -118,6 +120,9 @@ func collect(sites []*site, engine string) (c collected) {
 		if r.Outcome != "ok" {
 			continue
 		}
+		if len(r.Warned) > 0 {
+			c.warned++
+		}
 		c.seconds, c.size = append(c.seconds, float64(r.MS)/1000), append(c.size, float64(r.Bytes)/1e6)
 		if s.Kind == "gone" || r.Found == nil || s.Reference.Blocks < readable {
 			continue
@@ -128,6 +133,9 @@ func collect(sites []*site, engine string) (c collected) {
 		add(&c.extra, r.Extra)
 		if r.Text < 0.9 {
 			c.partial++
+			if len(r.Warned) == 0 {
+				c.silent++
+			}
 		}
 	}
 	return c
@@ -135,8 +143,8 @@ func collect(sites []*site, engine string) (c collected) {
 
 func summary(sites []*site, engine string) string {
 	c := collect(sites, engine)
-	return fmt.Sprintf("%s | %s | %s | %d | %d | %d | %s | %.1f | %.1f | %.2f", percent(c.text), percent(c.links), percent(c.prices),
-		c.partial, c.wrong, c.missed, percent(c.extra), at(c.seconds, 0.5), at(c.seconds, 0.9), at(c.size, 0.5))
+	return fmt.Sprintf("%s | %s | %s | %d | %d | %d | %d | %d | %s | %d | %.1f | %.1f | %.2f", percent(c.text), percent(c.links), percent(c.prices),
+		c.partial, c.silent, c.warned, c.wrong, c.missed, percent(c.extra), c.browser, at(c.seconds, 0.5), at(c.seconds, 0.9), at(c.size, 0.5))
 }
 
 func percent(v []float64) string {

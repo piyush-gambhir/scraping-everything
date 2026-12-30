@@ -78,6 +78,8 @@ type read struct {
 	Bytes    int64  `json:"bytes"`
 	*Found   `json:"found,omitempty"`
 	Extra    float64 `json:"extra,omitempty"`
+	// Warned are the warnings that say that something may be missing.
+	Warned []string `json:"warned,omitempty"`
 
 	text  string
 	links []string
@@ -396,6 +398,14 @@ func (s *server) read(ctx context.Context, address, engine string) *read {
 	r.Attempts = strings.Join(tries, " ")
 	if result.Error != nil {
 		r.Outcome = string(result.Error.Code)
+	}
+	for _, w := range result.Warnings {
+		if slices.Contains([]string{"page_unfinished", "frames_left_out", "may_need_browser"}, w.Code) {
+			r.Warned = append(r.Warned, w.Code)
+		}
+	}
+	if result.Truncated {
+		r.Warned = append(r.Warned, "truncated")
 	}
 	if result.Text != nil {
 		r.text = *result.Text
