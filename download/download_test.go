@@ -1,6 +1,8 @@
 package download_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -231,5 +233,41 @@ func TestFoldedHeaders(t *testing.T) {
 	start = time.Now()
 	if _, err := client(n).Do(t.Context(), download.Request{URL: "http://larger.example/"}); download.Code(err) != "http_error" || time.Since(start) > time.Second {
 		t.Errorf("%v after %v", err, time.Since(start))
+	}
+}
+
+// TestContent has servers that compress although nobody asked for it, some of them badly.
+func TestContent(t *testing.T) {
+	const page = "<p>Fresh bread"
+	var packed bytes.Buffer
+	w := gzip.NewWriter(&packed)
+	io.WriteString(w, strings.Repeat(page, 100))
+	w.Close()
+	whole := strings.Repeat(page, 100)
+	for name, tc := range map[string]struct {
+		encoding, body, want string
+		cut, fails           bool
+	}{
+		"gzip":       {encoding: "gzip", body: packed.String(), want: whole},
+		"none":       {body: page, want: page},
+		"a lie":      {encoding: "gzip", body: page, want: page},
+		"too early":  {encoding: "gzip", body: packed.String()[:packed.Len()-9], cut: true},
+		"unreadable": {encoding: "compress", body: page, fails: true},
+	} {
+		r := download.Response{Body: []byte(tc.body)}
+		if tc.encoding != "" {
+			r.Headers = []download.Header{{Name: "content-encoding", Value: tc.encoding}}
+		}
+		got, cut, err := r.Content(1 << 20)
+		if (err != nil) != tc.fails || cut != tc.cut || !tc.cut && string(got) != tc.want || !strings.HasPrefix(whole, string(got)) {
+			t.Errorf("%s: %d bytes, cut %v, %v", name, len(got), cut, err)
+		}
+	}
+	r := download.Response{Headers: []download.Header{{Name: "Content-Encoding", Value: "gzip"}}, Body: packed.Bytes()}
+	if got, cut, err := r.Content(20); len(got) != 20 || !cut || err != nil {
+		t.Errorf("got %d bytes, cut %v, %v", len(got), cut, err)
+	}
+	if got := download.Text([]byte("caf\xe9"), "text/html; charset=iso-8859-1"); got != "café" {
+		t.Errorf("got %q", got)
 	}
 }
