@@ -40,6 +40,8 @@ const (
 	HiddenTextUnchecked = "hidden_text_unchecked"
 	// PageUnfinished warns that the page was still loading when it was taken.
 	PageUnfinished = "page_unfinished"
+	// MayNeedBrowser warns that no browser has opened the page, and that something in its HTML says that visitors may see more.
+	MayNeedBrowser = "may_need_browser"
 	// FramesLeftOut warns that frames of other sites are missing, because we may not read them.
 	FramesLeftOut = "frames_left_out"
 	// PagesWithoutText warns that pages of a PDF are only pictures.

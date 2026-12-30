@@ -84,6 +84,32 @@ func TestWaitsForWhatComesLate(t *testing.T) {
 	})
 }
 
+// TestIsPatientWithAPageThatShowsNothingNew has a page that stands still for longer than others before its script does something.
+// The plain read says how much was there before.
+func TestIsPatientWithAPageThatShowsNothingNew(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "late.example", testnet.Page(`%s<div id=x></div><script>addEventListener('load', () => setTimeout(() => x.textContent = 'the late part', 1500))</script>`, plenty))
+	n.Serve(t, "polls.example", testnet.Page(`%s<script>setInterval(() => fetch('/x?' + Math.random()).catch(() => {}), 100)</script>`, plenty))
+	eachEngine(t, func(t *testing.T, e *Engine) {
+		// But no more than that with one that never stops asking for something.
+		busy := request(n, e, "http://polls.example/")
+		busy.Had = 300
+		start := time.Now()
+		if _, _, err := newPool(t, 1).Read(timeout(t, 30*time.Second), busy); err != nil || time.Since(start) > 5*time.Second {
+			t.Errorf("polls: %v after %v", err, time.Since(start))
+		}
+		r := request(n, e, "http://late.example/")
+		r.Had = 300
+		resp, _, err := newPool(t, 1).Read(timeout(t, 30*time.Second), r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text, _ := textOf(t, resp); !strings.HasSuffix(text, "the late part") {
+			t.Errorf("got %q", text[max(0, len(text)-60):])
+		}
+	})
+}
+
 // TestThePageCannotTell reads a page with and without a screenshot. Only for one of them is it drawn in full size, and the
 // page must see the same in both.
 func TestThePageCannotTell(t *testing.T) {

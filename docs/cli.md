@@ -84,6 +84,7 @@ These work with `fetch`, `extract`, `crawl` and `batch`. They do the same as the
 | --- | --- |
 | `--formats LIST` | What to return, separated by commas |
 | `--full-page` | Keep menus, footers and cookie notices. `extract` always does, unless you say `--full-page=false` |
+| `--fill-gaps` | Also open a browser for a page that can be read but has empty places. [Costs more](how-a-page-is-read.md#what-auto-costs) |
 | `--no-frames` | Leave out what is in frames, such as a booking form of another company |
 | `--selector name=css` | Return the texts that match. May be repeated |
 | `--expect TEXT` | This must be [on the page](scrape.md#say-what-must-be-there). May be repeated |

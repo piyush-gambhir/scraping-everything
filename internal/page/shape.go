@@ -27,6 +27,8 @@ type Shape struct {
 	Skeletons int
 	// OwnKinds is how many kinds of elements of the site's own there are, such as <shop-card>.
 	OwnKinds int
+	// Gaps are the empty places that a script may fill.
+	Gaps Gaps
 	// Frames are those that a reader may see, and whose page is not in the HTML.
 	Frames   int
 	Password bool
@@ -108,6 +110,7 @@ func (p *Page) Shape() Shape {
 		}
 	}
 	s.OwnKinds = len(own)
+	s.Gaps = p.Gaps()
 	s.Running = running(p.doc.Find("body"))
 	s.Heading = p.heading()
 	p.doc.Find("input[type=password]").EachWithBreak(func(_ int, e *goquery.Selection) bool {

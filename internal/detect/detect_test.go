@@ -86,6 +86,16 @@ func TestShell(t *testing.T) {
 	}
 }
 
+func TestLacks(t *testing.T) {
+	const place = `<div id="results"></div>`
+	scripts := strings.Repeat(`<script src="/app.js"></script>`, 3)
+	for source, want := range map[string]bool{scripts + long + place: true, long + place: false, scripts + long: false} {
+		if s := shape(t, source); Lacks(s) != want || Shell(s) {
+			t.Errorf("got %v and %v for %q", Lacks(s), Shell(s), source[:40])
+		}
+	}
+}
+
 // Pages that answer 200 and are not what was asked for.
 func TestNotThePage(t *testing.T) {
 	const form = `<form action="/session"><input name="user"><input type="password"></form>`

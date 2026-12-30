@@ -4731,6 +4731,10 @@
                     "description": "Read the pages in frames as parts of the page. If false, nothing in a frame counts, and only raw_html keeps what the page itself holds of it",
                     "default": true
                   },
+                  "fill_gaps": {
+                    "type": "boolean",
+                    "description": "With render auto, also open a browser for a page that can be read but has empty places that a script may fill. Without it, such a page has a warning. Costs more"
+                  },
                   "selectors": {
                     "type": "object",
                     "description": "Names and CSS selectors. Returns the matching texts",
@@ -4977,6 +4981,10 @@
                     "type": "boolean",
                     "description": "Read the pages in frames as parts of the page. If false, nothing in a frame counts, and only raw_html keeps what the page itself holds of it",
                     "default": true
+                  },
+                  "fill_gaps": {
+                    "type": "boolean",
+                    "description": "With render auto, also open a browser for a page that can be read but has empty places that a script may fill. Without it, such a page has a warning. Costs more"
                   },
                   "selectors": {
                     "type": "object",
@@ -5280,6 +5288,10 @@
                     "type": "boolean",
                     "description": "Read the pages in frames as parts of the page. If false, nothing in a frame counts, and only raw_html keeps what the page itself holds of it",
                     "default": true
+                  },
+                  "fill_gaps": {
+                    "type": "boolean",
+                    "description": "With render auto, also open a browser for a page that can be read but has empty places that a script may fill. Without it, such a page has a warning. Costs more"
                   },
                   "selectors": {
                     "type": "object",
@@ -5684,6 +5696,10 @@
                     "type": "boolean",
                     "description": "Read the pages in frames as parts of the page. If false, nothing in a frame counts, and only raw_html keeps what the page itself holds of it",
                     "default": true
+                  },
+                  "fill_gaps": {
+                    "type": "boolean",
+                    "description": "With render auto, also open a browser for a page that can be read but has empty places that a script may fill. Without it, such a page has a warning. Costs more"
                   },
                   "selectors": {
                     "type": "object",

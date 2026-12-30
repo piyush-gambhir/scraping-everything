@@ -39,7 +39,7 @@ func (r report) markdown() string {
 		}
 		sites := slices.DeleteFunc(slices.Clone(r.Sites), func(s *site) bool { return s.Aside != aside })
 		fmt.Fprintf(&b, "\n## %s: %d pages\n\n", title, len(sites))
-		b.WriteString("| Engine | Text | Links | Prices | Below 90% | False success | False failure | Not in reference | Median s | 90% s | Median MB |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
+		b.WriteString("| Engine | Text | Links | Prices | Below 90% | Without a warning | Warned | False success | False failure | Not in reference | Browser used | Median s | 90% s | Median MB |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 		for _, engine := range engines {
 			fmt.Fprintf(&b, "| %s | %s |\n", engine, summary(sites, engine))
 		}
@@ -133,10 +133,25 @@ func collect(sites []*site, engine string) (c collected) {
 	return c
 }
 
+// warnings counts the reads that say that something may be missing, and those with less than 90% of the text that do not.
+func warnings(sites []*site, engine string) (warned, silent int) {
+	for _, s := range sites {
+		r := s.Reads[engine]
+		if len(r.Warned) > 0 && r.Outcome == "ok" && verdict(s, r) != "false failure" {
+			warned++
+		}
+		if len(r.Warned) == 0 && collect([]*site{s}, engine).partial > 0 {
+			silent++
+		}
+	}
+	return warned, silent
+}
+
 func summary(sites []*site, engine string) string {
 	c := collect(sites, engine)
-	return fmt.Sprintf("%s | %s | %s | %d | %d | %d | %s | %.1f | %.1f | %.2f", percent(c.text), percent(c.links), percent(c.prices),
-		c.partial, c.wrong, c.missed, percent(c.extra), at(c.seconds, 0.5), at(c.seconds, 0.9), at(c.size, 0.5))
+	warned, silent := warnings(sites, engine)
+	return fmt.Sprintf("%s | %s | %s | %d | %d | %d | %d | %d | %s | %d | %.1f | %.1f | %.2f", percent(c.text), percent(c.links), percent(c.prices),
+		c.partial, silent, warned, c.wrong, c.missed, percent(c.extra), c.browser, at(c.seconds, 0.5), at(c.seconds, 0.9), at(c.size, 0.5))
 }
 
 func percent(v []float64) string {

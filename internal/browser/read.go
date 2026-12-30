@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -57,6 +58,9 @@ type Request struct {
 	Screenshot bool
 	// NoFrames leaves out what is in frames. They are only loaded for a screenshot.
 	NoFrames bool
+	// Had is how much text a plain read of this page had, if that looked unfinished. While the browser shows no more, it has
+	// more patience.
+	Had int
 	// OnNavigate may refuse an address that the page goes on to, by returning an error.
 	OnNavigate func(ctx context.Context, to *url.URL) error
 	// OnFrame is the same for the address of a frame of another site. It may wait for that site's turn.
@@ -134,6 +138,8 @@ type tab struct {
 	mark                         page.Mark
 	// stuck is true when the page's scripts had to be stopped, and cut when it did not come to rest in time.
 	stuck, cut bool
+	// shown is how much text the page had when it came to rest.
+	shown int
 
 	mu sync.Mutex
 	// world is a place in the page for our own scripts, which the page's scripts cannot reach.
@@ -151,6 +157,8 @@ type tab struct {
 	owners    owners
 	asked     asked
 	changed   time.Time // when a request last started or ended
+	// lost counts the scripts and data that did not come, and lostOwn the data of the page's own site among them.
+	lost, lostOwn int
 }
 
 // asking is a request that has no answer yet.
@@ -158,7 +166,14 @@ type asking struct {
 	since time.Time
 	frame string // for a document request in a child frame
 	data  bool   // that can change what the page says
+	page  bool   // for the page itself, and not in a frame
+	own   bool   // data of the page's own site
+	// wanted is true for a request whose answer the page needs, and false for one that tells something.
+	wanted bool
 }
+
+// reports are paths that a page tells its counters. Their answers change nothing in it.
+var reports = regexp.MustCompile(`(?i)(^|[/._-])(track(ing|er)?|analytics|collect|beacon|pixel|metrics|telemetry|rum|logs?|stats|events?)([/._-]|$)`)
 
 // longRequest is how long a request may stay open before nobody waits for it any more.
 const longRequest = 1500 * time.Millisecond
@@ -268,7 +283,8 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 		FrameID   string `json:"frameId"`
 		Type      string `json:"type"`
 		Request   struct {
-			URL string `json:"url"`
+			URL    string `json:"url"`
+			Method string `json:"method"`
 		} `json:"request"`
 		Response struct {
 			URL      string            `json:"url"`
@@ -340,6 +356,11 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 		if u, err := url.Parse(e.Request.URL); err == nil && t.wants(u, e.Type) && e.Type != "Image" && e.Type != "Font" {
 			t.changed = time.Now()
 			r := asking{since: t.changed, data: slices.Contains([]string{"XHR", "Fetch", "Script", "Document"}, e.Type)}
+			r.page = session == t.session && (e.FrameID == t.targetID || e.FrameID == "")
+			r.own = (e.Type == "XHR" || e.Type == "Fetch") && page.SameSite(t.at, u)
+			// What a page only reports is no loss to it.
+			asks := e.Request.Method == "" || e.Request.Method == http.MethodGet || strings.Contains(strings.ToLower(u.Path), "graphql")
+			r.wanted = r.data && asks && !reports.MatchString(u.Path)
 			if e.Type == "Document" && e.FrameID != t.targetID {
 				r.frame = e.FrameID
 				delete(t.asked.failed, e.FrameID)
@@ -356,16 +377,32 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 				}
 				t.asked.failed[r.frame] = true
 			}
+			if method == "Network.loadingFailed" && again {
+				t.lose(r)
+			}
 			delete(t.loading, id)
 			t.changed = time.Now()
 		}
 	case "Network.responseReceived":
 		if e.Type != "Document" || e.FrameID != t.targetID {
+			if e.Response.Status == http.StatusTooManyRequests || e.Response.Status >= 500 {
+				t.lose(t.loading[id])
+			}
 			return
 		}
 		t.status, t.mime, t.header = e.Response.Status, e.Response.MimeType, http.Header{}
 		for name, value := range e.Response.Headers {
 			t.header.Set(name, value)
+		}
+	}
+}
+
+// lose counts a request that did not bring what the page had asked for.
+func (t *tab) lose(r asking) {
+	if r.wanted && r.page && r.frame == "" {
+		t.lost++
+		if r.own {
+			t.lostOwn++
 		}
 	}
 }
@@ -749,12 +786,15 @@ func (t *tab) settle() error {
 				}
 				steady = 0
 			}
+			still := 3 * enough // for a page that never stops asking
 			if last.Text < 200 {
 				// It is probably still working.
-				enough = 10
+				enough, still = 10, 30
+			} else if t.nothingNew(last.Text) {
+				enough, still = max(enough, 10), max(still, 10)
 			}
-			if t.stuck || last.Ready == "complete" && calm && steady >= enough || restless && steady >= 3*enough || waited > limit {
-				t.cut = waited > limit
+			if t.stuck || last.Ready == "complete" && calm && steady >= enough || restless && steady >= still || waited > limit {
+				t.cut, t.shown = waited > limit, last.Text
 				return nil
 			}
 		}
@@ -763,6 +803,9 @@ func (t *tab) settle() error {
 		}
 	}
 }
+
+// nothingNew reports whether the page shows no more than the plain read had.
+func (t *tab) nothingNew(length int) bool { return t.request.Had > 0 && length*10 <= t.request.Had*11 }
 
 // stretch makes the window as high as the page, so that everything that waits for a reader to come by
 // loads and fades in at once. First it goes to the end, because some pages only listen to that.
@@ -854,8 +897,10 @@ var findHidden = `const read = (type, name) => { const get = Object.getOwnProper
 		const v = s.transform.slice(s.transform.indexOf("(") + 1).split(",").map(parseFloat);
 		return Math.abs(v.length > 6 ? v[0] * v[5] - v[1] * v[4] : v[0] * v[3] - v[1] * v[2]) < 1e-6;
 	};
+	// Blood Browser hides the content of closed details in this way, and says so. Chromium does it out of sight.
+	const folded = (e, p = read(Node, "parentNode")(e)) => blood && name(e) !== "summary" && p && type(p) === 1 && name(p) === "details" && !Element.prototype.hasAttribute.call(p, "open");
 	const off = (e, s) => s.display === "none" || parseFloat(s.opacity) === 0 && !movesIn(s) || shrunk(s) ||
-		s.contentVisibility === "hidden" && attribute(e, "hidden").toLowerCase() !== "until-found";
+		s.contentVisibility === "hidden" && attribute(e, "hidden").toLowerCase() !== "until-found" && !folded(e);
 	// above says whether the element around is shown, because visibility and size are inherited.
 	const visit = (e, above) => {
 		const s = getComputedStyle(e);
@@ -963,7 +1008,7 @@ func (t *tab) snapshot(ctx context.Context, session, frame string) (*document, e
 	limit, _ := json.Marshal(t.request.MaxBytes)
 	var d document
 	world, err := t.evaluateIn(ctx, session, frame, `const mark = "`+string(t.mark)+`", e = doc("documentElement"), max = `+string(limit)+`;
-		const noFrames = `+strconv.FormatBool(t.request.NoFrames)+`, frameLimit = `+strconv.Itoa(maxFrames-t.frames.marked)+`;
+		const blood = `+strconv.FormatBool(t.request.Engine.Name == "blood")+`, noFrames = `+strconv.FormatBool(t.request.NoFrames)+`, frameLimit = `+strconv.Itoa(maxFrames-t.frames.marked)+`;
 		let h = "", marked = false, seen = [], names = [], framesCut = false;
 		try {
 			`+findHidden+copyPage+`
@@ -986,7 +1031,10 @@ func (t *tab) snapshot(ctx context.Context, session, frame string) (*document, e
 }
 
 func (t *tab) take() (*Response, error) {
-	unfinished := t.cut || t.waitsForData()
+	t.mu.Lock()
+	lost := t.lostOwn > 0 || t.lost > 0 && t.nothingNew(t.shown)
+	t.mu.Unlock()
+	unfinished := t.cut || t.waitsForData() || lost
 	var d *document
 	err := t.unstuck(copyTime, func(ctx context.Context) (err error) {
 		d, err = t.snapshot(ctx, t.session, t.targetID)
@@ -1004,7 +1052,7 @@ func (t *tab) take() (*Response, error) {
 	defer cancel()
 	t.fillFrames(ctx, d, t.session, t.targetID, 0)
 	if unfinished || t.stuck {
-		resp.Warnings = append(resp.Warnings, page.Warning{Code: page.PageUnfinished, Message: "the page was still loading when it was taken, so something may be missing. Use wait_for or expect for what has to be there"})
+		resp.Warnings = append(resp.Warnings, page.Warning{Code: page.PageUnfinished, Message: "the page was still loading when it was taken, or did not get what it asked for, so something may be missing. Use wait_for or expect for what has to be there"})
 	}
 	if t.frames.out > 0 {
 		resp.Warnings = append(resp.Warnings, page.Warning{Code: page.FramesLeftOut, Message: "frames of other sites were left out, because their robots.txt does not allow them, there were too many, or their turn did not come in time", Count: t.frames.out})

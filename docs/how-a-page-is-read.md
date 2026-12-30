@@ -18,6 +18,14 @@ A refusal is never tried again in a browser. If the plain download brings a CAPT
 
 The best complete read wins. That is the one from the browser, unless it has clearly less text than the plain download.
 
+## What `auto` costs
+
+A plain read takes about 0.02 seconds of processor time, and a browser 1 to 2. `auto` opens one for about one page in five, so it takes 0.3 to 0.6 seconds a page on average.
+
+Other pages can be read as they are, but have an empty place for something like results, reviews or a header. They have the [warning](results.md#warnings) `may_need_browser`. Many of them lack
+nothing. You can read just those again with `"render": "always"`, or send `"fill_gaps": true`, and `auto` opens a browser for them by itself. If that brings nothing, or no browser works, the plain read is
+the answer. It helped a lot on some pages and hardly at all on [others](../bench/README.md), and made reads cost up to twice as much.
+
 ## See what happened
 
 Every result lists its attempts. The outcome is `ok`, `needs_browser` or an [error code](results.md):
@@ -34,6 +42,7 @@ Every result lists its attempts. The outcome is `ok`, `needs_browser` or an [err
 
 | To do this | Send |
 | --- | --- |
+| Open more browsers | `"fill_gaps": true` |
 | Never open a browser | `"render": "never"` |
 | Always open a browser | `"render": "always"` |
 | Use one engine and no other | `"engine": "http"`, `"blood"` or `"chromium"` |

@@ -27,10 +27,11 @@ func (s *Scraper) Batch(ctx context.Context, req BatchRequest, emit func(BatchRe
 	var mu sync.Mutex
 	var all sync.WaitGroup
 	undelivered := places.NewGreedy(int64(2 * s.config.Concurrency))
+	worth := &gains{}
 	for i, url := range req.URLs {
 		// Waiting costs next to nothing, so every page waits for its own host and none for another's.
 		all.Go(func() {
-			r := s.read(ctx, Request{URL: url, Options: req.Options}, how{patient: true, caller: undelivered, undelivered: undelivered})
+			r := s.read(ctx, Request{URL: url, Options: req.Options}, how{patient: true, caller: undelivered, undelivered: undelivered, gains: worth})
 			defer r.deliver()
 			mu.Lock()
 			defer mu.Unlock()
@@ -59,6 +60,7 @@ func (s *Scraper) Crawl(ctx context.Context, req CrawlRequest, emit func(CrawlRe
 	defer cancel(nil)
 
 	sum := &CrawlSummary{}
+	worth := &gains{}
 	scope := crawl.NewScope(start, req.IncludeSubdomains, req.Include, req.Exclude)
 	scope.PDFs = req.IncludePDFs
 	frontier := crawl.Frontier{Scope: scope, MaxDepth: req.MaxDepth}
@@ -100,7 +102,7 @@ func (s *Scraper) Crawl(ctx context.Context, req CrawlRequest, emit func(CrawlRe
 			if !fetch.SameOrigin(next.URL, home) {
 				one.Headers = nil // they may hold a login for the first page's site
 			}
-			r := s.read(ctx, one, how{patient: true, caller: sum, links: true, noPDF: !req.IncludePDFs})
+			r := s.read(ctx, one, how{patient: true, caller: sum, links: true, noPDF: !req.IncludePDFs, gains: worth})
 			defer r.deliver()
 			mu.Lock()
 			defer mu.Unlock()

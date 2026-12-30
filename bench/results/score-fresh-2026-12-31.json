@@ -1,0 +1,6779 @@
+{
+ "date": "2026-12-30",
+ "name": "score-fresh-2026-12-31",
+ "cpu_seconds_per_page": {
+  "auto": 0.6649333333333334,
+  "auto before": 0.5926666666666668,
+  "blood": 1.1437333333333333,
+  "chromium": 2.198666666666667,
+  "chromium before": 1.9886666666666675,
+  "http": 0.028933333333333332
+ },
+ "sites": [
+  {
+   "kind": "article",
+   "builder": "wcxb",
+   "url": "https://blog.firedrake.org/archive/2025/12/Advent_of_Code_2025_week_2.html",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 118,
+    "links": 381,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 852,
+     "bytes": 10118,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 954,
+     "bytes": 10118,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 2236,
+     "bytes": 18432,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2324,
+     "bytes": 21143,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2096,
+     "bytes": 21143,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1248,
+     "bytes": 10118,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    }
+   }
+  },
+  {
+   "kind": "article",
+   "builder": "wcxb",
+   "url": "https://iot-analytics.com/leading-generative-ai-companies/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 184,
+    "links": 86,
+    "prices": 18,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 986,
+     "bytes": 75122,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.051
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1015,
+     "bytes": 75122,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.051
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3038,
+     "bytes": 436482,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.071
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2905,
+     "bytes": 422605,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.071
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2863,
+     "bytes": 422573,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.071
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1399,
+     "bytes": 75122,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.051
+    }
+   }
+  },
+  {
+   "kind": "article",
+   "builder": "wcxb",
+   "url": "https://robertpuelz.substack.com/p/sneak-peek-whats-inside-economics",
+   "aside": false,
+   "reference": {
+    "status": 404,
+    "blocks": 161,
+    "links": 61,
+    "prices": 3,
+    "same": 1,
+    "early": 0.571,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "http_error",
+     "status": 404,
+     "engine": "http",
+     "attempts": "http:http_error",
+     "ms": 1756,
+     "bytes": 26914
+    },
+    "auto before": {
+     "outcome": "http_error",
+     "status": 404,
+     "engine": "http",
+     "attempts": "http:http_error",
+     "ms": 550,
+     "bytes": 26934
+    },
+    "blood": {
+     "outcome": "http_error",
+     "status": 404,
+     "engine": "blood",
+     "attempts": "blood:http_error",
+     "ms": 3329,
+     "bytes": 2221880
+    },
+    "chromium": {
+     "outcome": "http_error",
+     "status": 404,
+     "engine": "chromium",
+     "attempts": "chromium:http_error",
+     "ms": 2921,
+     "bytes": 2105761
+    },
+    "chromium before": {
+     "outcome": "http_error",
+     "status": 404,
+     "engine": "chromium",
+     "attempts": "chromium:http_error",
+     "ms": 2578,
+     "bytes": 2098278
+    },
+    "http": {
+     "outcome": "http_error",
+     "status": 404,
+     "engine": "http",
+     "attempts": "http:http_error",
+     "ms": 1788,
+     "bytes": 26896
+    }
+   }
+  },
+  {
+   "kind": "article",
+   "builder": "wcxb",
+   "url": "https://thewoodwhisperer.com/videos/10-easy-woodworking-projects-compilation/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 55,
+    "links": 40,
+    "prices": 1,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 448,
+     "bytes": 37736,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.337
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 431,
+     "bytes": 37778,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.337
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 1886,
+     "bytes": 484755,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.329
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2323,
+     "bytes": 462164,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.329
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2413,
+     "bytes": 461900,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.329
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 978,
+     "bytes": 37799,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.337
+    }
+   }
+  },
+  {
+   "kind": "article",
+   "builder": "wcxb",
+   "url": "https://www.craft-music.com/resources/articles/beginners-guide-to-starting-music-lessons/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 226,
+    "links": 59,
+    "prices": 0,
+    "same": 1,
+    "early": 0.987,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 3857,
+     "bytes": 104919,
+     "found": {
+      "text": 0.978,
+      "links": 0.966,
+      "prices": -1
+     },
+     "extra": 0.014
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 3866,
+     "bytes": 104919,
+     "found": {
+      "text": 0.978,
+      "links": 0.966,
+      "prices": -1
+     },
+     "extra": 0.014
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 13235,
+     "bytes": 1835213,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 11994,
+     "bytes": 2051861,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 12206,
+     "bytes": 2051867,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 4507,
+     "bytes": 104919,
+     "found": {
+      "text": 0.978,
+      "links": 0.966,
+      "prices": -1
+     },
+     "extra": 0.014
+    }
+   }
+  },
+  {
+   "kind": "article",
+   "builder": "wcxb",
+   "url": "https://www.uchicagomedicine.org/forefront/pediatrics-articles/sleep-training-in-infants-and-toddlers",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 127,
+    "links": 46,
+    "prices": 0,
+    "same": 1,
+    "early": 0.992,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 941,
+     "bytes": 52840,
+     "found": {
+      "text": 0.858,
+      "links": 0.826,
+      "prices": -1
+     },
+     "extra": 0.028,
+     "warned": [
+      "may_need_browser"
+     ]
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 401,
+     "bytes": 52840,
+     "found": {
+      "text": 0.858,
+      "links": 0.826,
+      "prices": -1
+     },
+     "extra": 0.028
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 4399,
+     "bytes": 3944919,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.045
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4208,
+     "bytes": 3518822,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.045
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4131,
+     "bytes": 3518102,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.045
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 783,
+     "bytes": 52838,
+     "found": {
+      "text": 0.858,
+      "links": 0.826,
+      "prices": -1
+     },
+     "extra": 0.028,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "collection",
+   "builder": "wcxb",
+   "url": "https://ebay.com/b/Collectibles-Art/bn_7000259855",
+   "aside": false,
+   "reads": {
+    "auto": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 1444,
+     "bytes": 1740
+    },
+    "auto before": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 1475,
+     "bytes": 1740
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 1786,
+     "bytes": 1740
+    }
+   }
+  },
+  {
+   "kind": "collection",
+   "builder": "wcxb",
+   "url": "https://www.ashleyfurniture.com/c/furniture/living-room/?srsltid=AfmBOorOYG5wnXa65dXQLBzPjXsN0Ti9DQr_GNrO5mDCxT3SkYaWjLxH",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 3,
+    "links": 0,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "http:needs_browser blood:ok chromium:ok",
+     "ms": 8390,
+     "bytes": 236350,
+     "found": {
+      "text": 1,
+      "links": -1,
+      "prices": -1
+     }
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "http:needs_browser blood:ok chromium:ok",
+     "ms": 6947,
+     "bytes": 236299,
+     "found": {
+      "text": 1,
+      "links": -1,
+      "prices": -1
+     }
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3152,
+     "bytes": 100280,
+     "found": {
+      "text": 1,
+      "links": -1,
+      "prices": -1
+     },
+     "extra": 0.25
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3522,
+     "bytes": 117079,
+     "found": {
+      "text": 1,
+      "links": -1,
+      "prices": -1
+     }
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3332,
+     "bytes": 117481,
+     "found": {
+      "text": 1,
+      "links": -1,
+      "prices": -1
+     }
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 182,
+     "bytes": 3038,
+     "found": {
+      "text": 0,
+      "links": -1,
+      "prices": -1
+     },
+     "extra": 1,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "collection",
+   "builder": "wcxb",
+   "url": "https://www.brother-usa.com/home/sewing-embroidery/beginner-sewing-machines?srsltid=AfmBOoqYwvYndOpQGnOb4M903ZLpBRmtKUj7-y6lqRe9xLOW90buLLN7",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 157,
+    "links": 69,
+    "prices": 13,
+    "same": 1,
+    "early": 0.994,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "http:needs_browser blood:browser_failed chromium:ok",
+     "ms": 12592,
+     "bytes": 9575333,
+     "found": {
+      "text": 0.981,
+      "links": 0.986,
+      "prices": 1
+     },
+     "extra": 0.089,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "http:needs_browser blood:browser_failed chromium:ok",
+     "ms": 21108,
+     "bytes": 9632045,
+     "found": {
+      "text": 0.981,
+      "links": 0.986,
+      "prices": 1
+     },
+     "extra": 0.089,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "blood": {
+     "outcome": "browser_failed",
+     "attempts": "blood:browser_failed",
+     "ms": 6377,
+     "bytes": 4170466
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 5885,
+     "bytes": 5221943,
+     "found": {
+      "text": 0.981,
+      "links": 0.986,
+      "prices": 1
+     },
+     "extra": 0.089,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 6357,
+     "bytes": 5212853,
+     "found": {
+      "text": 0.981,
+      "links": 0.986,
+      "prices": 1
+     },
+     "extra": 0.089,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 1495,
+     "bytes": 172226,
+     "found": {
+      "text": 0.618,
+      "links": 0.377,
+      "prices": 0
+     },
+     "extra": 0.143,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "collection",
+   "builder": "wcxb",
+   "url": "https://www.bulova.com/global/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 42,
+    "links": 17,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 859,
+     "bytes": 135407,
+     "found": {
+      "text": 0.857,
+      "links": 0.941,
+      "prices": -1
+     },
+     "extra": 0.103
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 951,
+     "bytes": 135567,
+     "found": {
+      "text": 0.857,
+      "links": 0.941,
+      "prices": -1
+     },
+     "extra": 0.103
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3075,
+     "bytes": 1193409,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.306
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3948,
+     "bytes": 1202826,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.306
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3248,
+     "bytes": 1203037,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.306
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1065,
+     "bytes": 135039,
+     "found": {
+      "text": 0.857,
+      "links": 0.941,
+      "prices": -1
+     },
+     "extra": 0.103
+    }
+   }
+  },
+  {
+   "kind": "collection",
+   "builder": "wcxb",
+   "url": "https://www.ciodive.com/topic/cloud/",
+   "aside": false,
+   "reads": {
+    "auto": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 112,
+     "bytes": 209984
+    },
+    "auto before": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 150,
+     "bytes": 209979
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 1234,
+     "bytes": 209983
+    }
+   }
+  },
+  {
+   "kind": "collection",
+   "builder": "wcxb",
+   "url": "https://www.express.com/womens-clothing/dresses/summer-dresses/cat2780008",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 169,
+    "links": 118,
+    "prices": 26,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 1,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 4194,
+     "bytes": 1977684,
+     "found": {
+      "text": 0.888,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.087
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 3695,
+     "bytes": 1977523,
+     "found": {
+      "text": 0.888,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.087
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 4332,
+     "bytes": 1940233,
+     "found": {
+      "text": 0.888,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.135
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4945,
+     "bytes": 1826048,
+     "found": {
+      "text": 0.888,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.135,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4110,
+     "bytes": 1817801,
+     "found": {
+      "text": 0.888,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.135,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "http": {
+     "outcome": "empty_page",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 1756,
+     "bytes": 16273
+    }
+   }
+  },
+  {
+   "kind": "collection",
+   "builder": "wcxb",
+   "url": "https://www.georgjensen.com/en-us/jewelry/silver-earrings?srsltid=AfmBOooNSzimlibiBYWtbMeAg8DDQ6pMO5WfYi6Qv2QGiZSrRftpE5YA",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 141,
+    "links": 78,
+    "prices": 22,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 8823,
+     "bytes": 1502097,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.066
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 8332,
+     "bytes": 1501758,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.066
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 11147,
+     "bytes": 1464788,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.066
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 10828,
+     "bytes": 1504476,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.066
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 8438,
+     "bytes": 1499239,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.066
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 1277,
+     "bytes": 39286,
+     "found": {
+      "text": 0.943,
+      "links": 0.987,
+      "prices": 1
+     },
+     "extra": 0.528,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "collection",
+   "builder": "wcxb",
+   "url": "https://www.regencychess.com/chess-sets",
+   "aside": false,
+   "reads": {
+    "auto": {
+     "outcome": "rate_limited",
+     "status": 429,
+     "engine": "http",
+     "attempts": "http:rate_limited",
+     "ms": 1638,
+     "bytes": 1568
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 9365,
+     "bytes": 1522572
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "rate_limited",
+     "status": 429,
+     "engine": "http",
+     "attempts": "http:rate_limited",
+     "ms": 1611,
+     "bytes": 1568
+    }
+   }
+  },
+  {
+   "kind": "collection",
+   "builder": "wcxb",
+   "url": "https://www.uniqlo.com/us/en/special-feature/work/men?srsltid=AfmBOooWyNvTrbta_oDkCk1rCV-htNrLRkEUe_CW5-qxziT0PDXI67zr",
+   "aside": false,
+   "reads": {
+    "auto": {
+     "outcome": "robots_unavailable",
+     "attempts": "",
+     "ms": 47,
+     "bytes": 0
+    },
+    "auto before": {
+     "outcome": "robots_unavailable",
+     "attempts": "",
+     "ms": 44,
+     "bytes": 0
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "robots_unavailable",
+     "attempts": "",
+     "ms": 91,
+     "bytes": 0
+    }
+   }
+  },
+  {
+   "kind": "collection",
+   "builder": "wcxb",
+   "url": "https://www.walmart.com/cp/instant-pot/4779092",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 7,
+    "links": 4,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 1,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser blood:captcha",
+     "ms": 11786,
+     "bytes": 779557,
+     "found": {
+      "text": 0.857,
+      "links": 1,
+      "prices": -1
+     },
+     "warned": [
+      "may_need_browser"
+     ]
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser blood:captcha",
+     "ms": 6916,
+     "bytes": 791320,
+     "found": {
+      "text": 0.857,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "blood": {
+     "outcome": "captcha",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:captcha",
+     "ms": 6435,
+     "bytes": 787668
+    },
+    "chromium": {
+     "outcome": "captcha",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:captcha",
+     "ms": 10519,
+     "bytes": 859912
+    },
+    "chromium before": {
+     "outcome": "captcha",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:captcha",
+     "ms": 12915,
+     "bytes": 860266
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 2118,
+     "bytes": 109939,
+     "found": {
+      "text": 0.143,
+      "links": 0.25,
+      "prices": -1
+     },
+     "extra": 0.98,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "documentation",
+   "builder": "wcxb",
+   "url": "https://docs.docker.com/compose/gettingstarted/",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 282,
+    "links": 76,
+    "prices": 3,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 196,
+     "bytes": 33956,
+     "found": {
+      "text": 0.979,
+      "links": 0.987,
+      "prices": 0
+     },
+     "extra": 0.043
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 232,
+     "bytes": 33956,
+     "found": {
+      "text": 0.979,
+      "links": 0.987,
+      "prices": 0
+     },
+     "extra": 0.043
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 2387,
+     "bytes": 497945,
+     "found": {
+      "text": 0.979,
+      "links": 0.987,
+      "prices": 0
+     },
+     "extra": 0.018
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2250,
+     "bytes": 512231,
+     "found": {
+      "text": 0.979,
+      "links": 0.987,
+      "prices": 0
+     },
+     "extra": 0.018
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2492,
+     "bytes": 512078,
+     "found": {
+      "text": 0.979,
+      "links": 0.987,
+      "prices": 0
+     },
+     "extra": 0.018
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 309,
+     "bytes": 33956,
+     "found": {
+      "text": 0.979,
+      "links": 0.987,
+      "prices": 0
+     },
+     "extra": 0.043
+    }
+   }
+  },
+  {
+   "kind": "documentation",
+   "builder": "wcxb",
+   "url": "https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.5/html/getting_started_with_playbooks/assembly-playbook-practical-example",
+   "aside": false,
+   "reads": {
+    "auto": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 118,
+     "bytes": 565
+    },
+    "auto before": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 366,
+     "bytes": 565
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 577,
+     "bytes": 563
+    }
+   }
+  },
+  {
+   "kind": "documentation",
+   "builder": "wcxb",
+   "url": "https://docs.spring.io/spring-boot/tutorial/first-application/index.html",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 118,
+    "links": 41,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 78,
+     "bytes": 19597,
+     "found": {
+      "text": 0.992,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.633
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 83,
+     "bytes": 19597,
+     "found": {
+      "text": 0.992,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.633
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 1218,
+     "bytes": 388164,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.255
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1401,
+     "bytes": 402837,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.255
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1393,
+     "bytes": 402758,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.255
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 622,
+     "bytes": 19597,
+     "found": {
+      "text": 0.992,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.633
+    }
+   }
+  },
+  {
+   "kind": "documentation",
+   "builder": "wcxb",
+   "url": "https://flask.palletsprojects.com/en/stable/quickstart/",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 207,
+    "links": 30,
+    "prices": 0,
+    "same": 0.986,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 2,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 128,
+     "bytes": 16473,
+     "found": {
+      "text": 0.99,
+      "links": 0.967,
+      "prices": -1
+     },
+     "extra": 0.006
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 493,
+     "bytes": 16473,
+     "found": {
+      "text": 0.99,
+      "links": 0.967,
+      "prices": -1
+     },
+     "extra": 0.006
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3089,
+     "bytes": 192437,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2885,
+     "bytes": 193439,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3128,
+     "bytes": 193595,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 645,
+     "bytes": 16473,
+     "found": {
+      "text": 0.99,
+      "links": 0.967,
+      "prices": -1
+     },
+     "extra": 0.006
+    }
+   }
+  },
+  {
+   "kind": "documentation",
+   "builder": "wcxb",
+   "url": "https://v1.tailwindcss.com/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 207,
+    "links": 142,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 135,
+     "bytes": 15048,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.009
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 137,
+     "bytes": 15048,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.009
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 1189,
+     "bytes": 196826,
+     "found": {
+      "text": 0.995,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1444,
+     "bytes": 1042595,
+     "found": {
+      "text": 0.995,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1276,
+     "bytes": 1041375,
+     "found": {
+      "text": 0.995,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 253,
+     "bytes": 15048,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.009
+    }
+   }
+  },
+  {
+   "kind": "forum",
+   "builder": "wcxb",
+   "url": "https://forum.audacityteam.org/t/best-practices-in-modern-software-development/145837",
+   "aside": false,
+   "reads": {
+    "auto": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 82,
+     "bytes": 2979
+    },
+    "auto before": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 82,
+     "bytes": 2981
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 80,
+     "bytes": 2994
+    }
+   }
+  },
+  {
+   "kind": "forum",
+   "builder": "wcxb",
+   "url": "https://forum.prusa3d.com/forum/prusa-app-known-issues-and-troubleshooting/new-to-3d-printing-7/",
+   "aside": true,
+   "reads": {
+    "auto": {
+     "outcome": "robots_disallowed",
+     "attempts": "",
+     "ms": 1034,
+     "bytes": 0
+    },
+    "auto before": {
+     "outcome": "robots_disallowed",
+     "attempts": "",
+     "ms": 468,
+     "bytes": 0
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "robots_disallowed",
+     "attempts": "",
+     "ms": 550,
+     "bytes": 0
+    }
+   }
+  },
+  {
+   "kind": "forum",
+   "builder": "wcxb",
+   "url": "https://linustechtips.com/topic/1571202-editing-pc-build-may-2024/",
+   "aside": false,
+   "reads": {
+    "auto": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 57,
+     "bytes": 2989
+    },
+    "auto before": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 62,
+     "bytes": 2987
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 67,
+     "bytes": 2987
+    }
+   }
+  },
+  {
+   "kind": "forum",
+   "builder": "wcxb",
+   "url": "https://www.mumsnet.com/talk/food_and_recipes/5498613-your-favourite-lowish-cost-family-meals",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 222,
+    "links": 73,
+    "prices": 8,
+    "same": 1,
+    "early": 0.946,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 8998,
+     "bytes": 4240741,
+     "found": {
+      "text": 0.991,
+      "links": 0.973,
+      "prices": 1
+     },
+     "extra": 0.025
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 733,
+     "bytes": 80512,
+     "found": {
+      "text": 0.77,
+      "links": 0.644,
+      "prices": 0.5
+     },
+     "extra": 0.22
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 5032,
+     "bytes": 4150620,
+     "found": {
+      "text": 0.991,
+      "links": 0.973,
+      "prices": 1
+     },
+     "extra": 0.025
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 6279,
+     "bytes": 4055464,
+     "found": {
+      "text": 0.991,
+      "links": 0.973,
+      "prices": 1
+     },
+     "extra": 0.025,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 6057,
+     "bytes": 4052428,
+     "found": {
+      "text": 0.991,
+      "links": 0.973,
+      "prices": 1
+     },
+     "extra": 0.025,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1481,
+     "bytes": 80624,
+     "found": {
+      "text": 0.77,
+      "links": 0.644,
+      "prices": 0.5
+     },
+     "extra": 0.216,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "listing",
+   "builder": "wcxb",
+   "url": "http://www.crimewriterson.com/listen/bestpodcasts2025",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 47,
+    "links": 19,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 8,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 3772,
+     "bytes": 1924488,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.022
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 5067,
+     "bytes": 1922268,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.022
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3955,
+     "bytes": 1896857,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.022
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4122,
+     "bytes": 1973685,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.022
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3973,
+     "bytes": 1947466,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.022
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 1000,
+     "bytes": 27325,
+     "found": {
+      "text": 0.894,
+      "links": 0.895,
+      "prices": -1
+     },
+     "extra": 0.068,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "listing",
+   "builder": "wcxb",
+   "url": "https://onlinebooks.library.upenn.edu/webbin/book/browse?type=lcsubc\u0026key=Hardware%20--%20Catalogs\u0026c=x",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 147,
+    "links": 128,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1576,
+     "bytes": 9206,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1463,
+     "bytes": 9206,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3268,
+     "bytes": 17114,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3160,
+     "bytes": 18887,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3231,
+     "bytes": 18855,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1446,
+     "bytes": 9206,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    }
+   }
+  },
+  {
+   "kind": "listing",
+   "builder": "wcxb",
+   "url": "https://weworkremotely.com/categories/remote-full-stack-programming-jobs",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 501,
+    "links": 359,
+    "prices": 9,
+    "same": 0.998,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 7199,
+     "bytes": 1075124,
+     "found": {
+      "text": 0.986,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.111
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 5792,
+     "bytes": 1067482,
+     "found": {
+      "text": 0.986,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.111
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 4593,
+     "bytes": 1024523,
+     "found": {
+      "text": 0.986,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.111
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4263,
+     "bytes": 1110392,
+     "found": {
+      "text": 0.998,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.11
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 5122,
+     "bytes": 1108461,
+     "found": {
+      "text": 0.998,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.11
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 903,
+     "bytes": 43624,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.141,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "listing",
+   "builder": "wcxb",
+   "url": "https://www.erieartmuseum.org/current",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 32,
+    "links": 21,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 4641,
+     "bytes": 1547661,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.377
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 3329,
+     "bytes": 1537170,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.377
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3307,
+     "bytes": 1506233,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.377
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3848,
+     "bytes": 1532014,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.377
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3797,
+     "bytes": 1545987,
+     "found": {
+      "text": 0.906,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.4,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 746,
+     "bytes": 33681,
+     "found": {
+      "text": 0.906,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.5,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "listing",
+   "builder": "wcxb",
+   "url": "https://www.iie.org/scholarships-programs/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 55,
+    "links": 36,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 71,
+     "bytes": 75611,
+     "found": {
+      "text": 0.855,
+      "links": 0.833,
+      "prices": -1
+     },
+     "extra": 0.794
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 115,
+     "bytes": 75611,
+     "found": {
+      "text": 0.855,
+      "links": 0.833,
+      "prices": -1
+     },
+     "extra": 0.794
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 1724,
+     "bytes": 1243360,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.766
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1812,
+     "bytes": 1251199,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.766
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1635,
+     "bytes": 1251113,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.766
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1375,
+     "bytes": 75611,
+     "found": {
+      "text": 0.855,
+      "links": 0.833,
+      "prices": -1
+     },
+     "extra": 0.794
+    }
+   }
+  },
+  {
+   "kind": "listing",
+   "builder": "wcxb",
+   "url": "https://www.nutsvolts.com/magazine/category/electronic-gadgets",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 77,
+    "links": 73,
+    "prices": 1,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 891,
+     "bytes": 9804,
+     "found": {
+      "text": 1,
+      "links": 0.986,
+      "prices": 1
+     },
+     "extra": 0.154
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 896,
+     "bytes": 9807,
+     "found": {
+      "text": 1,
+      "links": 0.986,
+      "prices": 1
+     },
+     "extra": 0.154
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 5255,
+     "bytes": 366734,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.083
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4612,
+     "bytes": 396313,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.083
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4390,
+     "bytes": 393691,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.083
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1917,
+     "bytes": 9808,
+     "found": {
+      "text": 1,
+      "links": 0.986,
+      "prices": 1
+     },
+     "extra": 0.154
+    }
+   }
+  },
+  {
+   "kind": "listing",
+   "builder": "wcxb",
+   "url": "https://www.paoson.com/forum/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 127,
+    "links": 11,
+    "prices": 0,
+    "same": 0.992,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 392,
+     "bytes": 7791,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.449
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 425,
+     "bytes": 7792,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.449
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 1580,
+     "bytes": 190409,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.09
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1748,
+     "bytes": 190794,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.09
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1705,
+     "bytes": 190194,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.09
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1564,
+     "bytes": 7791,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.449
+    }
+   }
+  },
+  {
+   "kind": "listing",
+   "builder": "wcxb",
+   "url": "https://www.songkick.com/metro-areas/26330-us-sf-bay-area",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 183,
+    "links": 145,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 231,
+     "bytes": 30078,
+     "found": {
+      "text": 0.995,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.404
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 218,
+     "bytes": 30078,
+     "found": {
+      "text": 0.995,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.404
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 2365,
+     "bytes": 2338874,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.372
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2185,
+     "bytes": 2419475,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.372
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2218,
+     "bytes": 2424227,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.372
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 397,
+     "bytes": 30078,
+     "found": {
+      "text": 0.995,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.404
+    }
+   }
+  },
+  {
+   "kind": "listing",
+   "builder": "wcxb",
+   "url": "https://www.utopiasbach.org/llyfrgelllibrary",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 185,
+    "links": 74,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 569,
+     "bytes": 50142,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.041
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 683,
+     "bytes": 50142,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.041
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3212,
+     "bytes": 2083656,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3154,
+     "bytes": 2084491,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3848,
+     "bytes": 2064328,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1185,
+     "bytes": 50142,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.041
+    }
+   }
+  },
+  {
+   "kind": "listing",
+   "builder": "wcxb",
+   "url": "https://www.wral.com/vehicle-rental/18236761/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 93,
+    "links": 54,
+    "prices": 1,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 123,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 5100,
+     "bytes": 1728192,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.461
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 5115,
+     "bytes": 1724723,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.461
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 4881,
+     "bytes": 1724569,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.461
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4937,
+     "bytes": 1831096,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.461
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4728,
+     "bytes": 1838230,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.461
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 1406,
+     "bytes": 4494,
+     "found": {
+      "text": 0.022,
+      "links": 0,
+      "prices": 0
+     },
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://bg.iherb.com/pr/almondina-toastees-toasted-almond-thins-cranberry-almond-5-25-oz-149-g-discontinued-item/61856",
+   "aside": false,
+   "reads": {
+    "auto": {
+     "outcome": "robots_disallowed",
+     "attempts": "",
+     "ms": 188,
+     "bytes": 0
+    },
+    "auto before": {
+     "outcome": "robots_disallowed",
+     "attempts": "",
+     "ms": 167,
+     "bytes": 0
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "robots_disallowed",
+     "attempts": "",
+     "ms": 207,
+     "bytes": 0
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://lafeeca.com/products/dj-electric-kettle?srsltid=AfmBOor2wDNsS-upWLtRMj-ijC0iojbHlKyuTjUBX5CRujAK25gUxQx4",
+   "aside": false,
+   "reads": {
+    "auto": {
+     "outcome": "rate_limited",
+     "status": 429,
+     "engine": "http",
+     "attempts": "http:rate_limited",
+     "ms": 265,
+     "bytes": 1568
+    },
+    "auto before": {
+     "outcome": "rate_limited",
+     "status": 429,
+     "engine": "http",
+     "attempts": "http:rate_limited",
+     "ms": 254,
+     "bytes": 1568
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "rate_limited",
+     "status": 429,
+     "engine": "http",
+     "attempts": "http:rate_limited",
+     "ms": 534,
+     "bytes": 1568
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://pcpartpicker.com/product/FLRzK8/amd-ryzen-7-7800x3d-42-ghz-8-core-processor-100-100000910wof",
+   "aside": true,
+   "reads": {
+    "auto": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 340,
+     "bytes": 3006
+    },
+    "auto before": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 1159,
+     "bytes": 3005
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 1188,
+     "bytes": 3003
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://prismfitnessgroup.com/product/selfguided-roller/?srsltid=AfmBOornXIQqVZ6xvTB-CK6sNBe0t1PCNx4eRPPEpk2gCZlUcXc05Qjb",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 51,
+    "links": 40,
+    "prices": 8,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 2172,
+     "bytes": 53193,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.639
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 2293,
+     "bytes": 53193,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.639
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 5849,
+     "bytes": 1698555,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.14
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 10345,
+     "bytes": 1672182,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.14,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 7400,
+     "bytes": 1670809,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.14,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 2334,
+     "bytes": 53252,
+     "found": {
+      "text": 0.941,
+      "links": 1,
+      "prices": 0.625
+     },
+     "extra": 0.662
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://shainblumphoto.com/landscape-photography-photoshop-tutorial-phoenix/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 61,
+    "links": 15,
+    "prices": 3,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 584,
+     "bytes": 54542,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.573
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1332,
+     "bytes": 54542,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.573
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3663,
+     "bytes": 687123,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2899,
+     "bytes": 662007,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2809,
+     "bytes": 662758,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1691,
+     "bytes": 54542,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.573
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://simplybirkenstock.com/birkenstock-arizona-sandal-birkibuc-stone-unisex/?srsltid=AfmBOorFk96lXCRc_Rmw3TArYdhCLxI_nKCfFMNX5hdF5mYz_reDAs5r",
+   "aside": false,
+   "reads": {
+    "auto": {
+     "outcome": "robots_unavailable",
+     "attempts": "",
+     "ms": 128,
+     "bytes": 0
+    },
+    "auto before": {
+     "outcome": "robots_unavailable",
+     "attempts": "",
+     "ms": 116,
+     "bytes": 0
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "robots_unavailable",
+     "attempts": "",
+     "ms": 330,
+     "bytes": 0
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://www.amazon.co.uk/dp/B0D1XD1ZV3",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 414,
+    "links": 103,
+    "prices": 52,
+    "same": 0.986,
+    "early": 0.824,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 508,
+     "bytes": 1344,
+     "found": {
+      "text": 0.005,
+      "links": 0,
+      "prices": 0
+     },
+     "extra": 0.75
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 482,
+     "bytes": 1345,
+     "found": {
+      "text": 0.005,
+      "links": 0,
+      "prices": 0
+     },
+     "extra": 0.75
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 2776,
+     "bytes": 38580,
+     "found": {
+      "text": 0.005,
+      "links": 0,
+      "prices": 0
+     },
+     "extra": 0.75
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 5620,
+     "bytes": 4664081,
+     "found": {
+      "text": 0.816,
+      "links": 1,
+      "prices": 0.5
+     },
+     "extra": 0.134,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 5654,
+     "bytes": 4545209,
+     "found": {
+      "text": 0.816,
+      "links": 1,
+      "prices": 0.5
+     },
+     "extra": 0.137,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 535,
+     "bytes": 1345,
+     "found": {
+      "text": 0.005,
+      "links": 0,
+      "prices": 0
+     },
+     "extra": 0.75
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://www.bhphotovideo.com/c/product/1082604-REG/nikon_d750_dslr_camera_with.html",
+   "aside": true,
+   "reads": {
+    "auto": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 76,
+     "bytes": 2980
+    },
+    "auto before": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 66,
+     "bytes": 2991
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 397,
+     "bytes": 2983
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://www.drinco.com/stainless-steel-double-wall-vacuum-insulated-water-bottle-32oz/?srsltid=AfmBOor63ZQaO5Gg3UTscZzQh2NDua8OSDfoy7lGR3J3qrXdhh3N5b8S",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 44,
+    "links": 25,
+    "prices": 4,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1694,
+     "bytes": 35148,
+     "found": {
+      "text": 0.977,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.564,
+     "warned": [
+      "may_need_browser"
+     ]
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1445,
+     "bytes": 35265,
+     "found": {
+      "text": 0.977,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.564
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 4564,
+     "bytes": 1043009,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4388,
+     "bytes": 1094462,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 5366,
+     "bytes": 1103502,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 2595,
+     "bytes": 35214,
+     "found": {
+      "text": 0.977,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.564,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://www.ergonomichome.com/veerch2.html?srsltid=AfmBOordS6JpA5UVwrT_Lklj_6NxJxdDaJhEZGQHA1i5JDcd0RUn_0Kw",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 80,
+    "links": 29,
+    "prices": 2,
+    "same": 0.988,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "tls_failed",
+     "attempts": "",
+     "ms": 458,
+     "bytes": 0
+    },
+    "auto before": {
+     "outcome": "tls_failed",
+     "attempts": "",
+     "ms": 475,
+     "bytes": 0
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 4715,
+     "bytes": 311492,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3872,
+     "bytes": 348379,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3861,
+     "bytes": 345878,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1742,
+     "bytes": 16461,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.497,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://www.newtwist.com/product/latelier-nawbar-warrior-princess-diamond-drop-necklace-small-handmade-18k-gold-bracelet-inlaid-with-0-18-ct-diamond-drop-and-encrusted-in-0-07-ct-of-round-white-diamonds/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 52,
+    "links": 29,
+    "prices": 6,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 6463,
+     "bytes": 29873,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.732
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 5439,
+     "bytes": 29874,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.732
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 9620,
+     "bytes": 974249,
+     "found": {
+      "text": 0.981,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.664
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 11008,
+     "bytes": 1001377,
+     "found": {
+      "text": 0.981,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.664,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 10829,
+     "bytes": 1001130,
+     "found": {
+      "text": 0.981,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.664,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 7051,
+     "bytes": 29888,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.732
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://www.nintendo.com/us/store/products/nintendo-switch-oled-model-white-set-refurbished-117023/?srsltid=AfmBOorJFSIVGsWxbhL9JU8_DHW9LjpqVUWdK_KTyVVsu1tTL4xJxODA",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 111,
+    "links": 60,
+    "prices": 8,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 2,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 288,
+     "bytes": 61503,
+     "found": {
+      "text": 0.91,
+      "links": 0.967,
+      "prices": 0.75
+     },
+     "extra": 0.089,
+     "warned": [
+      "may_need_browser"
+     ]
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 267,
+     "bytes": 61503,
+     "found": {
+      "text": 0.91,
+      "links": 0.967,
+      "prices": 0.75
+     },
+     "extra": 0.089
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 6299,
+     "bytes": 2957604,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.035
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4887,
+     "bytes": 2977711,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.035,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 5844,
+     "bytes": 2984619,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.035,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 2305,
+     "bytes": 61503,
+     "found": {
+      "text": 0.91,
+      "links": 0.967,
+      "prices": 0.75
+     },
+     "extra": 0.089,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://www.samsung.com/levant/tablets/galaxy-tab-s/galaxy-tab-s9-fe-wifi-gray-128gb-sm-x510nzaamea/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 249,
+    "links": 71,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 1,
+    "notices": 2
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 297,
+     "bytes": 70964,
+     "found": {
+      "text": 0.988,
+      "links": 0.986,
+      "prices": -1
+     },
+     "extra": 0.594
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 124,
+     "bytes": 70966,
+     "found": {
+      "text": 0.988,
+      "links": 0.986,
+      "prices": -1
+     },
+     "extra": 0.594
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3218,
+     "bytes": 3514966,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.034
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 15278,
+     "bytes": 2774912,
+     "found": {
+      "text": 0.992,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.012,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 15295,
+     "bytes": 2774708,
+     "found": {
+      "text": 0.992,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.012,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 492,
+     "bytes": 70970,
+     "found": {
+      "text": 0.988,
+      "links": 0.986,
+      "prices": -1
+     },
+     "extra": 0.594
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://www.uclastore.com/32oz-Wide-Mouth-Hydro-Flask?srsltid=AfmBOorSbunLDAUE518kvGe8C_M-cYOauW4j4xOGCWd9F87Eln41RXVf",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 60,
+    "links": 27,
+    "prices": 3,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 5220,
+     "bytes": 1828581,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 5316,
+     "bytes": 1828621,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 5643,
+     "bytes": 1777774,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 5334,
+     "bytes": 1677880,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4566,
+     "bytes": 1669443,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 2251,
+     "bytes": 5366,
+     "found": {
+      "text": 0,
+      "links": 0.037,
+      "prices": 0
+     },
+     "extra": 1,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "product",
+   "builder": "wcxb",
+   "url": "https://www.yeti.com/drinkware/tumblers/rambler-20oz.html",
+   "aside": true,
+   "reads": {
+    "auto": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 1007,
+     "bytes": 5645
+    },
+    "auto before": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 1153,
+     "bytes": 5645
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 1565,
+     "bytes": 5645
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://academics.lmu.edu/extension/programs/digitalmarketing/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 73,
+    "links": 51,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 2
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1210,
+     "bytes": 8429,
+     "found": {
+      "text": 0.986,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.303
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1250,
+     "bytes": 8429,
+     "found": {
+      "text": 0.986,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.303
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3274,
+     "bytes": 246218,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.187
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3464,
+     "bytes": 267837,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.187
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3510,
+     "bytes": 266084,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.187
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1148,
+     "bytes": 8429,
+     "found": {
+      "text": 0.986,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.303
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://activategood.org/",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 61,
+    "links": 23,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 109,
+     "bytes": 33666,
+     "found": {
+      "text": 0.902,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.315
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 86,
+     "bytes": 33662,
+     "found": {
+      "text": 0.902,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.315
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 1160,
+     "bytes": 597919,
+     "found": {
+      "text": 0.902,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.068
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 956,
+     "bytes": 577810,
+     "found": {
+      "text": 0.902,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.068
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1161,
+     "bytes": 577304,
+     "found": {
+      "text": 0.902,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.068
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 753,
+     "bytes": 33667,
+     "found": {
+      "text": 0.902,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.315
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://dbseer.com/service/data-analytics-agency/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 92,
+    "links": 41,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 508,
+     "bytes": 50068,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.175
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 477,
+     "bytes": 50068,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.175
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 1697,
+     "bytes": 56216,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2289,
+     "bytes": 58233,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2700,
+     "bytes": 58268,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 2551,
+     "bytes": 50110,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.175
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://freedcamp.com/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 137,
+    "links": 32,
+    "prices": 0,
+    "same": 1,
+    "early": 0.679,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 2
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 483,
+     "bytes": 15766,
+     "found": {
+      "text": 0.38,
+      "links": 0.438,
+      "prices": -1
+     },
+     "extra": 0.629
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 489,
+     "bytes": 18453,
+     "found": {
+      "text": 0.285,
+      "links": 0.469,
+      "prices": -1
+     },
+     "extra": 0.861
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 2404,
+     "bytes": 171382,
+     "found": {
+      "text": 0.358,
+      "links": 0.438,
+      "prices": -1
+     },
+     "extra": 0.67
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1794,
+     "bytes": 305835,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.091
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1837,
+     "bytes": 304624,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.091
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 2121,
+     "bytes": 44962,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.107
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://helloalma.com/",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 187,
+    "links": 138,
+    "prices": 1,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 4263,
+     "bytes": 1384891,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.161
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 5204,
+     "bytes": 1387370,
+     "found": {
+      "text": 0.995,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.166
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3505,
+     "bytes": 1307207,
+     "found": {
+      "text": 0.995,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.166
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3483,
+     "bytes": 1332945,
+     "found": {
+      "text": 0.995,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.166
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4144,
+     "bytes": 1332758,
+     "found": {
+      "text": 0.995,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.166
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 3231,
+     "bytes": 75770,
+     "found": {
+      "text": 0.786,
+      "links": 0.993,
+      "prices": 1
+     },
+     "extra": 0.149,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://juliarosspt.com/college-admissions-packages/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 131,
+    "links": 28,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 702,
+     "bytes": 102073,
+     "found": {
+      "text": 0.969,
+      "links": 0.964,
+      "prices": -1
+     },
+     "extra": 0.127
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 778,
+     "bytes": 102072,
+     "found": {
+      "text": 0.969,
+      "links": 0.964,
+      "prices": -1
+     },
+     "extra": 0.127
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 2475,
+     "bytes": 1430852,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.008
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2480,
+     "bytes": 1425485,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.008
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3997,
+     "bytes": 1425582,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.008
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 8019,
+     "bytes": 101834,
+     "found": {
+      "text": 0.969,
+      "links": 0.964,
+      "prices": -1
+     },
+     "extra": 0.127
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://neoteric.eu/services/progressive-web-app-development-company/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 115,
+    "links": 57,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 923,
+     "bytes": 28886,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.132
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 924,
+     "bytes": 28886,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.132
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 2509,
+     "bytes": 394491,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2549,
+     "bytes": 405883,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 2611,
+     "bytes": 405911,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 935,
+     "bytes": 28886,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.132
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://ohioartisancollective.com/",
+   "aside": false,
+   "reference": {
+    "error": "net::ERR_CERT_DATE_INVALID",
+    "status": 0,
+    "blocks": 0,
+    "links": 0,
+    "prices": 0,
+    "same": 0,
+    "early": 0,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "tls_failed",
+     "attempts": "",
+     "ms": 26,
+     "bytes": 0
+    },
+    "auto before": {
+     "outcome": "tls_failed",
+     "attempts": "",
+     "ms": 22,
+     "bytes": 0
+    },
+    "blood": {
+     "outcome": "tls_failed",
+     "attempts": "",
+     "ms": 22,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "tls_failed",
+     "attempts": "",
+     "ms": 22,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "tls_failed",
+     "attempts": "",
+     "ms": 21,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "tls_failed",
+     "attempts": "",
+     "ms": 247,
+     "bytes": 0
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://pumble.com/compare/free-slack-alternative",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 144,
+    "links": 78,
+    "prices": 5,
+    "same": 1,
+    "early": 1,
+    "framed": 1,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 59,
+     "bytes": 50393,
+     "found": {
+      "text": 0.986,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.206
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 79,
+     "bytes": 50393,
+     "found": {
+      "text": 0.986,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.206
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 1303,
+     "bytes": 211883,
+     "found": {
+      "text": 0.993,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1134,
+     "bytes": 226163,
+     "found": {
+      "text": 0.993,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1343,
+     "bytes": 230484,
+     "found": {
+      "text": 0.993,
+      "links": 1,
+      "prices": 1
+     }
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1782,
+     "bytes": 50393,
+     "found": {
+      "text": 0.986,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.206
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://render.com/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 168,
+    "links": 64,
+    "prices": 1,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 648,
+     "bytes": 182926,
+     "found": {
+      "text": 0.911,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.224
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 762,
+     "bytes": 182397,
+     "found": {
+      "text": 0.911,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.224
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 12051,
+     "bytes": 1823073,
+     "found": {
+      "text": 0.911,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.216
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 8631,
+     "bytes": 1702534,
+     "found": {
+      "text": 0.911,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.216,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 7485,
+     "bytes": 1693204,
+     "found": {
+      "text": 0.911,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.216,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1028,
+     "bytes": 182397,
+     "found": {
+      "text": 0.911,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.224
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://suitecrm.com/",
+   "aside": false,
+   "reads": {
+    "auto": {
+     "outcome": "robots_unavailable",
+     "attempts": "",
+     "ms": 5005,
+     "bytes": 0
+    },
+    "auto before": {
+     "outcome": "robots_unavailable",
+     "attempts": "",
+     "ms": 5005,
+     "bytes": 0
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "robots_unavailable",
+     "attempts": "",
+     "ms": 5176,
+     "bytes": 0
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://wagwalking.com/wag-wellness/pet-insurance",
+   "aside": false,
+   "reads": {
+    "auto": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 322,
+     "bytes": 2939
+    },
+    "auto before": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 326,
+     "bytes": 2952
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "captcha",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:captcha",
+     "ms": 361,
+     "bytes": 2946
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://www.accenture.com/us-en/services/cybersecurity",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 64,
+    "links": 15,
+    "prices": 1,
+    "same": 1,
+    "early": 0,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 4
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1139,
+     "bytes": 31679,
+     "found": {
+      "text": 0.922,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.725
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 919,
+     "bytes": 31679,
+     "found": {
+      "text": 0.922,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.725
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3257,
+     "bytes": 1520059,
+     "found": {
+      "text": 0.906,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.4
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1740,
+     "bytes": 1209793,
+     "found": {
+      "text": 0.906,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.4
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1690,
+     "bytes": 1209794,
+     "found": {
+      "text": 0.906,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.4
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 678,
+     "bytes": 31679,
+     "found": {
+      "text": 0.922,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.725
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://www.experian.com/insurance/car-insurance-quotes/",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 171,
+    "links": 79,
+    "prices": 4,
+    "same": 1,
+    "early": 0.994,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1151,
+     "bytes": 19199,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.515,
+     "warned": [
+      "may_need_browser"
+     ]
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1450,
+     "bytes": 19192,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.515
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 6719,
+     "bytes": 1225148,
+     "found": {
+      "text": 0.994,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.169
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 5191,
+     "bytes": 1262055,
+     "found": {
+      "text": 0.994,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.169
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 6159,
+     "bytes": 1264779,
+     "found": {
+      "text": 0.994,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.169
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 2253,
+     "bytes": 19443,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.515,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://www.farmersmarketbluffton.org/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 24,
+    "links": 8,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 5385,
+     "bytes": 237217,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 4872,
+     "bytes": 236999,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 4142,
+     "bytes": 232676,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 4618,
+     "bytes": 230857,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3869,
+     "bytes": 230878,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 1520,
+     "bytes": 4369,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.361,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://www.fiverr.com/categories/writing-translation",
+   "aside": false,
+   "reads": {
+    "auto": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 191,
+     "bytes": 13374
+    },
+    "auto before": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 184,
+     "bytes": 13374
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 198,
+     "bytes": 13373
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://www.geico.com/travel-insurance/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 88,
+    "links": 22,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 1
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 2369,
+     "bytes": 69201,
+     "found": {
+      "text": 0.955,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.494
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1375,
+     "bytes": 69204,
+     "found": {
+      "text": 0.955,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.494
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 7370,
+     "bytes": 1996028,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.137
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 6867,
+     "bytes": 2018348,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.137
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 6028,
+     "bytes": 2021216,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.137
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 2749,
+     "bytes": 69206,
+     "found": {
+      "text": 0.955,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.494
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://www.houstonhumane.org/",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 78,
+    "links": 32,
+    "prices": 0,
+    "same": 0.975,
+    "early": 0.744,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1359,
+     "bytes": 11524,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.184,
+     "warned": [
+      "may_need_browser"
+     ]
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1143,
+     "bytes": 11524,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.184
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 5548,
+     "bytes": 1209929,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.054
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 8058,
+     "bytes": 1233148,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.054
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 8096,
+     "bytes": 1233160,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.054
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1757,
+     "bytes": 11525,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.184,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://www.icebergwebdesign.com/portfolio/",
+   "aside": true,
+   "reads": {
+    "auto": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 1158,
+     "bytes": 239
+    },
+    "auto before": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 1088,
+     "bytes": 239
+    },
+    "blood": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "chromium before": {
+     "outcome": "not_asked",
+     "attempts": "",
+     "ms": 0,
+     "bytes": 0
+    },
+    "http": {
+     "outcome": "blocked",
+     "status": 403,
+     "engine": "http",
+     "attempts": "http:blocked",
+     "ms": 1502,
+     "bytes": 239
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://www.notion.so/product",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 133,
+    "links": 33,
+    "prices": 0,
+    "same": 0.993,
+    "early": 0.992,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 4011,
+     "bytes": 1736605,
+     "found": {
+      "text": 0.436,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.141
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 6480,
+     "bytes": 1736066,
+     "found": {
+      "text": 0.436,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.141
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 6894,
+     "bytes": 1698377,
+     "found": {
+      "text": 0.436,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.141
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1964,
+     "bytes": 1892905,
+     "found": {
+      "text": 0.436,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.141
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1957,
+     "bytes": 1893050,
+     "found": {
+      "text": 0.436,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.141
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 631,
+     "bytes": 38038,
+     "found": {
+      "text": 0.436,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.386,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://www.portagein.gov/158/Building-Department",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 98,
+    "links": 52,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 10361,
+     "bytes": 958289,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.087
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1781,
+     "bytes": 32380,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.087
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 11681,
+     "bytes": 925701,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.041
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 7172,
+     "bytes": 934597,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.041
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 6439,
+     "bytes": 934593,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.041
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 1924,
+     "bytes": 32409,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.087,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://www.pwc.com/us/en/services/consulting.html",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 11,
+    "links": 3,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 11
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:ok",
+     "ms": 3590,
+     "bytes": 1475684,
+     "found": {
+      "text": 0.545,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.939
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 174,
+     "bytes": 41219,
+     "found": {
+      "text": 0.818,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.905
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 3846,
+     "bytes": 1431974,
+     "found": {
+      "text": 0.545,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.939
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3303,
+     "bytes": 1382957,
+     "found": {
+      "text": 0.545,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.939
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 3147,
+     "bytes": 1383069,
+     "found": {
+      "text": 0.545,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.939
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 421,
+     "bytes": 41219,
+     "found": {
+      "text": 0.818,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.905,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://www.smallbusinessattorneynyc.com/business-formation/",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 176,
+    "links": 16,
+    "prices": 0,
+    "same": 0.978,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 2533,
+     "bytes": 40327,
+     "found": {
+      "text": 0.994,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.407,
+     "warned": [
+      "may_need_browser"
+     ]
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 2533,
+     "bytes": 40297,
+     "found": {
+      "text": 0.994,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.407
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 9028,
+     "bytes": 1004216,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.389
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 11053,
+     "bytes": 1044098,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.389,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 10579,
+     "bytes": 1045077,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.389,
+     "warned": [
+      "page_unfinished"
+     ]
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 3458,
+     "bytes": 40333,
+     "found": {
+      "text": 0.994,
+      "links": 1,
+      "prices": -1
+     },
+     "extra": 0.407,
+     "warned": [
+      "may_need_browser"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://www.visily.ai/figma-alternative/",
+   "aside": true,
+   "reference": {
+    "status": 200,
+    "blocks": 7,
+    "links": 2,
+    "prices": 0,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 0
+   },
+   "reads": {
+    "auto": {
+     "outcome": "login_required",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:login_required",
+     "ms": 3795,
+     "bytes": 12070676,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "auto before": {
+     "outcome": "login_required",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "http:needs_browser blood:login_required",
+     "ms": 3764,
+     "bytes": 12070009,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "blood": {
+     "outcome": "login_required",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:login_required",
+     "ms": 3297,
+     "bytes": 12067873,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium": {
+     "outcome": "login_required",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:login_required",
+     "ms": 3621,
+     "bytes": 12364413,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "chromium before": {
+     "outcome": "login_required",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:login_required",
+     "ms": 3684,
+     "bytes": 12347555,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": -1
+     }
+    },
+    "http": {
+     "outcome": "empty_page",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:needs_browser",
+     "ms": 1638,
+     "bytes": 1482
+    }
+   }
+  },
+  {
+   "kind": "service",
+   "builder": "wcxb",
+   "url": "https://www.waveapps.com/accounting",
+   "aside": false,
+   "reference": {
+    "status": 200,
+    "blocks": 134,
+    "links": 61,
+    "prices": 3,
+    "same": 1,
+    "early": 1,
+    "framed": 0,
+    "shadowed": 0,
+    "closed": 0,
+    "notices": 2
+   },
+   "reads": {
+    "auto": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 79,
+     "bytes": 36727,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.31
+    },
+    "auto before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 80,
+     "bytes": 36727,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.31
+    },
+    "blood": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "blood",
+     "attempts": "blood:ok",
+     "ms": 2768,
+     "bytes": 1120916,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.115
+    },
+    "chromium": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1864,
+     "bytes": 1146019,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.103
+    },
+    "chromium before": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "chromium",
+     "attempts": "chromium:ok",
+     "ms": 1879,
+     "bytes": 1146227,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.103
+    },
+    "http": {
+     "outcome": "ok",
+     "status": 200,
+     "engine": "http",
+     "attempts": "http:ok",
+     "ms": 182,
+     "bytes": 36727,
+     "found": {
+      "text": 1,
+      "links": 1,
+      "prices": 1
+     },
+     "extra": 0.31
+    }
+   }
+  }
+ ]
+}

@@ -41,6 +41,9 @@ func Shell(s page.Shape) bool {
 	return false
 }
 
+// Lacks reports whether the page has empty places that a script probably fills. Unlike a shell, there is something to read.
+func Lacks(s page.Shape) bool { return s.Gaps.Sure > 0 && s.Scripts >= 3 }
+
 // SendsOn reports whether a page with a meta refresh to another address is only there to send the reader on.
 // Such a page often says so in a line, with a link for browsers that do not follow.
 func SendsOn(s page.Shape) bool { return utf8.RuneCountInString(s.Text) < 300 && s.Links < 5 }

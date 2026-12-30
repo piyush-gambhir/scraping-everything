@@ -85,8 +85,10 @@ type textWriter struct {
 	contacts bool
 	// visible leaves out the parts with a HiddenMark, and running also links, menus, headers and footers.
 	visible, running bool
-	pre              int
-	breaks           int
+	// quiet leaves out notices about cookies.
+	quiet  bool
+	pre    int
+	breaks int
 }
 
 // breakLine makes sure that the text so far ends with at least n line breaks.
@@ -120,6 +122,9 @@ func (w *textWriter) node(n *html.Node) {
 		if mark = attr(n, HiddenMark); mark != "" && mark != HiddenText {
 			return
 		}
+	}
+	if w.quiet && n.Type == html.ElementNode && isConsent(n) {
+		return
 	}
 	if w.running {
 		switch n.DataAtom {
