@@ -41,13 +41,15 @@ If the server has a token, add `-H "Authorization: Bearer $SCRAPE_TOKEN"`.
 | Field | What it tells you |
 | --- | --- |
 | `links` | Every link, also the same one twice, with its `href` as the page writes it, the whole `url`, its text and the words of `rel` |
-| `images` | Every picture, with `alt` as `null` if it is missing, and whether the HTML gives it a size, hides it, or calls it decorative |
-| `forms` | Every form with its button, and its fields with label, placeholder, choices and whether they are required or hidden |
+| `images` | Every picture, with `alt` as `null` if it is missing, and whether the HTML gives it a size, hides it, calls it decorative, or offers it only as JPEG or PNG |
+| `forms` | Every form with its button, and its fields with label, placeholder, choices, whether they are required or hidden, and what they seem to ask for: an email address, a phone number, a name, consent, a one-time code and so on. That is a guess from English words |
 | `prices` | Amounts that something costs, with the sentence. Discounts, fees and old prices are left out. This is a guess from English words |
 | `canonical`, `languages` | What the head of the page says to search engines. Empty if the head is broken, because then they do not count |
 | `files`, `fonts`, `theme_color` | What the HTML loads and names. What a stylesheet or script loads later is not there |
 | `shape` | A hash of how the page is built, without its texts. It changes when the design does |
 | `scripts` | How many scripts run, how many links need one, and how much text there is without them. Hardly any text and many scripts mean that a plain read misses most of the page |
+| `mistakes` | Texts that nobody meant to publish: `{{name}}` that a template should have filled in, lorem ipsum, a description that was cut off, a table cell with only a comma. This is a guess: it includes text that is hidden, and misses `{{ name }}` with spaces |
+| `access` | What an assistant in a browser, or a person with a screen reader, cannot make out: fields, buttons and links without a name, and boxes that only a mouse can click. Also the forms that the page offers to assistants by WebMCP, and whether they can be used. Hidden elements count too, and so do fields that only have a `title`, and buttons and links whose only name is the `aria-label` of an `svg` in them |
 | `incomplete` | Which of these lists hold only a part, because the page has too much |
 
 What is in frames is not in it. If a browser read the page, the HTML is what the scripts have made of it.

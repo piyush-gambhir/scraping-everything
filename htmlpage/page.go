@@ -1,5 +1,6 @@
 // Package htmlpage reads facts from HTML that you already have: its links as they are written, its forms,
-// pictures, prices, fonts and files, and whether it needs scripts to show anything. It opens no connections.
+// pictures, prices, fonts and files, whether it needs scripts to show anything, what nobody meant to publish, and
+// what an assistant cannot make out. It opens no connections.
 //
 // It keeps to what the HTML says. Nothing is left out because a stylesheet or a script would hide it, and what is
 // in frames is not looked at. White space means what it means in JavaScript, and addresses are read as browsers

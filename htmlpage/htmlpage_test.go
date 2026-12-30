@@ -56,13 +56,13 @@ func TestDetails(t *testing.T) {
 {"href":"/a?b= c","url":"https://shop.example/a?b=%20c","text":"A hat"},{"href":"https://a b/","text":"Bad"},
 {"href":"/h","url":"https://shop.example/h","text":""},{"href":"javascript:x()","url":"javascript:x()","text":"Menu"},
 {"href":"/first","url":"https://shop.example/first","text":"s"}],
-"images":[{"url":"https://shop.example/i.png","alt":" A  hat ","has_size":false,"decorative":false,"hidden":false,"pixel":false},
-{"url":"https://shop.example/w.webp","alt":null,"width":20,"height":10,"has_size":true,"decorative":false,"hidden":false,"pixel":false},
-{"url":"https://shop.example/big.jpg","alt":"","has_size":true,"decorative":false,"hidden":true,"pixel":false},
-{"url":"https://shop.example/p.gif","alt":null,"width":1,"height":1,"has_size":true,"decorative":true,"hidden":false,"pixel":true}],
+"images":[{"url":"https://shop.example/i.png","alt":" A  hat ","has_size":false,"decorative":false,"hidden":false,"pixel":false,"old_format":true},
+{"url":"https://shop.example/w.webp","alt":null,"width":20,"height":10,"has_size":true,"decorative":false,"hidden":false,"pixel":false,"old_format":false},
+{"url":"https://shop.example/big.jpg","alt":"","has_size":true,"decorative":false,"hidden":true,"pixel":false,"old_format":false},
+{"url":"https://shop.example/p.gif","alt":null,"width":1,"height":1,"has_size":true,"decorative":true,"hidden":false,"pixel":true,"old_format":false}],
 "forms":[{"name":"ask","action":"https://shop.example/send","method":"post","submit":"Send now","fields":[
-{"name":"name","type":"text","label":"Name","required":true},{"name":"mail","type":"email","label":"Mail","placeholder":"you@example.com","required":true},
-{"name":"website","type":"text","required":false,"hidden":true},
+{"name":"name","type":"text","label":"Name","required":true,"asks":"name"},{"name":"mail","type":"email","label":"Mail","placeholder":"you@example.com","required":true,"asks":"email"},
+{"name":"website","type":"text","required":false,"hidden":true,"asks":"website"},
 {"name":"size","type":"select","required":false,"options":[{"text":"Choose","value":""},{"text":"Small"}]}]}],
 "prices":[{"amount":1299.5,"currency":"USD","kind":"from","sentence":"from $1,299.50 + tax"},{"amount":45,"currency":"EUR","kind":"exact","sentence":"Was €99, now €45"},
 {"amount":12,"currency":"USD","kind":"exact","sentence":"A cap is 12 USD or 5–10 EUR"},{"amount":10,"currency":"EUR","kind":"range","sentence":"A cap is 12 USD or 5–10 EUR"}],
@@ -70,7 +70,8 @@ func TestDetails(t *testing.T) {
 {"kind":"style","url":"https://fonts.googleapis.com/css2?family=Open+Sans:wght@400&family=Inter"},{"kind":"image","url":"https://shop.example/i.png"},
 {"kind":"image","url":"https://shop.example/p.gif"},{"kind":"script","url":"https://shop.example/s.js"}],
 "shape":{"hash":"HASH","elements":39},
-"scripts":{"elements":56,"scripts":4,"running":2,"links":8,"links_that_need_scripts":1,"characters":COUNT}}`
+"scripts":{"elements":56,"scripts":4,"running":2,"links":8,"links_that_need_scripts":1,"characters":COUNT},"mistakes":[],
+"access":{"unnamed_fields":2,"unnamed_buttons":0,"unnamed_links":0,"wrong_states":0,"clickable_boxes":0,"tools":[]}}`
 	var a, b map[string]any
 	if err := json.Unmarshal(got, &a); err != nil {
 		t.Fatal(err)
@@ -211,6 +212,13 @@ func TestLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	many, err := Parse("<form>"+strings.Repeat("<input name=email>", 1001), "https://e.example/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := many.Details(); d.Forms[0].Fields[999].Asks != AskEmail || d.Forms[0].Fields[1000].Asks != "" || !slices.Equal(d.Incomplete, []string{"asks"}) {
+		t.Error("the fields were not cut off after 1,000")
+	}
 	if d := p.Details(); len(d.Prices) != maxAmounts || d.Shape.Reason != "input_byte_limit" || !slices.Contains(d.Incomplete, "prices") {
 		t.Errorf("%d prices, %+v, %v", len(d.Prices), d.Shape, d.Incomplete)
 	}
@@ -224,19 +232,176 @@ func attributes(n int) string {
 	return b.String()
 }
 
+func parse(t *testing.T, source string) *Page {
+	t.Helper()
+	p, err := Parse(source, "https://e.example/dir/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestMistakes(t *testing.T) {
+	long := strings.Repeat("Hats for every head. ", 3)
+	for source, want := range map[string]string{
+		"<p>Hello {{user.name}}, ${price} and {{ spaced }} {{user.name}}": "template_token {{user.name}}, template_token ${price}",
+		"<pre>${a}</pre><p><code>{{b}}</code>":                            "",
+		"<script>`${a}`</script>":                                         "",
+		"<p>Lorem Ipsum dolor  sit amet, to do: write this":               "placeholder_copy Lorem Ipsum dolor sit amet, placeholder_copy to do: write this",
+		"<table><tr><td> , <td><b>,</b><td>a, b<td>,,":                    "broken_cell ,",
+		"<meta name=description content='" + long + "...'>":               "truncated_description " + long + "...",
+		"<meta name=description content='Read more...'>":                  "",
+		"<meta name=description content='" + long + "'>":                  "",
+	} {
+		p := parse(t, source)
+		description, _ := p.Meta("description")
+		var got []string
+		for _, m := range p.Mistakes(description, "to do: write this") {
+			got = append(got, m.Kind+" "+m.Text)
+		}
+		if strings.Join(got, ", ") != want {
+			t.Errorf("%s: got %q, want %q", source, got, want)
+		}
+	}
+}
+
+func TestKnowledge(t *testing.T) {
+	for source, want := range map[string]string{
+		"<nav>Menu</nav><h1>Hats</h1><h2>Sizes</h2><p>Small  and\tlarge.</p><footer>Us</footer>": "Hats\n\n## Sizes\n\nSmall and large.",
+		"<main><p>In</main><p>Out":     "In",
+		"<article>One</article><p>Out": "One", "<article>One</article><article>Two</article>": "OneTwo",
+		"<div class='x cookie-banner'>We bake</div><p hidden>a</p><p aria-hidden=TRUE>b</p><p style='display:none'>c</p><p style='display:none;display:block'>d": "d",
+		"<table><caption>Prices</caption><tr><th>Hat<th>Price<tr><td>Cap<td>$5<tr><td>Bowler<td>$9</table>":                                                      "Prices\nHat: Cap | Price: $5\n\nHat: Bowler | Price: $9",
+		"<table><tr><th colspan=2>Hat<tr><td>Cap<td>$5</table>":                                                                                                  "Hat |\nCap | $5 |",
+		"<dl><dt>Open?<dd>Daily</dl>": "### Open?\nDaily", "<body hidden><p>a": "",
+	} {
+		if got := parse(t, source).Knowledge(); got != want {
+			t.Errorf("%s:\ngot  %q\nwant %q", source, got, want)
+		}
+	}
+}
+
+// TestNestedHeadings reads a long text in many headings that are in each other once, and not once for each.
+func TestNestedHeadings(t *testing.T) {
+	for name, inner := range map[string]string{"text": strings.Repeat("a b ", 1_250_000), "space": strings.Repeat(" ", 5_000_000), "elements": strings.Repeat("<img>", 800_000)} {
+		p := parse(t, strings.Repeat("<h2><div>", 240)+inner+"<h3>End é</h3>")
+		start := time.Now()
+		got := p.Knowledge()
+		if took := time.Since(start); took > 2*time.Second {
+			t.Errorf("%s took %v", name, took)
+		}
+		want := "## End é"
+		if name == "text" {
+			want = strings.TrimSpace(inner) + "\n### End é"
+		}
+		if got != want {
+			t.Errorf("%s: got %q", name, got[max(0, len(got)-40):])
+		}
+	}
+}
+
+func TestOldFormat(t *testing.T) {
+	for source, want := range map[string]string{
+		"<img src=a.JPG?w=1>": "a.JPG?w=1 old", "<img src=a.webp>": "a.webp", "<img src=a.jpg srcset='a.avif 2x'>": "a.jpg",
+		"<img src='data:image/gif;base64,x' data-src=b.png>": "b.png old", "<img data-lazy-src=c.jpeg>": "c.jpeg old", "<img src=data:x>": "",
+		"<picture><source type=image/webp srcset=x><img src=a.jpg></picture>": "a.jpg", "<picture><source srcset=b.png><img src=a.jpg></picture>": "a.jpg old",
+	} {
+		image := parse(t, source).Images()[0]
+		got := image.Main
+		if image.OldFormat {
+			got += " old"
+		}
+		if got != want {
+			t.Errorf("%s: got %q, want %q", source, got, want)
+		}
+	}
+	images := parse(t, "<img src=a><img src=a alt=''><img src=a role=none>").Images()
+	if !images[0].Undescribed() || images[1].Undescribed() || images[2].Undescribed() {
+		t.Error("wrong about which one needs a description")
+	}
+}
+
+func TestPurpose(t *testing.T) {
+	for field, want := range map[string]Ask{
+		"<input type=email name=x>": AskEmail, "<input name=yourEmail>": AskEmail, "<input name=mailing_address>": "", "<input name=postal_mail>": "",
+		"<input name=contact_number>": AskPhone, "<label>Mobile <input></label>": AskPhone, "<input type=tel>": AskPhone, "<input name=site-url>": AskWebsite,
+		"<textarea></textarea>": AskMessage, "<input name=first_name>": AskName, "<input placeholder='Company name'>": "", "<input name=color>": "",
+		"<input type=checkbox name=t> ": "", "<label><input type=checkbox> I agree</label>": AskConsent, "<input name=otp>": AskCode,
+		"<input placeholder=000000>": AskCode, "<input maxlength=6>": AskCode, "<input maxlength=6 name=zip>": "", "<input autocomplete=one-time-code>": AskCode,
+		"<input name=card_number>": AskPrivate, "<input type=password>": AskPrivate, "<input type=date name=email>": "", "<select name=phone></select>": "",
+	} {
+		if got := parse(t, "<form>"+field+"</form>").Forms()[0].Fields[0].Purpose(); got != want {
+			t.Errorf("%s: got %q, want %q", field, got, want)
+		}
+	}
+	for _, name := range []string{
+		"Card number", "Credit card number", "credit_card_number", "cardNumber", "cardnumber", "Card no.", "CVV2", "Card verification code", "Expiry date",
+		"Social security number", "Bank account number", "Account number", "Sort code", "IBAN", "iban_number", "Date of birth", "birthday", "Tax ID",
+		"National ID", "ID number", "Driver's license", "Driver’s licence number", "Driving licence", "Passport number", "passport_no", "PAN number", "Aadhaar number",
+	} {
+		for _, field := range []string{`<input name="` + name + `">`, `<label>` + name + ` <input></label>`, `<input type=tel placeholder="` + name + `">`} {
+			if got := parse(t, "<form>"+field).Forms()[0].Fields[0].Purpose(); got != AskPrivate {
+				t.Errorf("%s: got %q", field, got)
+			}
+		}
+	}
+	for field, want := range map[string]Ask{
+		"<input autocomplete=cc-number>": AskPrivate, "<input type=tel autocomplete='section-a cc-csc'>": AskPrivate, "<input autocomplete=bday>": AskPrivate,
+		"<input type=date name=dob>": AskPrivate, "<input name=socialSecurityNumber>": AskPrivate, "<input type=date name=arrival>": "", "<input autocomplete=cc-name>": AskName, "<input autocomplete=given-name>": AskName,
+		"<input autocomplete=country-name>": "", "<input autocomplete=email name=x>": AskEmail,
+		"<input maxlength=8 autocomplete=postal-code>": "", "<input placeholder=xxxx name=card>": "", "<input placeholder=____ name=year>": "",
+		"<label>Year <input placeholder=0000></label>": "", "<input placeholder=000000 autocomplete=off>": AskCode, "<input placeholder='One-time password'>": AskCode,
+		"<input name=business_card>": "", "<input name=postcard_text>": "", "<input name=pincode>": "", "<input name=identity>": "", "<input name=account>": "",
+	} {
+		if got := parse(t, "<form>"+field).Forms()[0].Fields[0].Purpose(); got != want {
+			t.Errorf("%s: got %q, want %q", field, got, want)
+		}
+	}
+	if Ask("size").In("size") {
+		t.Error("nobody knows what that is")
+	}
+}
+
+func TestAccess(t *testing.T) {
+	got := parse(t, `<label for=a>A</label><input id=a><input id=b placeholder=B><label>C <select></select></label><textarea aria-label=" "></textarea><input type=Submit>
+<button> </button><button title=x></button><button><img alt=Search></button><button aria-selected=true>Tab</button><button role=tab aria-selected=true>Tab</button>
+<a href=/><svg></svg></a><a href=/ aria-label=Home></a><a name=x></a>
+<div onclick=x()>Go</div><span onclick=x() role=button tabindex=0>Go</span>
+<form toolname=find.hat tooldescription="Finds a hat"></form><form toolname=find.hat tooldescription=Again></form><form toolname="find hat" tooldescription=x></form>
+<form tooldescription=x></form><form toolname=y></form><form></form>`).Access()
+	for i := range got.Tools {
+		got.Tools[i].Node = nil
+	}
+	want := Access{UnnamedFields: 2, UnnamedButtons: 1, UnnamedLinks: 1, WrongStates: 1, ClickableBoxes: 1, Tools: []Tool{
+		{Name: "find.hat", Description: "Finds a hat", Usable: true}, {Name: "find.hat", Description: "Again", Repeated: true},
+		{Name: "find hat", Description: "x"}, {Description: "x"}, {Name: "y"},
+	}}
+	if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
 // TestTimeIsBounded has pages that make a careless search start over again and again.
 func TestTimeIsBounded(t *testing.T) {
+	limit := 5 * time.Second
+	if withRaceDetector {
+		limit *= 4 // it slows everything down about ten times
+	}
 	for name, source := range map[string]string{
 		"one case of a letter": strings.Repeat("F", 3_000_000), "fonts": strings.Repeat("font-family:", 250_000), "font faces": strings.Repeat("@font-face{", 200_000),
 		"body tags": "<body" + attributes(20_000) + ">" + strings.Repeat("<body x>", 100_000), "attributes of a drawing": "<svg" + attributes(200_000) + ">",
 		"selects": strings.Repeat("<select>", 200_000), "links": strings.Repeat("<a href=/x>y</a>", 100_000), "capitals": strings.Repeat("$1 USD US$ ", 200_000),
+		"fields": "<form>" + strings.Repeat("<input name=x placeholder=y>", 100_000), "one label": "<form><label>" + strings.Repeat("a b ", 250_000) + strings.Repeat("<input>", 50_000),
+		"one picture": "<picture>" + strings.Repeat("<source srcset=/a.png><img src=/a.png>", 30_000), "tables in tables": strings.Repeat("<table><tr><td>", 160) + strings.Repeat("a, ", 500_000),
+		"tokens": strings.Repeat("${a}{{b}} ", 200_000), "headings in headings": strings.Repeat("<dt><b>", 60) + strings.Repeat("a ", 800_000),
 	} {
 		start := time.Now()
 		Fonts(source)
 		if p, err := ParseWith(source, "https://e.example/", Options{OnlyOptions: true}); err == nil {
 			p.Details()
+			p.Knowledge()
 		}
-		if took := time.Since(start); took > 5*time.Second {
+		if took := time.Since(start); took > limit {
 			t.Errorf("%s took %v", name, took)
 		}
 	}
@@ -253,5 +418,6 @@ func FuzzDetails(f *testing.F) {
 		if _, err := json.Marshal(p.Details()); err != nil {
 			t.Fatal(err)
 		}
+		p.Knowledge()
 	})
 }

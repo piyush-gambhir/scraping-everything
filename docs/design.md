@@ -214,6 +214,12 @@ answers how the page is written. So it merges and leaves out nothing, white spac
 its hash of the shape of the body does not go into `content_hash`. It runs in the same worker, under the same limits, only when it is asked for.
 An ordinary page takes a few milliseconds.
 
+What `mistakes`, `asks` and `access` say is about any page of anybody. They hold counts and texts, and no scores: how much a missing label
+matters is for the caller to say. `mistakes` and `asks` are guesses. `access` counts
+hidden elements too, and does not know every way to name one. `Page.Knowledge` writes the page as plain text for a knowledge base. It is only in the Go package, because
+`markdown` is the better answer for most, and leaves out more that visitors do not see. The names of WebMCP tools follow its draft of December 2026. Its
+form attributes are not in that draft: they are described apart from it, and Chrome and Edge try them out.
+
 `download`, `htmlpage` and `weburl` are public because a program may need one of them without robots.txt, browsers and models. `download` uses
 the guard of `internal/netguard` and follows no redirects, so a caller decides about each step. `Refuse` can only take addresses away. It
 sends the headers that it is given and no others, in their order. A caller that parses pages of strangers in its own process must be able to

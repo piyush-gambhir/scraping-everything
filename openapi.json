@@ -522,6 +522,10 @@
                     "pixel": {
                       "type": "boolean",
                       "description": "At most one pixel high or wide, as counters of visitors are"
+                    },
+                    "old_format": {
+                      "type": "boolean",
+                      "description": "A JPEG or PNG, and the page offers no AVIF or WebP instead"
                     }
                   },
                   "required": [
@@ -529,7 +533,8 @@
                     "has_size",
                     "decorative",
                     "hidden",
-                    "pixel"
+                    "pixel",
+                    "old_format"
                   ],
                   "additionalProperties": false
                 }
@@ -612,6 +617,10 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "asks": {
+                            "type": "string",
+                            "description": "What it seems to ask for, by its type or by English words beside it: email, phone, website, message, name of a person, consent, one_time_code, or private for passwords and the numbers of cards, accounts and identity documents"
                           }
                         },
                         "required": [
@@ -746,6 +755,92 @@
                 ],
                 "additionalProperties": false
               },
+              "mistakes": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "template_token for a name that a template should have filled in, placeholder_copy, truncated_description, or broken_cell for a table cell with only a comma"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Texts that nobody meant to publish. A guess: hidden text counts too, and {{ name }} with spaces is not found"
+              },
+              "access": {
+                "type": "object",
+                "properties": {
+                  "unnamed_fields": {
+                    "type": "integer",
+                    "description": "Inputs, selects and textareas without a label. A placeholder is none"
+                  },
+                  "unnamed_buttons": {
+                    "type": "integer",
+                    "description": "Buttons without a text, label or image description"
+                  },
+                  "unnamed_links": {
+                    "type": "integer"
+                  },
+                  "wrong_states": {
+                    "type": "integer",
+                    "description": "Buttons that call themselves selected or invalid, which a plain button cannot be"
+                  },
+                  "clickable_boxes": {
+                    "type": "integer",
+                    "description": "div and span elements that do something when clicked, but do not say so with a role and tabindex"
+                  },
+                  "tools": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "usable": {
+                          "type": "boolean",
+                          "description": "It has a description, and a name that WebMCP allows and no form before it has"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "description",
+                        "usable"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "The forms that the page offers to assistants, by the WebMCP attributes toolname and tooldescription"
+                  }
+                },
+                "description": "What an assistant in a browser, or a person with a screen reader, cannot make out. Hidden elements count too. The title of a field and the aria-label of a drawing in a button or link do not count as a name",
+                "required": [
+                  "unnamed_fields",
+                  "unnamed_buttons",
+                  "unnamed_links",
+                  "wrong_states",
+                  "clickable_boxes",
+                  "tools"
+                ],
+                "additionalProperties": false
+              },
               "incomplete": {
                 "type": [
                   "null",
@@ -754,7 +849,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "The lists that hold only a part, because the page has more than we look at"
+                "description": "The lists that hold only a part, because the page has more than we look at. asks means that only the first 1,000 fields say what they ask for"
               }
             },
             "description": "Facts about the HTML as it is written. What is in frames is not in it",
@@ -768,7 +863,9 @@
               "prices",
               "files",
               "shape",
-              "scripts"
+              "scripts",
+              "mistakes",
+              "access"
             ],
             "additionalProperties": false
           },
@@ -1494,6 +1591,10 @@
                     "pixel": {
                       "type": "boolean",
                       "description": "At most one pixel high or wide, as counters of visitors are"
+                    },
+                    "old_format": {
+                      "type": "boolean",
+                      "description": "A JPEG or PNG, and the page offers no AVIF or WebP instead"
                     }
                   },
                   "required": [
@@ -1501,7 +1602,8 @@
                     "has_size",
                     "decorative",
                     "hidden",
-                    "pixel"
+                    "pixel",
+                    "old_format"
                   ],
                   "additionalProperties": false
                 }
@@ -1584,6 +1686,10 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "asks": {
+                            "type": "string",
+                            "description": "What it seems to ask for, by its type or by English words beside it: email, phone, website, message, name of a person, consent, one_time_code, or private for passwords and the numbers of cards, accounts and identity documents"
                           }
                         },
                         "required": [
@@ -1718,6 +1824,92 @@
                 ],
                 "additionalProperties": false
               },
+              "mistakes": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "template_token for a name that a template should have filled in, placeholder_copy, truncated_description, or broken_cell for a table cell with only a comma"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Texts that nobody meant to publish. A guess: hidden text counts too, and {{ name }} with spaces is not found"
+              },
+              "access": {
+                "type": "object",
+                "properties": {
+                  "unnamed_fields": {
+                    "type": "integer",
+                    "description": "Inputs, selects and textareas without a label. A placeholder is none"
+                  },
+                  "unnamed_buttons": {
+                    "type": "integer",
+                    "description": "Buttons without a text, label or image description"
+                  },
+                  "unnamed_links": {
+                    "type": "integer"
+                  },
+                  "wrong_states": {
+                    "type": "integer",
+                    "description": "Buttons that call themselves selected or invalid, which a plain button cannot be"
+                  },
+                  "clickable_boxes": {
+                    "type": "integer",
+                    "description": "div and span elements that do something when clicked, but do not say so with a role and tabindex"
+                  },
+                  "tools": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "usable": {
+                          "type": "boolean",
+                          "description": "It has a description, and a name that WebMCP allows and no form before it has"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "description",
+                        "usable"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "The forms that the page offers to assistants, by the WebMCP attributes toolname and tooldescription"
+                  }
+                },
+                "description": "What an assistant in a browser, or a person with a screen reader, cannot make out. Hidden elements count too. The title of a field and the aria-label of a drawing in a button or link do not count as a name",
+                "required": [
+                  "unnamed_fields",
+                  "unnamed_buttons",
+                  "unnamed_links",
+                  "wrong_states",
+                  "clickable_boxes",
+                  "tools"
+                ],
+                "additionalProperties": false
+              },
               "incomplete": {
                 "type": [
                   "null",
@@ -1726,7 +1918,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "The lists that hold only a part, because the page has more than we look at"
+                "description": "The lists that hold only a part, because the page has more than we look at. asks means that only the first 1,000 fields say what they ask for"
               }
             },
             "description": "Facts about the HTML as it is written. What is in frames is not in it",
@@ -1740,7 +1932,9 @@
               "prices",
               "files",
               "shape",
-              "scripts"
+              "scripts",
+              "mistakes",
+              "access"
             ],
             "additionalProperties": false
           },
@@ -2486,6 +2680,10 @@
                         "pixel": {
                           "type": "boolean",
                           "description": "At most one pixel high or wide, as counters of visitors are"
+                        },
+                        "old_format": {
+                          "type": "boolean",
+                          "description": "A JPEG or PNG, and the page offers no AVIF or WebP instead"
                         }
                       },
                       "required": [
@@ -2493,7 +2691,8 @@
                         "has_size",
                         "decorative",
                         "hidden",
-                        "pixel"
+                        "pixel",
+                        "old_format"
                       ],
                       "additionalProperties": false
                     }
@@ -2576,6 +2775,10 @@
                                   ],
                                   "additionalProperties": false
                                 }
+                              },
+                              "asks": {
+                                "type": "string",
+                                "description": "What it seems to ask for, by its type or by English words beside it: email, phone, website, message, name of a person, consent, one_time_code, or private for passwords and the numbers of cards, accounts and identity documents"
                               }
                             },
                             "required": [
@@ -2710,6 +2913,92 @@
                     ],
                     "additionalProperties": false
                   },
+                  "mistakes": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "description": "template_token for a name that a template should have filled in, placeholder_copy, truncated_description, or broken_cell for a table cell with only a comma"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Texts that nobody meant to publish. A guess: hidden text counts too, and {{ name }} with spaces is not found"
+                  },
+                  "access": {
+                    "type": "object",
+                    "properties": {
+                      "unnamed_fields": {
+                        "type": "integer",
+                        "description": "Inputs, selects and textareas without a label. A placeholder is none"
+                      },
+                      "unnamed_buttons": {
+                        "type": "integer",
+                        "description": "Buttons without a text, label or image description"
+                      },
+                      "unnamed_links": {
+                        "type": "integer"
+                      },
+                      "wrong_states": {
+                        "type": "integer",
+                        "description": "Buttons that call themselves selected or invalid, which a plain button cannot be"
+                      },
+                      "clickable_boxes": {
+                        "type": "integer",
+                        "description": "div and span elements that do something when clicked, but do not say so with a role and tabindex"
+                      },
+                      "tools": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "usable": {
+                              "type": "boolean",
+                              "description": "It has a description, and a name that WebMCP allows and no form before it has"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "description",
+                            "usable"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "The forms that the page offers to assistants, by the WebMCP attributes toolname and tooldescription"
+                      }
+                    },
+                    "description": "What an assistant in a browser, or a person with a screen reader, cannot make out. Hidden elements count too. The title of a field and the aria-label of a drawing in a button or link do not count as a name",
+                    "required": [
+                      "unnamed_fields",
+                      "unnamed_buttons",
+                      "unnamed_links",
+                      "wrong_states",
+                      "clickable_boxes",
+                      "tools"
+                    ],
+                    "additionalProperties": false
+                  },
                   "incomplete": {
                     "type": [
                       "null",
@@ -2718,7 +3007,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "The lists that hold only a part, because the page has more than we look at"
+                    "description": "The lists that hold only a part, because the page has more than we look at. asks means that only the first 1,000 fields say what they ask for"
                   }
                 },
                 "description": "Facts about the HTML as it is written. What is in frames is not in it",
@@ -2732,7 +3021,9 @@
                   "prices",
                   "files",
                   "shape",
-                  "scripts"
+                  "scripts",
+                  "mistakes",
+                  "access"
                 ],
                 "additionalProperties": false
               },
@@ -3679,6 +3970,10 @@
                     "pixel": {
                       "type": "boolean",
                       "description": "At most one pixel high or wide, as counters of visitors are"
+                    },
+                    "old_format": {
+                      "type": "boolean",
+                      "description": "A JPEG or PNG, and the page offers no AVIF or WebP instead"
                     }
                   },
                   "required": [
@@ -3686,7 +3981,8 @@
                     "has_size",
                     "decorative",
                     "hidden",
-                    "pixel"
+                    "pixel",
+                    "old_format"
                   ],
                   "additionalProperties": false
                 }
@@ -3769,6 +4065,10 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "asks": {
+                            "type": "string",
+                            "description": "What it seems to ask for, by its type or by English words beside it: email, phone, website, message, name of a person, consent, one_time_code, or private for passwords and the numbers of cards, accounts and identity documents"
                           }
                         },
                         "required": [
@@ -3903,6 +4203,92 @@
                 ],
                 "additionalProperties": false
               },
+              "mistakes": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "template_token for a name that a template should have filled in, placeholder_copy, truncated_description, or broken_cell for a table cell with only a comma"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Texts that nobody meant to publish. A guess: hidden text counts too, and {{ name }} with spaces is not found"
+              },
+              "access": {
+                "type": "object",
+                "properties": {
+                  "unnamed_fields": {
+                    "type": "integer",
+                    "description": "Inputs, selects and textareas without a label. A placeholder is none"
+                  },
+                  "unnamed_buttons": {
+                    "type": "integer",
+                    "description": "Buttons without a text, label or image description"
+                  },
+                  "unnamed_links": {
+                    "type": "integer"
+                  },
+                  "wrong_states": {
+                    "type": "integer",
+                    "description": "Buttons that call themselves selected or invalid, which a plain button cannot be"
+                  },
+                  "clickable_boxes": {
+                    "type": "integer",
+                    "description": "div and span elements that do something when clicked, but do not say so with a role and tabindex"
+                  },
+                  "tools": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "usable": {
+                          "type": "boolean",
+                          "description": "It has a description, and a name that WebMCP allows and no form before it has"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "description",
+                        "usable"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "The forms that the page offers to assistants, by the WebMCP attributes toolname and tooldescription"
+                  }
+                },
+                "description": "What an assistant in a browser, or a person with a screen reader, cannot make out. Hidden elements count too. The title of a field and the aria-label of a drawing in a button or link do not count as a name",
+                "required": [
+                  "unnamed_fields",
+                  "unnamed_buttons",
+                  "unnamed_links",
+                  "wrong_states",
+                  "clickable_boxes",
+                  "tools"
+                ],
+                "additionalProperties": false
+              },
               "incomplete": {
                 "type": [
                   "null",
@@ -3911,7 +4297,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "The lists that hold only a part, because the page has more than we look at"
+                "description": "The lists that hold only a part, because the page has more than we look at. asks means that only the first 1,000 fields say what they ask for"
               }
             },
             "description": "Facts about the HTML as it is written. What is in frames is not in it",
@@ -3925,7 +4311,9 @@
               "prices",
               "files",
               "shape",
-              "scripts"
+              "scripts",
+              "mistakes",
+              "access"
             ],
             "additionalProperties": false
           },
