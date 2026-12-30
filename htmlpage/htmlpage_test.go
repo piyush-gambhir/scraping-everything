@@ -281,6 +281,25 @@ func TestKnowledge(t *testing.T) {
 	}
 }
 
+// TestNestedHeadings reads a long text in many headings that are in each other once, and not once for each.
+func TestNestedHeadings(t *testing.T) {
+	for name, inner := range map[string]string{"text": strings.Repeat("a b ", 1_250_000), "space": strings.Repeat(" ", 5_000_000), "elements": strings.Repeat("<img>", 800_000)} {
+		p := parse(t, strings.Repeat("<h2><div>", 240)+inner+"<h3>End é</h3>")
+		start := time.Now()
+		got := p.Knowledge()
+		if took := time.Since(start); took > 2*time.Second {
+			t.Errorf("%s took %v", name, took)
+		}
+		want := "## End é"
+		if name == "text" {
+			want = strings.TrimSpace(inner) + "\n### End é"
+		}
+		if got != want {
+			t.Errorf("%s: got %q", name, got[max(0, len(got)-40):])
+		}
+	}
+}
+
 func TestOldFormat(t *testing.T) {
 	for source, want := range map[string]string{
 		"<img src=a.JPG?w=1>": "a.JPG?w=1 old", "<img src=a.webp>": "a.webp", "<img src=a.jpg srcset='a.avif 2x'>": "a.jpg",

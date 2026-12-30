@@ -17,14 +17,44 @@ type knowledge struct {
 	b strings.Builder
 	// tables holds what replaces a table, or "" if it stays.
 	tables map[*html.Node]string
+	// text is all that is read, on one line, and headings holds where the text of each heading starts and ends in it.
+	// Headings can be in each other, so reading each by itself would read the same text hundreds of times.
+	text     squasher
+	headings map[*html.Node][2]int
+}
+
+func (k *knowledge) read(n *html.Node) {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.TextNode {
+			k.text.write(c.Data)
+		} else if c.Type == html.ElementNode && !notKnowledge(c) {
+			start := k.text.Len()
+			k.read(c)
+			if headingLevel(c) != "" {
+				k.headings[c] = [2]int{start, k.text.Len()}
+			}
+		}
+	}
+}
+
+func headingLevel(n *html.Node) string {
+	switch n.Data {
+	case "h2":
+		return "## "
+	case "h3", "summary", "dt":
+		return "### "
+	}
+	return ""
 }
 
 // Knowledge writes the page for a program that answers questions from it: line by line, with headings marked as in
 // Markdown, and in a simple table the name of its column before each value. Menus, page headers and footers, forms, cookie
 // notices and what the HTML hides are left out, and so is what stands outside the main element or the only article.
 func (p *Page) Knowledge() string {
-	k := &knowledge{tables: map[*html.Node]string{}}
+	k := &knowledge{tables: map[*html.Node]string{}, headings: map[*html.Node][2]int{}}
 	k.b.Grow(len(p.source) / 8)
+	k.text.Grow(len(p.source) / 8)
+	k.read(p.root)
 	var main, article *html.Node
 	articles := 0
 	var look func(*html.Node)
@@ -117,16 +147,12 @@ func hides(style string) bool {
 
 // heading is what replaces a heading, or "" if n is none or a very long one.
 func (k *knowledge) heading(n *html.Node) string {
-	level := "### "
-	switch n.Data {
-	case "h2":
-		level = "## "
-	case "h3", "summary", "dt":
-	default:
+	at, ok := k.headings[n]
+	if !ok || at[1]-at[0] > 3*knowledgeHeading+1 { // no character takes more than three bytes for each of its units
 		return ""
 	}
-	if text := SquashedText(n, notKnowledge); text != "" && utf16Length(text) <= knowledgeHeading {
-		return "\n" + level + text + "\n"
+	if text := strings.TrimPrefix(k.text.String()[at[0]:at[1]], " "); text != "" && utf16Length(text) <= knowledgeHeading {
+		return "\n" + headingLevel(n) + text + "\n"
 	}
 	return ""
 }
