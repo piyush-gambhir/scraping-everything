@@ -52,6 +52,27 @@ The first run is [before](results/score-2026-12-28.md) the work on frames, compo
   from those, so nobody knows what was missed.
 - One day is one day. Five shops on Shopify answered "too many requests" to their first visitor.
 
+## The run of 31 December 2026
+
+This is about pages that came back without a part of them and did not say so. The [run](results/score-2026-12-31.md) has the older program (v0.3.0) on the same visit.
+
+| `auto` | Text before | after | Links before | after | Below 90% before | after, of them without a warning | False success before | after | Browser used before | after | Median s | 90% s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 151 pages to tune on | 90.3% | 93.2% | 93.5% | 95.1% | 26 | 17, 13 | 3 | 3 | 30 | 54 | 1.2 to 2.3 | 4.4 to 8.7 |
+| 74 kept aside | 92.1% | 93.9% | 92.5% | 93.9% | 12 | 9, 9 | 4 | 3 | 21 | 30 | 1.2 to 1.5 | 5.0 to 9.2 |
+
+On the pages to tune on, one site asked only the older program for proof of a person. Without that page and other failures, the text went from 92.0% to 94.1%, and on those kept
+aside from 92.1% to 93.9%. A page took 0.68 seconds of processor time instead of 0.29, and 1.58 in Chromium with `"render": "always"`, which has 97 to 98% of the text.
+
+- **[Empty places](../docs/design.md#empty-places) opened a browser** on 30 pages more that both programs could read. 15 of them had at least 2 points more text then, and one had less.
+- **One thing was taken out after the run.** When Blood Browser showed no more than the plain read, Chromium had a look too. That was so on 19 pages and brought nothing, so the times and
+  the processor time above are higher than they are now: by about 0.13 seconds of processor time a page.
+- **The warning `may_need_browser`** says little when `auto` gives it: those 10 pages had 98% of their text. With `render: never` it says more. The 83 plain reads with it had 82%
+  of the text, and the 73 without it 93%.
+- **What is still missed** has no sign in the HTML, comes by a clock, or is in a frame that we may not read. One page in Blood Browser (bsky.app) lacked most of its text because its site
+  did not send the data, and it said so. Another (a salon on Wix) lacked a frame and did not.
+- [Why pages lacked something](results/missing-2026-12-31.md), sorted by cause.
+
 Each full run asks 225 pages for six to eight reads. Do it when there is something to compare.
 
 # Load test: what a read costs
@@ -67,7 +88,7 @@ docker run --rm --init --network none --shm-size 1g --user 0 --cap-add SYS_PTRAC
   sh -c 'go build -o /tmp/scrape ./cmd/scrape && chmod 755 /tmp/scrape && go run ./bench/load -scrape /tmp/scrape'
 ```
 
-The [results](results/load-2026-12-29.md) of 29 December 2026 compare before and after.
+The [results](results/load-2026-12-29.md) of 29 December 2026 compare before and after, and so do [those of 31 December](results/load-2026-12-31.md).
 
 - `-engines` also takes `batch` and `crawl`, which read all plain pages with one request, and `pdf`.
 - `-parts` also shows the processor time of the program, its page workers and each process of the browser.
