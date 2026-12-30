@@ -79,6 +79,8 @@ type Answer struct {
 	// Shell is true when the page is likely to show more in a browser.
 	Shell     bool
 	EmptyRoot bool
+	// Gaps are the empty places of a plain page that a script may fill, and Frames the pages in it that only a browser gets.
+	Gaps, Frames int
 	// Missing is what the job says must be on the page, and is not.
 	Missing []string
 	// Characters is the length of the text that a reader sees.
@@ -154,6 +156,9 @@ func do(job *Job, source string) (answer *Answer) {
 		Characters: utf8.RuneCountInString(shape.Text), Hidden: shape.Hidden, Links: shape.Links, Images: shape.Images,
 		Cut:     p.Truncated,
 		Missing: p.Lacks(job.Contains, job.Has),
+	}
+	if job.Mark == "" {
+		answer.Gaps, answer.Frames = shape.Gaps.Sure+shape.Gaps.Maybe, shape.Frames
 	}
 	if answer.Refusal != nil {
 		return answer

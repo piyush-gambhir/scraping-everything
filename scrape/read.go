@@ -58,6 +58,8 @@ type reading struct {
 	// waits does not hold on to them.
 	asked map[string]egress.Route
 	delay time.Duration // what the page's own robots.txt asks for
+	// had is how much text the plain read had, if a browser may bring more.
+	had int
 	// refused is set when the direct read was turned away because of our address.
 	refused bool
 }
@@ -105,6 +107,8 @@ type document struct {
 	stuck       bool      // its scripts had to be stopped
 	// partial is true when something is missing or uncertain that may be there the next time.
 	partial bool
+	// compared is true for a plain read that was better than what a browser brought.
+	compared bool
 	// missing is what the caller expects and the document lacks.
 	missing []string
 	// unchanged is true when the site says that the caller knows this version. Then there is no source.
@@ -526,6 +530,9 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 			return keepShell(doc, fault.New(fault.BrowserUnavailable, "the page needs a browser and none is installed"))
 		}
 		plain = doc
+		if doc.html && doc.answer.Frames == 0 {
+			r.had = doc.answer.Characters
+		}
 	}
 	if len(rungs) == 0 {
 		return nil, fault.New(fault.BrowserUnavailable, "no browser is installed")
@@ -533,9 +540,10 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 
 	best := plain
 	var last error
-	partial := false
+	partial, opened := false, false
 	for i, engine := range rungs {
 		doc, err := r.try(ctx, engine, route, i < len(rungs)-1)
+		opened = opened || err == nil
 		if err != nil {
 			last = err
 			if !worthAnotherBrowser(err) || ctx.Err() != nil {
@@ -552,6 +560,7 @@ func (r *reading) climb(ctx context.Context, route egress.Route) (*document, err
 		}
 	}
 	if best == plain && plain != nil {
+		plain.compared = opened
 		plain.partial = plain.partial || partial || last != nil // a browser may bring more the next time
 	}
 	switch {
@@ -773,7 +782,7 @@ func (r *reading) open(ctx context.Context, engine Engine, route egress.Route) (
 	}
 	resp, size, err := r.s.browsers.Read(ctx, browser.Request{
 		Engine: installed, URL: r.url, Caller: r.who, Route: route, Headers: r.req.Headers, MaxBytes: r.req.MaxBytes,
-		WaitFor: r.req.WaitFor, Scroll: r.req.Scroll, NoFrames: !r.req.Frames, Screenshot: r.req.wants(Screenshot),
+		Had: r.had, WaitFor: r.req.WaitFor, Scroll: r.req.Scroll, NoFrames: !r.req.Frames, Screenshot: r.req.wants(Screenshot),
 		OnNavigate: func(ctx context.Context, to *url.URL) error { return r.follow(ctx, to, route) },
 		OnFrame:    func(ctx context.Context, to *url.URL) error { return r.frame(ctx, to, route) },
 	})
@@ -921,6 +930,10 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	out.StructuredData, out.Forms, out.Tables, out.Selectors = c.StructuredData, c.Forms, c.Tables, c.Selectors
 	out.Details = c.Details
 	out.Warnings = append(append(out.Warnings, d.answer.Warnings...), d.warnings...)
+	if d.engine == HTTP && d.html && !d.compared && (d.shell() || d.answer.Gaps > 0) {
+		out.Warnings = append(out.Warnings, Warning{Code: page.MayNeedBrowser, Count: d.answer.Gaps,
+			Message: "no browser has opened the page, and its HTML looks as if scripts bring more of it. Use render: always to be sure"})
+	}
 	if out.Metadata = c.Metadata; out.Metadata != nil {
 		out.Metadata.NoIndex = out.Metadata.NoIndex || r.noIndex(d)
 	}

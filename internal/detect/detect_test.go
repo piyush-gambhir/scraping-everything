@@ -78,6 +78,8 @@ func TestShell(t *testing.T) {
 		"many scripts, much text":     {strings.Repeat(script, 20) + links + long, false},
 		"grey boxes":                  {script + links + long + strings.Repeat(`<div class="ProductSkeleton_box"></div>`, 5), true},
 		"one grey box":                {script + links + long + `<div class="skeleton"></div>`, false},
+		"an empty place for results":  {strings.Repeat(script, 3) + links + long + `<div id="results"></div>`, true},
+		"the same without scripts":    {links + long + `<div id="results"></div>`, false},
 		"boxes that have been filled": {script + links + long + strings.Repeat(`<div class="skeleton">Lamp</div>`, 5), false},
 	} {
 		if got := Shell(shape(t, tc.source)); got != tc.want {

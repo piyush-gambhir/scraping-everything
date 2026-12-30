@@ -33,7 +33,7 @@ func Shell(s page.Shape) bool {
 		// Hardly anything but links, a page that hides itself, boxes that wait for something, or a page made of
 		// components, which can keep their text where only a browser finds it.
 		return true
-	case length < 1300 && s.Scripts >= 20:
+	case length < 1300 && s.Scripts >= 20, s.Gaps.Sure > 0 && s.Scripts >= 3:
 		return true
 	case length < 600 && s.Links < 5 && (needsScripts.MatchString(s.NoScript) || needsScripts.MatchString(s.Text)):
 		return true

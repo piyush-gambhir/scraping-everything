@@ -53,12 +53,32 @@ robots.txt matcher, which follows RFC 9309: `%2F` in a path is not `/`, and `%26
 3. If the page is a scripted shell or only sends the reader on with a meta refresh (another address, and less than 300 characters), open it in a browser:
    Blood Browser if it is turned on, else Chromium. A shell has scripts, and very little text with few or no
    links, or a frame that a reader may see, or less than 1300 characters for 20 scripts or more, or less than 500 characters besides links and menus, or little text while it hides more than twice as much, or at least five
-   empty boxes ("skeletons", "placeholders") that keep the place of what a script will bring, or at least 15 kinds of elements of the site's own (`<shop-card>`), because their text can be in shadow roots. A short page without scripts and frames is never a shell. A page that lacks something in `expect` goes to a browser too.
+   empty boxes ("skeletons", "placeholders") that keep the place of what a script will bring, or at least 15 kinds of elements of the site's own (`<shop-card>`), because their text can be in shadow roots, or
+   an [empty place](#empty-places) that a script probably fills. A short page without scripts and frames is never a shell. A page that lacks something in `expect` goes to a browser too.
 4. If Blood Browser fails, crashes, times out or its page lacks something in `expect`, open it in Chromium. The same if
    there are still less than 200 characters and few links. A page that is just short does not need a second browser.
 5. With `proxy: auto` and a proxy configured, retry through it only when the direct read was refused
    by address (403, 429, connection reset) or when `country` is set. `robots_disallowed`, 404, 401 and
    CAPTCHA pages never trigger a proxy.
+
+### Empty places
+
+Every page has boxes with nothing in them: for lines, menus that are closed, or things that show up later. Some are where a script puts a part of the page.
+These count, if the page has three scripts or more:
+
+- a box whose id names a part of a page, such as `results`, `product-list`, `reviews` or `site-header`, or says `mount`, `app` or `root`;
+- a `header`, `footer`, `nav` or `main`, if no other one on the page holds anything, and not in a part that does;
+- one with 20 elements or more in it and no word, one that keeps 100 pixels or more free, and one that says `aria-busy`;
+- lists and tables, if there are three.
+
+Those that are hidden, or whose name says that they are for something else, such as a cart, an advert or a dialog, do not. A box with something to look at is not empty.
+One with 10 elements or more is only worth a warning. Nothing here names a site. On 30 December 2026, the rules were made on 213 pages of which no other rule caught 137. They open 38 of
+those in a browser, which have 65% of what the plain reads lacked. A page can lack a part and have no such place, and nobody can tell then.
+
+If the page looks unfinished, or has such a place, and the answer comes from the plain read, it has the warning `may_need_browser`. That is so with `render: never`, and
+when there is no browser. It is not when a browser has brought less.
+
+### What servers send
 
 A file whose type is missing or makes no sense is what its first bytes say. One that calls itself a text, and
 begins like an archive or another binary file, is `unsupported_content`. One that begins like a PDF is read as a [PDF](#pdf-files).
@@ -113,13 +133,15 @@ solving or stealth. A site that says no gets `blocked`.
 ## When a page in a browser is done
 
 There is no sign for it, so we look every 200 ms. A page is done when it has loaded, no request is running and its text and
-links have stayed the same for 600 ms, and 200 ms more for every 2 seconds that it has taken so far, up to 1.6 seconds. With hardly any text it is 2 seconds. A clock or a text that types itself does not
+links have stayed the same for 600 ms, and 200 ms more for every 2 seconds that it has taken so far, up to 1.6 seconds. With hardly any text it is 2 seconds, and so it is
+while the page shows no more than the plain read that sent us to the browser. A clock or a text that types itself does not
 count as a change, and neither do requests for what we do not download. A request that stays open for more than 1.5 seconds is not waited for. A
 page that never stops asking for something is done when that has changed nothing for three times as long. After 15 seconds, or three quarters
 of the time that is left, we take the page as it is. No page keeps a browser for longer than 20 seconds, or 30 with `wait_for` or `scroll`,
 whatever `timeout_ms` says, because others wait for it. If a script keeps the page from answering for 5 seconds, also one in a frame, we stop
 all scripts and take what is there. If the page was cut short like that, or had asked for data more than 1.5 seconds before and not got it, the
-result has the warning `page_unfinished`. Nobody can know what a page will do later by a clock of its own. Blood Browser does not let us, and stops such a script by itself after some seconds.
+result has the warning `page_unfinished`. So it has if its own site refused data because it was busy (429 or 5xx) or broke off, and if that happened to any script or data
+and the page shows no more than the plain read. Nobody can know what a page will do later by a clock of its own. Blood Browser does not let us, and stops such a script by itself after some seconds.
 
 When the page has loaded, we go to its end once, and then make the window as high as the page, up to 20,000 pixels and twice at most. So parts
 that load or fade in when a reader comes by do that at once. This brings one more round of an endless list, not all of it: `scroll` goes
@@ -429,7 +451,8 @@ Retry-After. Those answer `{"error": {code, message, retryable}}` with one of `i
 | --- | --- |
 | `main_content_fallback` | No part of the page is clearly the main one, so the content is all of it without menus, footers and notices |
 | `hidden_text_removed` | The page holds text that visitors do not see. `count` is how many parts were left out |
-| `page_unfinished` | The page in the browser was still loading when we took it: it waited for data, or our time for it was up |
+| `page_unfinished` | The page in the browser was still loading when we took it: it waited for data or did not get it, or our time for it was up |
+| `may_need_browser` | No browser has opened the page, and it looks as if scripts bring more of it. `count` is how many [empty places](#empty-places) it has, if that is why |
 | `frames_left_out` | Frames of other sites are missing, because their robots.txt does not allow them, there were too many, or their turn did not come. `count` is how many |
 | `hidden_text_unchecked` | The browser could not work out what visitors do not see, so the content may hold such text |
 | `pages_without_text` | Some pages of a PDF are only pictures. `count` is how many |

@@ -27,16 +27,16 @@ func TestSaysWhatDidNotCome(t *testing.T) {
 	}
 	n.Serve(t, "other.example", http.HandlerFunc(fail))
 	pages := map[string]struct {
-		source     string
-		had        int
-		warn, lost bool
+		source string
+		had    int
+		warn   bool
 	}{
-		"busy":    {`<script>fetch('/busy')</script>`, 0, true, true},
-		"dropped": {`<script>fetch('/dropped').catch(() => {})</script>`, 0, true, true},
-		"gone":    {`<script>fetch('/gone')</script>`, 0, false, false},
+		"busy":    {`<script>fetch('/busy')</script>`, 0, true},
+		"dropped": {`<script>fetch('/dropped').catch(() => {})</script>`, 0, true},
+		"gone":    {`<script>fetch('/gone')</script>`, 0, false},
 		// What others do not deliver only counts if the page shows nothing new.
-		"script": {`<script src="http://other.example/busy"></script>`, 300, true, true},
-		"advert": {`<script src="http://other.example/busy"></script>`, 0, false, false},
+		"script": {`<script src="http://other.example/busy"></script>`, 300, true},
+		"advert": {`<script src="http://other.example/busy"></script>`, 0, false},
 	}
 	for name, page := range pages {
 		n.Serve(t, name+".example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -56,8 +56,8 @@ func TestSaysWhatDidNotCome(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if warned(resp) != page.warn || resp.Partial != page.warn || resp.Lost != page.lost {
-				t.Errorf("%s: %+v, partial %v, lost %v", name, resp.Warnings, resp.Partial, resp.Lost)
+			if warned(resp) != page.warn || resp.Partial != page.warn {
+				t.Errorf("%s: %+v, partial %v", name, resp.Warnings, resp.Partial)
 			}
 		}
 	})

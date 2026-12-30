@@ -145,7 +145,9 @@ export interface PageError {
  *
  * - `main_content_fallback`: no part of the page is clearly the main one, so the content is all of it without menus.
  * - `hidden_text_removed`: the page holds text that visitors do not see, which was left out. `count` says how many parts.
- * - `page_unfinished`: the page was still loading when it was taken, so something may be missing.
+ * - `page_unfinished`: the page was still loading when it was taken, or did not get its data, so something may be missing.
+ * - `may_need_browser`: no browser has opened the page, and it looks as if scripts bring more of it. `count` says how many
+ *   empty places it has.
  * - `frames_left_out`: frames of other sites are missing, because we may not read them. `count` says how many.
  * - `hidden_text_unchecked`: the browser could not work out what visitors do not see, so the content may hold such text.
  * - `pages_without_text`: some pages of a PDF are only pictures. `count` says how many.
@@ -156,6 +158,7 @@ export interface Warning {
     | "hidden_text_removed"
     | "hidden_text_unchecked"
     | "page_unfinished"
+    | "may_need_browser"
     | "frames_left_out"
     | "pages_without_text";
   message: string;

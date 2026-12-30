@@ -84,8 +84,6 @@ type Response struct {
 	Partial bool
 	// Stuck is true when the page's scripts had to be stopped.
 	Stuck bool
-	// Lost is true when scripts or data of the page did not come, and may the next time.
-	Lost bool
 }
 
 // Read opens a page, waits until it stops changing and returns it. bytes is what the page
@@ -1036,7 +1034,7 @@ func (t *tab) take() (*Response, error) {
 	if err != nil || (at.Scheme != "http" && at.Scheme != "https") {
 		return nil, fault.New(fault.BrowserFailed, "the browser ended up on something that is not a web page")
 	}
-	resp := &Response{URL: at, Stuck: t.stuck, Lost: lost}
+	resp := &Response{URL: at, Stuck: t.stuck}
 	ctx, cancel := context.WithTimeout(t.ctx, framesTime)
 	defer cancel()
 	t.fillFrames(ctx, d, t.session, t.targetID, 0)

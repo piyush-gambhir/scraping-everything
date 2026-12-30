@@ -548,6 +548,36 @@ func TestBrowserLadder(t *testing.T) {
 const priced = words + words + words + `<p>Price: <span class="price"></span></p>
 	<script>setTimeout(() => { document.querySelector(".price").textContent = "€12.50" }, 300)</script>`
 
+// TestSaysThatABrowserMayBringMore reads pages with empty places without a browser.
+func TestSaysThatABrowserMayBringMore(t *testing.T) {
+	n := testnet.New(t)
+	long := `<main>` + strings.Repeat(words, 4) + `</main>` + strings.Repeat(`<script>1</script>`, 3)
+	pages := map[string]struct {
+		source string
+		count  int
+	}{
+		"results": {long + `<div id="results"></div>`, 1},
+		"boxes":   {long + `<div>` + strings.Repeat("<div></div>", 12) + `</div>`, 1},
+		"shell":   {strings.Repeat(`<a href="/x">Bread and cakes</a> `, 20) + `<script>1</script>`, 0},
+		"whole":   {long, -1},
+	}
+	for name, page := range pages {
+		n.Serve(t, name+".example", testnet.Page("%s", page.source))
+	}
+	s := newScraper(t, n, Config{})
+	for name, page := range pages {
+		for _, render := range []Mode{Never, Auto} {
+			req := NewRequest("http://" + name + ".example/")
+			req.Render = render
+			r := get(t, s, req)
+			at := slices.IndexFunc(r.Warnings, func(w Warning) bool { return w.Code == "may_need_browser" })
+			if !r.OK || r.ContentHash == "" && render == Never || (at >= 0) != (page.count >= 0) || at >= 0 && r.Warnings[at].Count != page.count {
+				t.Errorf("%s, %s: %+v, %+v", name, render, r.Warnings, r.Error)
+			}
+		}
+	}
+}
+
 func TestExpect(t *testing.T) {
 	c := withBrowsers(t)
 	n := testnet.New(t)
