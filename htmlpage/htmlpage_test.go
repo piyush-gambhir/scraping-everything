@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/net/html"
 )
@@ -211,6 +212,23 @@ func TestLimits(t *testing.T) {
 	}
 	if d := p.Details(); len(d.Prices) != maxAmounts || d.Shape.Reason != "input_byte_limit" || !slices.Contains(d.Incomplete, "prices") {
 		t.Errorf("%d prices, %+v, %v", len(d.Prices), d.Shape, d.Incomplete)
+	}
+}
+
+// TestTimeIsBounded has pages that make a careless search start over again and again.
+func TestTimeIsBounded(t *testing.T) {
+	for name, source := range map[string]string{
+		"one case of a letter": strings.Repeat("F", 3_000_000), "fonts": strings.Repeat("font-family:", 250_000), "font faces": strings.Repeat("@font-face{", 200_000),
+		"selects": strings.Repeat("<select>", 200_000), "links": strings.Repeat("<a href=/x>y</a>", 100_000), "capitals": strings.Repeat("$1 USD US$ ", 200_000),
+	} {
+		start := time.Now()
+		Fonts(source)
+		if p, err := ParseWith(source, "https://e.example/", Options{OnlyOptions: true}); err == nil {
+			p.Details()
+		}
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("%s took %v", name, took)
+		}
 	}
 }
 

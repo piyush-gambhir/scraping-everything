@@ -62,7 +62,7 @@ func Fonts(source string) []string {
 			return at
 		})
 		if after == 0 {
-			return at
+			return end // whatever starts before the end has none, either
 		}
 		add(last)
 		return after
@@ -105,28 +105,32 @@ func spaces(s string) int {
 
 // each finds a text in any case. found gets the place after it, and returns where to go on.
 func each(s, text string, found func(at int) int) {
-	first := text[0]
-	other := first
-	if first >= 'a' && first <= 'z' {
-		other -= 0x20
+	low, high := text[0], text[0]
+	if low >= 'a' && low <= 'z' {
+		high -= 0x20
 	}
-	for i := 0; i+len(text) <= len(s); {
-		next := strings.IndexByte(s[i:], first)
-		if other != first {
-			if n := strings.IndexByte(s[i:min(len(s), i+max(next, 0))], other); next >= 0 && n >= 0 {
-				next = n
-			} else if next < 0 {
-				next = strings.IndexByte(s[i:], other)
-			}
+	// after is the next place of c from i on. A place that is still ahead is not looked for again, because a page
+	// can hold many of one letter and none of the other.
+	after := func(known, i int, c byte) int {
+		if known >= i {
+			return known
 		}
-		if next < 0 || i+next+len(text) > len(s) {
+		if n := strings.IndexByte(s[i:], c); n >= 0 {
+			return i + n
+		}
+		return len(s)
+	}
+	nextLow, nextHigh := -1, -1
+	for i := 0; i+len(text) <= len(s); {
+		nextLow, nextHigh = after(nextLow, i, low), after(nextHigh, i, high)
+		if i = min(nextLow, nextHigh); i+len(text) > len(s) {
 			return
 		}
-		if i += next; strings.EqualFold(s[i:i+len(text)], text) {
+		if strings.EqualFold(s[i:i+len(text)], text) {
 			i = found(i + len(text))
-			continue
+		} else {
+			i++
 		}
-		i++
 	}
 }
 
