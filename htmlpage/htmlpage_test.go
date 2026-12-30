@@ -383,6 +383,10 @@ func TestAccess(t *testing.T) {
 
 // TestTimeIsBounded has pages that make a careless search start over again and again.
 func TestTimeIsBounded(t *testing.T) {
+	limit := 5 * time.Second
+	if withRaceDetector {
+		limit *= 4 // it slows everything down about ten times
+	}
 	for name, source := range map[string]string{
 		"one case of a letter": strings.Repeat("F", 3_000_000), "fonts": strings.Repeat("font-family:", 250_000), "font faces": strings.Repeat("@font-face{", 200_000),
 		"body tags": "<body" + attributes(20_000) + ">" + strings.Repeat("<body x>", 100_000), "attributes of a drawing": "<svg" + attributes(200_000) + ">",
@@ -397,7 +401,7 @@ func TestTimeIsBounded(t *testing.T) {
 			p.Details()
 			p.Knowledge()
 		}
-		if took := time.Since(start); took > 5*time.Second {
+		if took := time.Since(start); took > limit {
 			t.Errorf("%s took %v", name, took)
 		}
 	}
