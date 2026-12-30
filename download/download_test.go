@@ -177,3 +177,21 @@ func TestOldServer(t *testing.T) {
 		t.Error(r, err)
 	}
 }
+
+// TestSlowConnect has a server that takes longer to answer than one of several addresses may.
+func TestSlowConnect(t *testing.T) {
+	n := testnet.New(t)
+	raw(t, n, "slow.example", "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+	c := client(n)
+	c.Dial = func(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
+		select {
+		case <-time.After(5500 * time.Millisecond):
+			return n.Guard.Dial(ctx, addr)
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	if r, err := c.Do(t.Context(), download.Request{URL: "http://slow.example/", MaxBytes: 10}); err != nil || string(r.Body) != "ok" {
+		t.Error(r, err)
+	}
+}

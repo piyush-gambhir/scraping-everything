@@ -115,7 +115,7 @@ func Code(err error) string {
 }
 
 func (c *Client) guard() *netguard.Guard {
-	return &netguard.Guard{AnyPort: c.AnyPort, Refuse: c.Refuse, Resolver: c.Resolver, Dial: c.Dial}
+	return &netguard.Guard{AnyPort: c.AnyPort, Patient: true, Refuse: c.Refuse, Resolver: c.Resolver, Dial: c.Dial}
 }
 
 // Allowed reports whether an address may be reached.

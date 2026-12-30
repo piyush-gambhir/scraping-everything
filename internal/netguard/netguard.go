@@ -16,7 +16,7 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 )
 
-// dialTimeout bounds one address of several, so that a dead one leaves time for the next.
+// dialTimeout bounds one address, so that a dead one leaves time for the next, or for https.
 const dialTimeout = 5 * time.Second
 
 // maxURL is the longest address. Most servers take no more, and every rule of a robots.txt has to be
@@ -36,6 +36,9 @@ type Guard struct {
 	AnyPort bool
 	// Refuse may refuse an address that is allowed otherwise. It cannot allow any.
 	Refuse func(netip.Addr) bool
+	// Patient gives the only address of a name the whole time of the read to connect, and not five seconds. It is for a
+	// caller that has no other place to try.
+	Patient bool
 	// AllowPrivate also allows loopback and private networks. It is for local development.
 	AllowPrivate bool
 	// Resolver is net.DefaultResolver when nil.
@@ -288,7 +291,7 @@ func (g *Guard) race(ctx context.Context, addrs []netip.AddrPort) (net.Conn, err
 			started++
 			next.Reset(headStart)
 			go func() {
-				conn, err := g.dial(ctx, addr, len(addrs) == 1)
+				conn, err := g.dial(ctx, addr, g.Patient && len(addrs) == 1)
 				select {
 				case results <- result{conn, err}:
 				case <-ctx.Done():
@@ -311,8 +314,8 @@ func (g *Guard) race(ctx context.Context, addrs []netip.AddrPort) (net.Conn, err
 	return nil, last
 }
 
-func (g *Guard) dial(ctx context.Context, addr netip.AddrPort, only bool) (net.Conn, error) {
-	if !only {
+func (g *Guard) dial(ctx context.Context, addr netip.AddrPort, patient bool) (net.Conn, error) {
+	if !patient {
 		limited, cancel := context.WithTimeout(ctx, dialTimeout)
 		defer cancel()
 		ctx = limited
