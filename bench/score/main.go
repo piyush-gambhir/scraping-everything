@@ -379,6 +379,8 @@ func (s *server) read(ctx context.Context, address, engine string) *read {
 	raw, _ := json.Marshal(req)
 	// The zero value of an option means its default, and false is a zero value.
 	raw = bytes.Replace(raw, []byte("{"), []byte(`{"main_content":false,`), 1)
+	// An older program refuses options that it does not know. This is the default of the newer one.
+	raw = bytes.Replace(raw, []byte(`"fill_gaps":true,`), nil, 1)
 	post, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+s.address+"/v1/scrape", bytes.NewReader(raw))
 	post.Header.Set("Content-Type", "application/json")
 	resp, err := s.way.RoundTrip(post)
