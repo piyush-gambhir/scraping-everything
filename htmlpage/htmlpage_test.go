@@ -315,6 +315,28 @@ func TestPurpose(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", field, got, want)
 		}
 	}
+	for _, name := range []string{
+		"Card number", "Credit card number", "credit_card_number", "cardNumber", "cardnumber", "Card no.", "CVV2", "Card verification code", "Expiry date",
+		"Social security number", "Bank account number", "Account number", "Sort code", "IBAN", "iban_number", "Date of birth", "birthday", "Tax ID",
+		"National ID", "ID number", "Driver's license", "Driver’s licence number", "Driving licence", "Passport number", "passport_no", "PAN number", "Aadhaar number",
+	} {
+		for _, field := range []string{`<input name="` + name + `">`, `<label>` + name + ` <input></label>`, `<input type=tel placeholder="` + name + `">`} {
+			if got := parse(t, "<form>"+field).Forms()[0].Fields[0].Purpose(); got != AskPrivate {
+				t.Errorf("%s: got %q", field, got)
+			}
+		}
+	}
+	for field, want := range map[string]Ask{
+		"<input autocomplete=cc-number>": AskPrivate, "<input type=tel autocomplete='section-a cc-csc'>": AskPrivate, "<input autocomplete=bday>": AskPrivate,
+		"<input type=date name=dob>": AskPrivate, "<input name=socialSecurityNumber>": AskPrivate, "<input type=date name=arrival>": "", "<input autocomplete=cc-name>": AskName, "<input autocomplete=given-name>": AskName,
+		"<input autocomplete=country-name>": "", "<input autocomplete=email name=x>": AskEmail,
+		"<input placeholder=000000 autocomplete=off>": AskCode, "<input placeholder='One-time password'>": AskCode,
+		"<input name=business_card>": "", "<input name=postcard_text>": "", "<input name=pincode>": "", "<input name=identity>": "", "<input name=account>": "",
+	} {
+		if got := parse(t, "<form>"+field).Forms()[0].Fields[0].Purpose(); got != want {
+			t.Errorf("%s: got %q, want %q", field, got, want)
+		}
+	}
 	if Ask("size").In("size") {
 		t.Error("nobody knows what that is")
 	}

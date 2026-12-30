@@ -39,7 +39,15 @@ var (
 		AskName:  regexp.MustCompile(`(?i)\b(?:company|business|org|school|city|state|product)\b`),
 	}
 	codePlaceholder = regexp.MustCompile(`(?i)^[x0*_-]{4,8}$`)
-	capital         = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+	// privateWords is for words that are apart, in lower case and without apostrophes. Those of the browser's autocomplete
+	// are in it too, such as cc-number.
+	privateWords = regexp.MustCompile(`\b(?:(?:credit|debit|bank|payment|atm) ?card|card ?(?:number|no|num|code|expiry|expiration|security|verification)|` +
+		`cc ?(?:number|num|no|csc|cvc|cvv|exp)|cvv2?|cvc2?|csc|expiry date|expiration date|` +
+		`bank ?account|account ?(?:number|no)|sort ?code|routing ?(?:number|no)|iban|` +
+		`ssn|social ?(?:security|insurance)|national ?insurance|national ?(?:id|identity|identification)|identity ?(?:card|number|document)|id ?(?:card|number)|` +
+		`aadhaa?r|pan ?(?:card|number|no)|permanent account number|tax ?(?:id|identification|number|payer)|taxpayer|passport|(?:drivers?|driving) ?licen[cs]e|` +
+		`date ?of ?birth|birth ?da(?:te|y)|dob|bday|pass ?word|passwd|secret ?key|pin ?number)\b`)
+	capital = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 )
 
 // In reports whether the words beside a field say that it asks for this. The words are English, and those of a name in the
@@ -68,39 +76,59 @@ func (f *Field) IsCode() bool {
 // maxWords is how much of each text beside a field is looked at to tell what it asks for.
 const maxWords = 200
 
-// Purpose guesses what a field asks for, from its type or else from the words beside it. It is empty if they do not say.
+// Purpose guesses what a field asks for, from its type or else from the words beside it: its name, id, label, placeholder and
+// autocomplete. It is empty if they do not say.
 func (f *Field) Purpose() Ask {
 	switch f.Type {
 	case "email":
 		return AskEmail
-	case "tel":
-		return AskPhone
 	case "url":
 		return AskWebsite
 	case "password":
 		return AskPrivate
 	case "textarea":
 		return AskMessage
-	case "text", "number", "checkbox":
+	case "text", "number", "checkbox", "tel", "date":
 	default:
 		return ""
 	}
-	short := *f
-	for _, s := range []*string{&short.Name, &short.ID, &short.Label, &short.Placeholder} {
-		*s = (*s)[:ahead(*s, 0, maxWords)]
+	short := func(s string) string { return s[:ahead(s, 0, maxWords)] }
+	name := capital.ReplaceAllString(short(f.Name)+" "+short(f.ID), "${1}_$2")
+	label, placeholder := short(f.Label), short(f.Placeholder)
+	autocomplete := strings.ToLower(short(Trim(value(f.Node, "autocomplete"))))
+	switch autocomplete {
+	case "on", "off", "country-name":
+		autocomplete = ""
 	}
-	name := capital.ReplaceAllString(short.Name+" "+short.ID, "${1}_$2")
-	words := strings.Join([]string{name, strings.NewReplacer("_", " ", "-", " ").Replace(name), short.Label, short.Placeholder}, " ")
+	apart := strings.NewReplacer("_", " ", "-", " ")
+	words := strings.Join([]string{name, apart.Replace(name), label, placeholder, autocomplete, apart.Replace(autocomplete)}, " ")
 	if f.Type == "checkbox" {
 		if AskConsent.In(words) {
 			return AskConsent
 		}
 		return ""
 	}
-	if short.IsCode() {
-		return AskCode
+	if f.Type != "date" {
+		// The code of a card is no code from a message, though some pages call it a verification code.
+		if AskCode.In(words) && !strings.Contains(strings.ToLower(words), "card") {
+			return AskCode
+		}
+		most := f.MaxLength()
+		if codePlaceholder.MatchString(placeholder) || most >= 4 && most <= 8 && f.Name == "" && f.ID == "" && label == "" {
+			return AskCode
+		}
 	}
-	for _, ask := range []Ask{AskPrivate, AskEmail, AskPhone, AskWebsite, AskMessage, AskName} {
+	plain := strings.NewReplacer("_", " ", "-", " ", "'", "", "’", "").Replace(strings.ToLower(words))
+	if AskPrivate.In(words) || privateWords.MatchString(strings.Join(Fields(plain), " ")) {
+		return AskPrivate
+	}
+	switch f.Type {
+	case "tel":
+		return AskPhone
+	case "date":
+		return ""
+	}
+	for _, ask := range []Ask{AskEmail, AskPhone, AskWebsite, AskMessage, AskName} {
 		if ask.In(words) {
 			return ask
 		}
