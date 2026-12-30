@@ -277,7 +277,8 @@ This is the most important part of the program.
   The proxy's own address is operator configuration and may be private.
 - Limits: bytes, decompressed bytes, redirects, total time, concurrent reads, per-host pace. In a browser, a
   page may send and receive 60 MB, with every address, header and body in both directions.
-- Limits on the work one page can cause: 1,000,000 nodes, 512 levels, and its text times its depth. A table
+- Limits on the work one page can cause: 1,000,000 nodes, 512 levels, and its text times its depth. A page has one body
+  tag; one with so many, and so many attributes on them, that the parser would take seconds is refused. A table
   cell covers at most 100 columns and rows, a form label is cut at 1000 characters, and microdata stops at 5 MB.
   Links may repeat 20 MB of the page's own address.
 - A page over them is cut in half until it fits, and marked `truncated`. If less than 1 MB would be left, or only

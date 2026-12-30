@@ -16,6 +16,7 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/markup"
 	"github.com/piyush-gambhir/scraping-everything/weburl"
 )
 
@@ -67,7 +68,7 @@ func ParseWith(source, address string, options Options) (*Page, error) {
 		return nil, fault.New(fault.InvalidURL, "the address of the page cannot be read")
 	}
 	tags := strings.Count(source, "<")
-	if tags > maxTags || tags*(1+openFormatting(source)) > maxCopies*8 {
+	if tags > maxTags || tags*(1+openFormatting(source)) > maxCopies*8 || markup.ManyMerges(source) {
 		return nil, ErrTooMuch
 	}
 	parsed := plainDoctype(source)
@@ -142,15 +143,20 @@ func (p *Page) collect(n *html.Node, inert bool) {
 
 // oneValueEach merges href and xlink:href, which scripts see under one name.
 func oneValueEach(n *html.Node) {
-	for i := 0; i < len(n.Attr); i++ {
-		for j := i + 1; j < len(n.Attr); j++ {
-			if n.Attr[i].Key == n.Attr[j].Key {
-				n.Attr[i].Val = n.Attr[j].Val
-				n.Attr = slices.Delete(n.Attr, j, j+1)
-				j--
-			}
-		}
+	if len(n.Attr) < 2 {
+		return
 	}
+	places := make(map[string]int, len(n.Attr))
+	kept := n.Attr[:0]
+	for _, a := range n.Attr {
+		if i, ok := places[a.Key]; ok {
+			kept[i].Val = a.Val
+			continue
+		}
+		places[a.Key] = len(kept)
+		kept = append(kept, a)
+	}
+	n.Attr = kept
 }
 
 func (p *Page) strip(n *html.Node) {

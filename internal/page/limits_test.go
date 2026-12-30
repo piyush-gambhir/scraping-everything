@@ -215,3 +215,18 @@ func TestLongAddresses(t *testing.T) {
 		}
 	}
 }
+
+// TestManyBodyTags has a page that makes the parser add the attributes of one body tag after the other to the first.
+func TestManyBodyTags(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("<body")
+	for i := range 20_000 {
+		fmt.Fprintf(&b, " a%d", i)
+	}
+	source := b.String() + ">" + strings.Repeat("<body x>", 60_000)
+	at, _ := url.Parse("https://site.example/")
+	start := time.Now()
+	if _, err := Parse(source, at); err != errTooMuch || time.Since(start) > 3*time.Second {
+		t.Errorf("%v after %v", err, time.Since(start))
+	}
+}

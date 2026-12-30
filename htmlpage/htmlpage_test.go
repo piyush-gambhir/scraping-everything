@@ -2,6 +2,7 @@ package htmlpage
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -215,10 +216,19 @@ func TestLimits(t *testing.T) {
 	}
 }
 
+func attributes(n int) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, " a%d", i)
+	}
+	return b.String()
+}
+
 // TestTimeIsBounded has pages that make a careless search start over again and again.
 func TestTimeIsBounded(t *testing.T) {
 	for name, source := range map[string]string{
 		"one case of a letter": strings.Repeat("F", 3_000_000), "fonts": strings.Repeat("font-family:", 250_000), "font faces": strings.Repeat("@font-face{", 200_000),
+		"body tags": "<body" + attributes(20_000) + ">" + strings.Repeat("<body x>", 100_000), "attributes of a drawing": "<svg" + attributes(200_000) + ">",
 		"selects": strings.Repeat("<select>", 200_000), "links": strings.Repeat("<a href=/x>y</a>", 100_000), "capitals": strings.Repeat("$1 USD US$ ", 200_000),
 	} {
 		start := time.Now()
