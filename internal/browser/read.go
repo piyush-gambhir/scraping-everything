@@ -57,6 +57,9 @@ type Request struct {
 	Screenshot bool
 	// NoFrames leaves out what is in frames. They are only loaded for a screenshot.
 	NoFrames bool
+	// Had is how much text a plain read of this page had, if that looked unfinished. While the browser shows no more, it has
+	// more patience.
+	Had int
 	// OnNavigate may refuse an address that the page goes on to, by returning an error.
 	OnNavigate func(ctx context.Context, to *url.URL) error
 	// OnFrame is the same for the address of a frame of another site. It may wait for that site's turn.
@@ -81,6 +84,8 @@ type Response struct {
 	Partial bool
 	// Stuck is true when the page's scripts had to be stopped.
 	Stuck bool
+	// Lost is true when scripts or data of the page did not come, and may the next time.
+	Lost bool
 }
 
 // Read opens a page, waits until it stops changing and returns it. bytes is what the page
@@ -134,6 +139,8 @@ type tab struct {
 	mark                         page.Mark
 	// stuck is true when the page's scripts had to be stopped, and cut when it did not come to rest in time.
 	stuck, cut bool
+	// shown is how much text the page had when it came to rest.
+	shown int
 
 	mu sync.Mutex
 	// world is a place in the page for our own scripts, which the page's scripts cannot reach.
@@ -151,6 +158,8 @@ type tab struct {
 	owners    owners
 	asked     asked
 	changed   time.Time // when a request last started or ended
+	// lost counts the scripts and data that did not come, and lostOwn the data of the page's own site among them.
+	lost, lostOwn int
 }
 
 // asking is a request that has no answer yet.
@@ -158,6 +167,8 @@ type asking struct {
 	since time.Time
 	frame string // for a document request in a child frame
 	data  bool   // that can change what the page says
+	page  bool   // for the page itself, and not in a frame
+	own   bool   // data of the page's own site
 }
 
 // longRequest is how long a request may stay open before nobody waits for it any more.
@@ -340,6 +351,8 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 		if u, err := url.Parse(e.Request.URL); err == nil && t.wants(u, e.Type) && e.Type != "Image" && e.Type != "Font" {
 			t.changed = time.Now()
 			r := asking{since: t.changed, data: slices.Contains([]string{"XHR", "Fetch", "Script", "Document"}, e.Type)}
+			r.page = session == t.session && (e.FrameID == t.targetID || e.FrameID == "")
+			r.own = (e.Type == "XHR" || e.Type == "Fetch") && page.SameSite(t.at, u)
 			if e.Type == "Document" && e.FrameID != t.targetID {
 				r.frame = e.FrameID
 				delete(t.asked.failed, e.FrameID)
@@ -356,16 +369,32 @@ func (t *tab) event(session, method string, params json.RawMessage) {
 				}
 				t.asked.failed[r.frame] = true
 			}
+			if method == "Network.loadingFailed" && again {
+				t.lose(r)
+			}
 			delete(t.loading, id)
 			t.changed = time.Now()
 		}
 	case "Network.responseReceived":
 		if e.Type != "Document" || e.FrameID != t.targetID {
+			if e.Response.Status == http.StatusTooManyRequests || e.Response.Status >= 500 {
+				t.lose(t.loading[id])
+			}
 			return
 		}
 		t.status, t.mime, t.header = e.Response.Status, e.Response.MimeType, http.Header{}
 		for name, value := range e.Response.Headers {
 			t.header.Set(name, value)
+		}
+	}
+}
+
+// lose counts a request that did not bring what the page had asked for.
+func (t *tab) lose(r asking) {
+	if r.data && r.page && r.frame == "" {
+		t.lost++
+		if r.own {
+			t.lostOwn++
 		}
 	}
 }
@@ -749,12 +778,12 @@ func (t *tab) settle() error {
 				}
 				steady = 0
 			}
-			if last.Text < 200 {
+			if last.Text < 200 || t.nothingNew(last.Text) {
 				// It is probably still working.
-				enough = 10
+				enough = max(enough, 10)
 			}
 			if t.stuck || last.Ready == "complete" && calm && steady >= enough || restless && steady >= 3*enough || waited > limit {
-				t.cut = waited > limit
+				t.cut, t.shown = waited > limit, last.Text
 				return nil
 			}
 		}
@@ -763,6 +792,9 @@ func (t *tab) settle() error {
 		}
 	}
 }
+
+// nothingNew reports whether the page shows no more than the plain read had.
+func (t *tab) nothingNew(length int) bool { return t.request.Had > 0 && length*10 <= t.request.Had*11 }
 
 // stretch makes the window as high as the page, so that everything that waits for a reader to come by
 // loads and fades in at once. First it goes to the end, because some pages only listen to that.
@@ -988,7 +1020,10 @@ func (t *tab) snapshot(ctx context.Context, session, frame string) (*document, e
 }
 
 func (t *tab) take() (*Response, error) {
-	unfinished := t.cut || t.waitsForData()
+	t.mu.Lock()
+	lost := t.lostOwn > 0 || t.lost > 0 && t.nothingNew(t.shown)
+	t.mu.Unlock()
+	unfinished := t.cut || t.waitsForData() || lost
 	var d *document
 	err := t.unstuck(copyTime, func(ctx context.Context) (err error) {
 		d, err = t.snapshot(ctx, t.session, t.targetID)
@@ -1001,12 +1036,12 @@ func (t *tab) take() (*Response, error) {
 	if err != nil || (at.Scheme != "http" && at.Scheme != "https") {
 		return nil, fault.New(fault.BrowserFailed, "the browser ended up on something that is not a web page")
 	}
-	resp := &Response{URL: at, Stuck: t.stuck}
+	resp := &Response{URL: at, Stuck: t.stuck, Lost: lost}
 	ctx, cancel := context.WithTimeout(t.ctx, framesTime)
 	defer cancel()
 	t.fillFrames(ctx, d, t.session, t.targetID, 0)
 	if unfinished || t.stuck {
-		resp.Warnings = append(resp.Warnings, page.Warning{Code: page.PageUnfinished, Message: "the page was still loading when it was taken, so something may be missing. Use wait_for or expect for what has to be there"})
+		resp.Warnings = append(resp.Warnings, page.Warning{Code: page.PageUnfinished, Message: "the page was still loading when it was taken, or did not get what it asked for, so something may be missing. Use wait_for or expect for what has to be there"})
 	}
 	if t.frames.out > 0 {
 		resp.Warnings = append(resp.Warnings, page.Warning{Code: page.FramesLeftOut, Message: "frames of other sites were left out, because their robots.txt does not allow them, there were too many, or their turn did not come in time", Count: t.frames.out})
