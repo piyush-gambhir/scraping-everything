@@ -93,8 +93,6 @@ func (r report) markdown() string {
 type collected struct {
 	text, links, prices, extra, seconds, size []float64
 	partial, wrong, missed, browser           int
-	// warned are the reads that say that something may be missing, and silent those below 90% that do not.
-	warned, silent int
 }
 
 // collect gathers the numbers of an engine. A page that should have been read and was not counts as nothing.
@@ -120,9 +118,6 @@ func collect(sites []*site, engine string) (c collected) {
 		if r.Outcome != "ok" {
 			continue
 		}
-		if len(r.Warned) > 0 {
-			c.warned++
-		}
 		c.seconds, c.size = append(c.seconds, float64(r.MS)/1000), append(c.size, float64(r.Bytes)/1e6)
 		if s.Kind == "gone" || r.Found == nil || s.Reference.Blocks < readable {
 			continue
@@ -133,18 +128,30 @@ func collect(sites []*site, engine string) (c collected) {
 		add(&c.extra, r.Extra)
 		if r.Text < 0.9 {
 			c.partial++
-			if len(r.Warned) == 0 {
-				c.silent++
-			}
 		}
 	}
 	return c
 }
 
+// warnings counts the reads that say that something may be missing, and those with less than 90% of the text that do not.
+func warnings(sites []*site, engine string) (warned, silent int) {
+	for _, s := range sites {
+		r := s.Reads[engine]
+		if len(r.Warned) > 0 && r.Outcome == "ok" && verdict(s, r) != "false failure" {
+			warned++
+		}
+		if len(r.Warned) == 0 && collect([]*site{s}, engine).partial > 0 {
+			silent++
+		}
+	}
+	return warned, silent
+}
+
 func summary(sites []*site, engine string) string {
 	c := collect(sites, engine)
+	warned, silent := warnings(sites, engine)
 	return fmt.Sprintf("%s | %s | %s | %d | %d | %d | %d | %d | %s | %d | %.1f | %.1f | %.2f", percent(c.text), percent(c.links), percent(c.prices),
-		c.partial, c.silent, c.warned, c.wrong, c.missed, percent(c.extra), c.browser, at(c.seconds, 0.5), at(c.seconds, 0.9), at(c.size, 0.5))
+		c.partial, silent, warned, c.wrong, c.missed, percent(c.extra), c.browser, at(c.seconds, 0.5), at(c.seconds, 0.9), at(c.size, 0.5))
 }
 
 func percent(v []float64) string {
