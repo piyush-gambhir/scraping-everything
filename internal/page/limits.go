@@ -12,6 +12,7 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/markup"
 )
 
 // A page of a few kilobytes can ask for gigabytes of work. These limits are far above what real
@@ -41,7 +42,7 @@ var errTooMuch = fault.New(fault.TooLarge, "the page has more parts, or deeper o
 // parseHTML is html.Parse for pages from strangers.
 func parseHTML(source string) (*html.Node, error) {
 	tags := strings.Count(source, "<")
-	if tags > 2*maxNodes {
+	if tags > 2*maxNodes || markup.ManyMerges(source) {
 		return nil, errTooMuch
 	}
 	safe := tags*(1+openFormatting(source)) <= 4*maxNodes

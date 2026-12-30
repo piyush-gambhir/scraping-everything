@@ -29,11 +29,12 @@ const (
 	StructuredData Format = "structured_data"
 	Forms          Format = "forms"
 	Tables         Format = "tables"
+	DetailsFormat  Format = "details"
 	Screenshot     Format = "screenshot"
 )
 
 // Formats lists every format.
-var Formats = []Format{Markdown, Text, HTML, RawHTML, Links, Images, MetadataFormat, StructuredData, Forms, Tables, Screenshot}
+var Formats = []Format{Markdown, Text, HTML, RawHTML, Links, Images, MetadataFormat, StructuredData, Forms, Tables, DetailsFormat, Screenshot}
 
 // Engine is a way to read a page.
 type Engine string

@@ -18,6 +18,9 @@ This file is the contract. The engine, TypeScript client and docs must agree wit
 
     cmd/scrape/            the program: fetch, extract, map, crawl, batch, serve, mcp, lambda, doctor
     scrape/                public Go package: Scraper, Request, Result, errors
+    download/              public Go package: one guarded question to one address, for programs that need no more
+    htmlpage/              public Go package: facts from HTML that the caller has, and the details format
+    weburl/                public Go package: addresses as browsers read them
     internal/netguard/     which addresses may be reached; guarded dialer
     internal/egress/       loopback proxy that every browser must use
     internal/fetch/        plain HTTP reads
@@ -204,6 +207,18 @@ That second is for turning the parser into machine code. The images hold the res
 and 50 MB. `scrape prepare-pdf` wrote it when the image was built. It belongs to root there, because what is in it runs. A program without that folder, or on a
 processor that it does not fit, makes it itself. It keeps none in a folder of its own, because a page that has broken into a browser could change it.
 
+## Details
+
+The `details` format is a second look at the same HTML, by `htmlpage`. The other formats answer what a reader learns from a page; this one
+answers how the page is written. So it merges and leaves out nothing, white space and addresses are those of JavaScript and the URL standard, and
+its hash of the shape of the body does not go into `content_hash`. It runs in the same worker, under the same limits, only when it is asked for.
+An ordinary page takes a few milliseconds.
+
+`download`, `htmlpage` and `weburl` are public because a program may need one of them without robots.txt, browsers and models. `download` uses
+the guard of `internal/netguard` and follows no redirects, so a caller decides about each step. `Refuse` can only take addresses away. It
+sends the headers that it is given and no others, in their order. A caller that parses pages of strangers in its own process must be able to
+end that process, because Go cannot stop the work.
+
 ## Main content
 
 A `main` element or a single `article` is the main part, unless it holds less than a fifth of the text outside
@@ -237,7 +252,7 @@ Runs of characters without a width and tag characters are taken out everywhere b
 text than it knows: white on white, behind a picture, for a moment only, or made to look like one of the cases above that stay. A model
 also gets the title, the description and the JSON-LD of the page, which visitors do not see. `structured_data` has the same JSON-LD, and
 both leave out the microdata in hidden parts, but not what a `meta` or `link` in a visible part says.
-`links`, `forms`, `tables`, `metadata`, `selectors` and `raw_html` say what the page holds, seen or not. And nothing stops someone who
+`links`, `forms`, `tables`, `metadata`, `details`, `selectors` and `raw_html` say what the page holds, seen or not. And nothing stops someone who
 writes instructions in plain sight. Treat every result as text from a stranger.
 
 `bench/content` scores the result by type of page on WCXB. go-trafilatura was compared with it once, on
@@ -262,7 +277,8 @@ This is the most important part of the program.
   The proxy's own address is operator configuration and may be private.
 - Limits: bytes, decompressed bytes, redirects, total time, concurrent reads, per-host pace. In a browser, a
   page may send and receive 60 MB, with every address, header and body in both directions.
-- Limits on the work one page can cause: 1,000,000 nodes, 512 levels, and its text times its depth. A table
+- Limits on the work one page can cause: 1,000,000 nodes, 512 levels, and its text times its depth. A page has one body
+  tag; one with so many, and so many attributes on them, that the parser would take seconds is refused. A table
   cell covers at most 100 columns and rows, a form label is cut at 1000 characters, and microdata stops at 5 MB.
   Links may repeat 20 MB of the page's own address.
 - A page over them is cut in half until it fits, and marked `truncated`. If less than 1 MB would be left, or only
@@ -315,7 +331,7 @@ images do. They pin its version with a SHA-256, and the program works without it
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `url` | required | Page address |
-| `formats` | `["markdown","metadata"]` | `markdown`, `text`, `html` (cleaned), `raw_html`, `links`, `images`, `metadata`, `structured_data`, `forms`, `tables`, `screenshot` |
+| `formats` | `["markdown","metadata"]` | `markdown`, `text`, `html` (cleaned), `raw_html`, `links`, `images`, `metadata`, `structured_data`, `forms`, `tables`, `details`, `screenshot` |
 | `main_content` | `true`, for extract `false` | Leave out menus, footers and cookie notices from `markdown`, `text` and `html` |
 | `frames` | `true` | `false` leaves what is in frames out of everything but `raw_html` and `screenshot`: [components and frames](#components-and-frames) |
 | `selectors` | none | Map of name to CSS selector; returns the matching texts |

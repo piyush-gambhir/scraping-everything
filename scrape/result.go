@@ -3,6 +3,7 @@ package scrape
 import (
 	"time"
 
+	"github.com/piyush-gambhir/scraping-everything/htmlpage"
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/page"
 )
@@ -23,6 +24,8 @@ type (
 	Form = page.Form
 	// Table is a data table.
 	Table = page.Table
+	// Details are the facts of a page that its text does not tell.
+	Details = htmlpage.Details
 	// Warning says that the content may not be what the caller expects.
 	Warning = page.Warning
 )
@@ -57,6 +60,7 @@ type Result struct {
 	StructuredData []any               `json:"structured_data,omitzero" jsonschema:"JSON-LD objects. Microdata is written the same way"`
 	Forms          []Form              `json:"forms,omitzero"`
 	Tables         []Table             `json:"tables,omitzero"`
+	Details        *Details            `json:"details,omitempty" jsonschema:"Facts about the HTML as it is written. What is in frames is not in it"`
 	Screenshot     *string             `json:"screenshot,omitempty" jsonschema:"PNG in base64"`
 	Selectors      map[string][]string `json:"selectors,omitempty" jsonschema:"The matching texts, by the names in the request"`
 

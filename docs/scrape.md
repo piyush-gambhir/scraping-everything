@@ -29,9 +29,28 @@ If the server has a token, add `-H "Authorization: Bearer $SCRAPE_TOKEN"`.
 | `structured_data` | Data the page publishes for search engines, without microdata in hidden parts |
 | `forms` | The forms and the fields a person would fill in |
 | `tables` | The data tables, as headers and rows |
+| `details` | Facts about the HTML as it is written: see [below](#look-at-the-html-itself) |
 | `screenshot` | A picture of the page: a PNG file in base64. This always needs a browser |
 
 `markdown`, `text` and `html` leave out menus, footers and cookie notices. Send `"main_content": false` to keep them. Text that visitors do not see is left out either way, but closed tabs and folded answers stay. `raw_html` has everything.
+
+## Look at the HTML itself
+
+`details` is for those who check pages rather than read them. It says what the HTML holds, with nothing merged or left out:
+
+| Field | What it tells you |
+| --- | --- |
+| `links` | Every link, also the same one twice, with its `href` as the page writes it, the whole `url`, its text and the words of `rel` |
+| `images` | Every picture, with `alt` as `null` if it is missing, and whether the HTML gives it a size, hides it, or calls it decorative |
+| `forms` | Every form with its button, and its fields with label, placeholder, choices and whether they are required or hidden |
+| `prices` | Amounts that something costs, with the sentence. Discounts, fees and old prices are left out. This is a guess from English words |
+| `canonical`, `languages` | What the head of the page says to search engines. Empty if the head is broken, because then they do not count |
+| `files`, `fonts`, `theme_color` | What the HTML loads and names. What a stylesheet or script loads later is not there |
+| `shape` | A hash of how the page is built, without its texts. It changes when the design does |
+| `scripts` | How many scripts run, how many links need one, and how much text there is without them. Hardly any text and many scripts mean that a plain read misses most of the page |
+| `incomplete` | Which of these lists hold only a part, because the page has too much |
+
+What is in frames is not in it. If a browser read the page, the HTML is what the scripts have made of it.
 
 ## Pick out exact parts
 
