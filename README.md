@@ -43,7 +43,7 @@ docker run --rm --security-opt seccomp=docker/seccomp.json scrape fetch https://
 
 | | |
 | --- | --- |
-| [Read a page](docs/scrape.md) | Eleven formats, CSS selectors, screenshots |
+| [Read a page](docs/scrape.md) | Twelve formats, CSS selectors, screenshots |
 | [Fill in a JSON Schema](docs/extract.md) | With Anthropic, OpenAI or a compatible service, using your key |
 | [Read many pages](docs/map-crawl-batch.md) | List a site, follow its links, or send a list |
 | [Stay out of your network](docs/network-safety.md) | Private and cloud metadata addresses are refused, in browsers too |

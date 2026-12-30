@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/piyush-gambhir/scraping-everything/htmlpage"
 	"github.com/piyush-gambhir/scraping-everything/internal/detect"
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 	"github.com/piyush-gambhir/scraping-everything/internal/page"
@@ -28,6 +30,7 @@ const (
 	StructuredData = "structured_data"
 	Forms          = "forms"
 	Tables         = "tables"
+	Details        = "details"
 )
 
 // maxStructuredData is how much of a page's structured data a model sees.
@@ -111,6 +114,7 @@ type Content struct {
 	StructuredData       []any
 	Forms                []page.Form
 	Tables               []page.Table
+	Details              *htmlpage.Details
 	Selectors            map[string][]string
 }
 
@@ -167,6 +171,17 @@ func do(job *Job, source string) (answer *Answer) {
 	}
 	if answer.Content, err = job.content(p, cleaned); err != nil {
 		return &Answer{Panic: err.Error()}
+	}
+	if slices.Contains(job.Formats, Details) {
+		// They are about the HTML as it is written, and not about the page that was put together from it.
+		if job.Mark != "" {
+			source = job.Mark.Clean(source)
+		}
+		written, err := htmlpage.Parse(source, job.URL.String())
+		if err != nil {
+			return &Answer{Refusal: fault.From(err, fault.Internal)}
+		}
+		answer.Content.Details = written.Details()
 	}
 	answer.Hash = job.hash(answer.Content, func() string { return cleaned().RoughText() })
 	if job.Follow {

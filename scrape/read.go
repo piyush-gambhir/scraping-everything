@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
+	"github.com/piyush-gambhir/scraping-everything/htmlpage"
 	"github.com/piyush-gambhir/scraping-everything/internal/browser"
 	"github.com/piyush-gambhir/scraping-everything/internal/detect"
 	"github.com/piyush-gambhir/scraping-everything/internal/egress"
@@ -918,6 +919,7 @@ func (r *reading) fill(ctx context.Context, d *document) error {
 	c := d.answer.Content
 	out.Markdown, out.Text, out.HTML, out.Links, out.Images = c.Markdown, c.Text, c.HTML, c.Links, c.Images
 	out.StructuredData, out.Forms, out.Tables, out.Selectors = c.StructuredData, c.Forms, c.Tables, c.Selectors
+	out.Details = c.Details
 	out.Warnings = append(append(out.Warnings, d.answer.Warnings...), d.warnings...)
 	if out.Metadata = c.Metadata; out.Metadata != nil {
 		out.Metadata.NoIndex = out.Metadata.NoIndex || r.noIndex(d)
@@ -974,6 +976,10 @@ func (r *reading) fillText(d *document) {
 			out.Forms = []Form{}
 		case Tables:
 			out.Tables = []Table{}
+		case DetailsFormat:
+			if empty, err := htmlpage.Parse("", out.FinalURL); err == nil {
+				out.Details = empty.Details()
+			}
 		}
 	}
 	if len(r.req.Selectors) > 0 {

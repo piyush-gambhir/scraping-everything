@@ -43,6 +43,7 @@ export interface FormatContent {
   structured_data: unknown[];
   forms: Form[];
   tables: Table[];
+  details: Details;
   /** PNG in base64. */
   screenshot: string;
 }
@@ -267,6 +268,81 @@ export interface Table {
   caption?: string;
   headers: string[];
   rows: string[][];
+}
+
+/** Facts about the HTML as it is written. What is in frames is not in it. */
+export interface Details {
+  /** What the relative addresses on the page are read against. */
+  base: string;
+  /** Missing if the head names none or more than one, or is broken. */
+  canonical?: string;
+  languages: {
+    hreflang: string;
+    /** As the page writes it. */
+    href: string;
+    url?: string;
+    /** The element as the page writes it. */
+    tag: string;
+    repeated_attributes: boolean;
+  }[];
+  theme_color?: string;
+  /** Those that the HTML names, not those in stylesheet files. */
+  fonts: string[];
+  /** Every one, also when the same address comes twice. */
+  links: {
+    /** As the page writes it. */
+    href: string;
+    /** Missing if no browser could open it. */
+    url?: string;
+    /** Empty if the link is hidden. */
+    text: string;
+    rel?: string[];
+  }[];
+  images: {
+    url?: string;
+    /** `null` if there is no alt attribute. Empty if the page says that the picture needs none. */
+    alt: string | null;
+    width?: number;
+    height?: number;
+    has_size: boolean;
+    decorative: boolean;
+    hidden: boolean;
+    pixel: boolean;
+  }[];
+  forms: {
+    name?: string;
+    action?: string;
+    method: string;
+    submit?: string;
+    fields: {
+      name?: string;
+      type: string;
+      label?: string;
+      placeholder?: string;
+      required: boolean;
+      hidden?: boolean;
+      options?: { text: string; value?: string }[];
+    }[];
+  }[];
+  /** A guess from English words near the amount. */
+  prices: {
+    amount: number;
+    currency: string;
+    kind: "exact" | "from" | "range";
+    sentence: string;
+  }[];
+  files: { kind: "script" | "style" | "font" | "image"; url: string }[];
+  shape: { hash?: string; elements: number; reason?: string };
+  scripts: {
+    elements: number;
+    scripts: number;
+    running: number;
+    links: number;
+    links_that_need_scripts: number;
+    characters: number;
+  };
+  /** The lists that hold only a part. */
+  incomplete?: ("languages" | "prices")[];
 }
 
 /** What the page says about itself. Dates are as the page writes them. */

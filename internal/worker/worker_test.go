@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
+	"github.com/piyush-gambhir/scraping-everything/internal/page"
 )
 
 // TestMain lets the test binary be a worker. Some pages make it misbehave, as a library might on a
@@ -254,6 +255,26 @@ func TestOtherPrograms(t *testing.T) {
 	}
 }
 
+// TestDetails reads the HTML as it is written, also when a browser has marked it.
+func TestDetails(t *testing.T) {
+	j := job(Links, Details)
+	for name, p := range map[string]*Pool{"in a process": newPool(t), "here": inProcess(t)} {
+		for mark, source := range map[page.Mark]string{
+			"":  `<p>text and more text<a href="a?b">A</a><a href="a?b">B</a>`,
+			"m": `<html><head></head><body><p m-hidden="all">text and more text</p><a href="a?b">A</a><a href="a?b">B</a></body></html>`,
+		} {
+			j.Mark = mark
+			a, err := p.Do(t.Context(), t, j, source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d := a.Content.Details; len(a.Content.Links) != 1 || d == nil || len(d.Links) != 2 || d.Links[1].Text != "B" || d.Links[0].Href != "a?b" || d.Shape.Elements != 4 {
+				t.Errorf("%s, %q: %+v", name, mark, d)
+			}
+		}
+	}
+}
+
 // TestAddressesKeepTheirBytes reads a page whose address is not in UTF-8.
 func TestAddressesKeepTheirBytes(t *testing.T) {
 	for raw, want := range map[string]string{
@@ -282,7 +303,7 @@ func TestAddressesKeepTheirBytes(t *testing.T) {
 
 func TestWeightCoversMemoryAndJSON(t *testing.T) {
 	many := func(n int, s string) string { return strings.Repeat(s, n) }
-	j := job(Markdown, Text, HTML, Links, Images, Metadata, StructuredData, Forms, Tables)
+	j := job(Markdown, Text, HTML, Links, Images, Metadata, StructuredData, Forms, Tables, Details)
 	j.Selectors = map[string]string{"all": "*"}
 	for name, source := range map[string]string{
 		"empty cells":        "<table><tr><th>a" + many(200, "<tr>"+many(200, "<td>")) + "</table>",

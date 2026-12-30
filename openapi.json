@@ -371,6 +371,407 @@
               "additionalProperties": false
             }
           },
+          "details": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "base": {
+                "type": "string",
+                "description": "What the relative addresses on the page are read against"
+              },
+              "canonical": {
+                "type": "string",
+                "description": "The address that the head names as the real one. Missing if there is none or more than one, or the head is broken"
+              },
+              "languages": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "hreflang": {
+                      "type": "string"
+                    },
+                    "href": {
+                      "type": "string",
+                      "description": "The address as the page writes it"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "tag": {
+                      "type": "string",
+                      "description": "The element as the page writes it"
+                    },
+                    "repeated_attributes": {
+                      "type": "boolean",
+                      "description": "An attribute is written twice, and only the first counts"
+                    }
+                  },
+                  "required": [
+                    "hreflang",
+                    "href",
+                    "tag",
+                    "repeated_attributes"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The other languages of the page, as its head lists them"
+              },
+              "theme_color": {
+                "type": "string",
+                "description": "As the page writes it"
+              },
+              "fonts": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The fonts that the HTML names. Those in stylesheet files are not in it"
+              },
+              "links": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "href": {
+                      "type": "string",
+                      "description": "The address as the page writes it"
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "The whole address, as a browser reads it. Missing if no browser could open it"
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "What a reader sees of it, or else its image description, aria-label or title. Empty if it is hidden"
+                    },
+                    "rel": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The words of its rel attribute, in lower case"
+                    }
+                  },
+                  "required": [
+                    "href",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "images": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "description": "The first of its addresses that can be read. Pictures in the page itself have none"
+                    },
+                    "alt": {
+                      "type": [
+                        "null",
+                        "string"
+                      ],
+                      "description": "Its description. null if there is no alt attribute, which is an error, and empty if the page says that it needs none"
+                    },
+                    "width": {
+                      "type": [
+                        "null",
+                        "number"
+                      ],
+                      "description": "From its attribute"
+                    },
+                    "height": {
+                      "type": [
+                        "null",
+                        "number"
+                      ],
+                      "description": "From its attribute"
+                    },
+                    "has_size": {
+                      "type": "boolean",
+                      "description": "The HTML says how much room it needs, so the page does not jump when it loads"
+                    },
+                    "decorative": {
+                      "type": "boolean",
+                      "description": "The page hides it from screen readers"
+                    },
+                    "hidden": {
+                      "type": "boolean",
+                      "description": "The HTML itself hides it"
+                    },
+                    "pixel": {
+                      "type": "boolean",
+                      "description": "At most one pixel high or wide, as counters of visitors are"
+                    }
+                  },
+                  "required": [
+                    "alt",
+                    "has_size",
+                    "decorative",
+                    "hidden",
+                    "pixel"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "forms": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Its aria-label, or else its name or id"
+                    },
+                    "action": {
+                      "type": "string",
+                      "description": "The whole address that it goes to. Missing if the page gives none"
+                    },
+                    "method": {
+                      "type": "string",
+                      "description": "get or post, or what else the page writes, in lower case"
+                    },
+                    "submit": {
+                      "type": "string",
+                      "description": "The text of its button"
+                    },
+                    "fields": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "description": "The type of an input, or else select or textarea"
+                          },
+                          "label": {
+                            "type": "string",
+                            "description": "What a person reads beside it, without a star or colon at the end"
+                          },
+                          "placeholder": {
+                            "type": "string"
+                          },
+                          "required": {
+                            "type": "boolean",
+                            "description": "By its attributes, or by a star in its label or placeholder"
+                          },
+                          "hidden": {
+                            "type": "boolean",
+                            "description": "The HTML itself hides it. Such a field is often a trap for robots"
+                          },
+                          "options": {
+                            "type": [
+                              "null",
+                              "array"
+                            ],
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "text": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": [
+                                    "null",
+                                    "string"
+                                  ],
+                                  "description": "Missing if the page gives none, and then it is the text"
+                                }
+                              },
+                              "required": [
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "required"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "method",
+                    "fields"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "prices": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "number"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "description": "Three letters. A dollar sign alone is USD, although other countries have dollars too"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "description": "exact, from for the lowest price, or range for one end of a range"
+                    },
+                    "sentence": {
+                      "type": "string",
+                      "description": "The sentence or line that says it"
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency",
+                    "kind",
+                    "sentence"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "What something costs, by English words near the amount"
+              },
+              "files": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "script, style, font or image"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "url"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The scripts, stylesheets, fonts and pictures that the HTML loads"
+              },
+              "shape": {
+                "type": "object",
+                "properties": {
+                  "hash": {
+                    "type": "string",
+                    "description": "The same for two pages whose bodies are built from the same elements in the same way. Missing if the page is too large for it, or has no body"
+                  },
+                  "elements": {
+                    "type": "integer",
+                    "description": "How many elements were counted"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Why there is no hash: input_byte_limit, element_limit, depth_limit, shape_byte_limit, body_unavailable or body_elements_unavailable"
+                  }
+                },
+                "required": [
+                  "elements"
+                ],
+                "additionalProperties": false
+              },
+              "scripts": {
+                "type": "object",
+                "properties": {
+                  "elements": {
+                    "type": "integer",
+                    "description": "All elements of the page"
+                  },
+                  "scripts": {
+                    "type": "integer",
+                    "description": "All script elements, also those that hold data"
+                  },
+                  "running": {
+                    "type": "integer",
+                    "description": "Those that a browser runs"
+                  },
+                  "links": {
+                    "type": "integer",
+                    "description": "All a elements"
+                  },
+                  "links_that_need_scripts": {
+                    "type": "integer",
+                    "description": "Links with a text that lead nowhere without a script"
+                  },
+                  "characters": {
+                    "type": "integer",
+                    "description": "How much text the body holds without scripts"
+                  }
+                },
+                "required": [
+                  "elements",
+                  "scripts",
+                  "running",
+                  "links",
+                  "links_that_need_scripts",
+                  "characters"
+                ],
+                "additionalProperties": false
+              },
+              "incomplete": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The lists that hold only a part, because the page has more than we look at"
+              }
+            },
+            "description": "Facts about the HTML as it is written. What is in frames is not in it",
+            "required": [
+              "base",
+              "languages",
+              "fonts",
+              "links",
+              "images",
+              "forms",
+              "prices",
+              "files",
+              "shape",
+              "scripts"
+            ],
+            "additionalProperties": false
+          },
           "screenshot": {
             "type": [
               "null",
@@ -941,6 +1342,407 @@
               ],
               "additionalProperties": false
             }
+          },
+          "details": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "base": {
+                "type": "string",
+                "description": "What the relative addresses on the page are read against"
+              },
+              "canonical": {
+                "type": "string",
+                "description": "The address that the head names as the real one. Missing if there is none or more than one, or the head is broken"
+              },
+              "languages": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "hreflang": {
+                      "type": "string"
+                    },
+                    "href": {
+                      "type": "string",
+                      "description": "The address as the page writes it"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "tag": {
+                      "type": "string",
+                      "description": "The element as the page writes it"
+                    },
+                    "repeated_attributes": {
+                      "type": "boolean",
+                      "description": "An attribute is written twice, and only the first counts"
+                    }
+                  },
+                  "required": [
+                    "hreflang",
+                    "href",
+                    "tag",
+                    "repeated_attributes"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The other languages of the page, as its head lists them"
+              },
+              "theme_color": {
+                "type": "string",
+                "description": "As the page writes it"
+              },
+              "fonts": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The fonts that the HTML names. Those in stylesheet files are not in it"
+              },
+              "links": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "href": {
+                      "type": "string",
+                      "description": "The address as the page writes it"
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "The whole address, as a browser reads it. Missing if no browser could open it"
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "What a reader sees of it, or else its image description, aria-label or title. Empty if it is hidden"
+                    },
+                    "rel": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The words of its rel attribute, in lower case"
+                    }
+                  },
+                  "required": [
+                    "href",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "images": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "description": "The first of its addresses that can be read. Pictures in the page itself have none"
+                    },
+                    "alt": {
+                      "type": [
+                        "null",
+                        "string"
+                      ],
+                      "description": "Its description. null if there is no alt attribute, which is an error, and empty if the page says that it needs none"
+                    },
+                    "width": {
+                      "type": [
+                        "null",
+                        "number"
+                      ],
+                      "description": "From its attribute"
+                    },
+                    "height": {
+                      "type": [
+                        "null",
+                        "number"
+                      ],
+                      "description": "From its attribute"
+                    },
+                    "has_size": {
+                      "type": "boolean",
+                      "description": "The HTML says how much room it needs, so the page does not jump when it loads"
+                    },
+                    "decorative": {
+                      "type": "boolean",
+                      "description": "The page hides it from screen readers"
+                    },
+                    "hidden": {
+                      "type": "boolean",
+                      "description": "The HTML itself hides it"
+                    },
+                    "pixel": {
+                      "type": "boolean",
+                      "description": "At most one pixel high or wide, as counters of visitors are"
+                    }
+                  },
+                  "required": [
+                    "alt",
+                    "has_size",
+                    "decorative",
+                    "hidden",
+                    "pixel"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "forms": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Its aria-label, or else its name or id"
+                    },
+                    "action": {
+                      "type": "string",
+                      "description": "The whole address that it goes to. Missing if the page gives none"
+                    },
+                    "method": {
+                      "type": "string",
+                      "description": "get or post, or what else the page writes, in lower case"
+                    },
+                    "submit": {
+                      "type": "string",
+                      "description": "The text of its button"
+                    },
+                    "fields": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "description": "The type of an input, or else select or textarea"
+                          },
+                          "label": {
+                            "type": "string",
+                            "description": "What a person reads beside it, without a star or colon at the end"
+                          },
+                          "placeholder": {
+                            "type": "string"
+                          },
+                          "required": {
+                            "type": "boolean",
+                            "description": "By its attributes, or by a star in its label or placeholder"
+                          },
+                          "hidden": {
+                            "type": "boolean",
+                            "description": "The HTML itself hides it. Such a field is often a trap for robots"
+                          },
+                          "options": {
+                            "type": [
+                              "null",
+                              "array"
+                            ],
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "text": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": [
+                                    "null",
+                                    "string"
+                                  ],
+                                  "description": "Missing if the page gives none, and then it is the text"
+                                }
+                              },
+                              "required": [
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "required"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "method",
+                    "fields"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "prices": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "number"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "description": "Three letters. A dollar sign alone is USD, although other countries have dollars too"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "description": "exact, from for the lowest price, or range for one end of a range"
+                    },
+                    "sentence": {
+                      "type": "string",
+                      "description": "The sentence or line that says it"
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency",
+                    "kind",
+                    "sentence"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "What something costs, by English words near the amount"
+              },
+              "files": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "script, style, font or image"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "url"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The scripts, stylesheets, fonts and pictures that the HTML loads"
+              },
+              "shape": {
+                "type": "object",
+                "properties": {
+                  "hash": {
+                    "type": "string",
+                    "description": "The same for two pages whose bodies are built from the same elements in the same way. Missing if the page is too large for it, or has no body"
+                  },
+                  "elements": {
+                    "type": "integer",
+                    "description": "How many elements were counted"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Why there is no hash: input_byte_limit, element_limit, depth_limit, shape_byte_limit, body_unavailable or body_elements_unavailable"
+                  }
+                },
+                "required": [
+                  "elements"
+                ],
+                "additionalProperties": false
+              },
+              "scripts": {
+                "type": "object",
+                "properties": {
+                  "elements": {
+                    "type": "integer",
+                    "description": "All elements of the page"
+                  },
+                  "scripts": {
+                    "type": "integer",
+                    "description": "All script elements, also those that hold data"
+                  },
+                  "running": {
+                    "type": "integer",
+                    "description": "Those that a browser runs"
+                  },
+                  "links": {
+                    "type": "integer",
+                    "description": "All a elements"
+                  },
+                  "links_that_need_scripts": {
+                    "type": "integer",
+                    "description": "Links with a text that lead nowhere without a script"
+                  },
+                  "characters": {
+                    "type": "integer",
+                    "description": "How much text the body holds without scripts"
+                  }
+                },
+                "required": [
+                  "elements",
+                  "scripts",
+                  "running",
+                  "links",
+                  "links_that_need_scripts",
+                  "characters"
+                ],
+                "additionalProperties": false
+              },
+              "incomplete": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The lists that hold only a part, because the page has more than we look at"
+              }
+            },
+            "description": "Facts about the HTML as it is written. What is in frames is not in it",
+            "required": [
+              "base",
+              "languages",
+              "fonts",
+              "links",
+              "images",
+              "forms",
+              "prices",
+              "files",
+              "shape",
+              "scripts"
+            ],
+            "additionalProperties": false
           },
           "screenshot": {
             "type": [
@@ -1532,6 +2334,407 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "details": {
+                "type": [
+                  "null",
+                  "object"
+                ],
+                "properties": {
+                  "base": {
+                    "type": "string",
+                    "description": "What the relative addresses on the page are read against"
+                  },
+                  "canonical": {
+                    "type": "string",
+                    "description": "The address that the head names as the real one. Missing if there is none or more than one, or the head is broken"
+                  },
+                  "languages": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "hreflang": {
+                          "type": "string"
+                        },
+                        "href": {
+                          "type": "string",
+                          "description": "The address as the page writes it"
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "tag": {
+                          "type": "string",
+                          "description": "The element as the page writes it"
+                        },
+                        "repeated_attributes": {
+                          "type": "boolean",
+                          "description": "An attribute is written twice, and only the first counts"
+                        }
+                      },
+                      "required": [
+                        "hreflang",
+                        "href",
+                        "tag",
+                        "repeated_attributes"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "The other languages of the page, as its head lists them"
+                  },
+                  "theme_color": {
+                    "type": "string",
+                    "description": "As the page writes it"
+                  },
+                  "fonts": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The fonts that the HTML names. Those in stylesheet files are not in it"
+                  },
+                  "links": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "href": {
+                          "type": "string",
+                          "description": "The address as the page writes it"
+                        },
+                        "url": {
+                          "type": "string",
+                          "description": "The whole address, as a browser reads it. Missing if no browser could open it"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "What a reader sees of it, or else its image description, aria-label or title. Empty if it is hidden"
+                        },
+                        "rel": {
+                          "type": [
+                            "null",
+                            "array"
+                          ],
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The words of its rel attribute, in lower case"
+                        }
+                      },
+                      "required": [
+                        "href",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "images": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string",
+                          "description": "The first of its addresses that can be read. Pictures in the page itself have none"
+                        },
+                        "alt": {
+                          "type": [
+                            "null",
+                            "string"
+                          ],
+                          "description": "Its description. null if there is no alt attribute, which is an error, and empty if the page says that it needs none"
+                        },
+                        "width": {
+                          "type": [
+                            "null",
+                            "number"
+                          ],
+                          "description": "From its attribute"
+                        },
+                        "height": {
+                          "type": [
+                            "null",
+                            "number"
+                          ],
+                          "description": "From its attribute"
+                        },
+                        "has_size": {
+                          "type": "boolean",
+                          "description": "The HTML says how much room it needs, so the page does not jump when it loads"
+                        },
+                        "decorative": {
+                          "type": "boolean",
+                          "description": "The page hides it from screen readers"
+                        },
+                        "hidden": {
+                          "type": "boolean",
+                          "description": "The HTML itself hides it"
+                        },
+                        "pixel": {
+                          "type": "boolean",
+                          "description": "At most one pixel high or wide, as counters of visitors are"
+                        }
+                      },
+                      "required": [
+                        "alt",
+                        "has_size",
+                        "decorative",
+                        "hidden",
+                        "pixel"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "forms": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "Its aria-label, or else its name or id"
+                        },
+                        "action": {
+                          "type": "string",
+                          "description": "The whole address that it goes to. Missing if the page gives none"
+                        },
+                        "method": {
+                          "type": "string",
+                          "description": "get or post, or what else the page writes, in lower case"
+                        },
+                        "submit": {
+                          "type": "string",
+                          "description": "The text of its button"
+                        },
+                        "fields": {
+                          "type": [
+                            "null",
+                            "array"
+                          ],
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string",
+                                "description": "The type of an input, or else select or textarea"
+                              },
+                              "label": {
+                                "type": "string",
+                                "description": "What a person reads beside it, without a star or colon at the end"
+                              },
+                              "placeholder": {
+                                "type": "string"
+                              },
+                              "required": {
+                                "type": "boolean",
+                                "description": "By its attributes, or by a star in its label or placeholder"
+                              },
+                              "hidden": {
+                                "type": "boolean",
+                                "description": "The HTML itself hides it. Such a field is often a trap for robots"
+                              },
+                              "options": {
+                                "type": [
+                                  "null",
+                                  "array"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "text": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": [
+                                        "null",
+                                        "string"
+                                      ],
+                                      "description": "Missing if the page gives none, and then it is the text"
+                                    }
+                                  },
+                                  "required": [
+                                    "text"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "required"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "method",
+                        "fields"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "prices": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "number"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "description": "Three letters. A dollar sign alone is USD, although other countries have dollars too"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "description": "exact, from for the lowest price, or range for one end of a range"
+                        },
+                        "sentence": {
+                          "type": "string",
+                          "description": "The sentence or line that says it"
+                        }
+                      },
+                      "required": [
+                        "amount",
+                        "currency",
+                        "kind",
+                        "sentence"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "What something costs, by English words near the amount"
+                  },
+                  "files": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "description": "script, style, font or image"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "The scripts, stylesheets, fonts and pictures that the HTML loads"
+                  },
+                  "shape": {
+                    "type": "object",
+                    "properties": {
+                      "hash": {
+                        "type": "string",
+                        "description": "The same for two pages whose bodies are built from the same elements in the same way. Missing if the page is too large for it, or has no body"
+                      },
+                      "elements": {
+                        "type": "integer",
+                        "description": "How many elements were counted"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "description": "Why there is no hash: input_byte_limit, element_limit, depth_limit, shape_byte_limit, body_unavailable or body_elements_unavailable"
+                      }
+                    },
+                    "required": [
+                      "elements"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "scripts": {
+                    "type": "object",
+                    "properties": {
+                      "elements": {
+                        "type": "integer",
+                        "description": "All elements of the page"
+                      },
+                      "scripts": {
+                        "type": "integer",
+                        "description": "All script elements, also those that hold data"
+                      },
+                      "running": {
+                        "type": "integer",
+                        "description": "Those that a browser runs"
+                      },
+                      "links": {
+                        "type": "integer",
+                        "description": "All a elements"
+                      },
+                      "links_that_need_scripts": {
+                        "type": "integer",
+                        "description": "Links with a text that lead nowhere without a script"
+                      },
+                      "characters": {
+                        "type": "integer",
+                        "description": "How much text the body holds without scripts"
+                      }
+                    },
+                    "required": [
+                      "elements",
+                      "scripts",
+                      "running",
+                      "links",
+                      "links_that_need_scripts",
+                      "characters"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "incomplete": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The lists that hold only a part, because the page has more than we look at"
+                  }
+                },
+                "description": "Facts about the HTML as it is written. What is in frames is not in it",
+                "required": [
+                  "base",
+                  "languages",
+                  "fonts",
+                  "links",
+                  "images",
+                  "forms",
+                  "prices",
+                  "files",
+                  "shape",
+                  "scripts"
+                ],
+                "additionalProperties": false
               },
               "screenshot": {
                 "type": [
@@ -2325,6 +3528,407 @@
               "additionalProperties": false
             }
           },
+          "details": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "base": {
+                "type": "string",
+                "description": "What the relative addresses on the page are read against"
+              },
+              "canonical": {
+                "type": "string",
+                "description": "The address that the head names as the real one. Missing if there is none or more than one, or the head is broken"
+              },
+              "languages": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "hreflang": {
+                      "type": "string"
+                    },
+                    "href": {
+                      "type": "string",
+                      "description": "The address as the page writes it"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "tag": {
+                      "type": "string",
+                      "description": "The element as the page writes it"
+                    },
+                    "repeated_attributes": {
+                      "type": "boolean",
+                      "description": "An attribute is written twice, and only the first counts"
+                    }
+                  },
+                  "required": [
+                    "hreflang",
+                    "href",
+                    "tag",
+                    "repeated_attributes"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The other languages of the page, as its head lists them"
+              },
+              "theme_color": {
+                "type": "string",
+                "description": "As the page writes it"
+              },
+              "fonts": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The fonts that the HTML names. Those in stylesheet files are not in it"
+              },
+              "links": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "href": {
+                      "type": "string",
+                      "description": "The address as the page writes it"
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "The whole address, as a browser reads it. Missing if no browser could open it"
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "What a reader sees of it, or else its image description, aria-label or title. Empty if it is hidden"
+                    },
+                    "rel": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The words of its rel attribute, in lower case"
+                    }
+                  },
+                  "required": [
+                    "href",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "images": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "description": "The first of its addresses that can be read. Pictures in the page itself have none"
+                    },
+                    "alt": {
+                      "type": [
+                        "null",
+                        "string"
+                      ],
+                      "description": "Its description. null if there is no alt attribute, which is an error, and empty if the page says that it needs none"
+                    },
+                    "width": {
+                      "type": [
+                        "null",
+                        "number"
+                      ],
+                      "description": "From its attribute"
+                    },
+                    "height": {
+                      "type": [
+                        "null",
+                        "number"
+                      ],
+                      "description": "From its attribute"
+                    },
+                    "has_size": {
+                      "type": "boolean",
+                      "description": "The HTML says how much room it needs, so the page does not jump when it loads"
+                    },
+                    "decorative": {
+                      "type": "boolean",
+                      "description": "The page hides it from screen readers"
+                    },
+                    "hidden": {
+                      "type": "boolean",
+                      "description": "The HTML itself hides it"
+                    },
+                    "pixel": {
+                      "type": "boolean",
+                      "description": "At most one pixel high or wide, as counters of visitors are"
+                    }
+                  },
+                  "required": [
+                    "alt",
+                    "has_size",
+                    "decorative",
+                    "hidden",
+                    "pixel"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "forms": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Its aria-label, or else its name or id"
+                    },
+                    "action": {
+                      "type": "string",
+                      "description": "The whole address that it goes to. Missing if the page gives none"
+                    },
+                    "method": {
+                      "type": "string",
+                      "description": "get or post, or what else the page writes, in lower case"
+                    },
+                    "submit": {
+                      "type": "string",
+                      "description": "The text of its button"
+                    },
+                    "fields": {
+                      "type": [
+                        "null",
+                        "array"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "description": "The type of an input, or else select or textarea"
+                          },
+                          "label": {
+                            "type": "string",
+                            "description": "What a person reads beside it, without a star or colon at the end"
+                          },
+                          "placeholder": {
+                            "type": "string"
+                          },
+                          "required": {
+                            "type": "boolean",
+                            "description": "By its attributes, or by a star in its label or placeholder"
+                          },
+                          "hidden": {
+                            "type": "boolean",
+                            "description": "The HTML itself hides it. Such a field is often a trap for robots"
+                          },
+                          "options": {
+                            "type": [
+                              "null",
+                              "array"
+                            ],
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "text": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": [
+                                    "null",
+                                    "string"
+                                  ],
+                                  "description": "Missing if the page gives none, and then it is the text"
+                                }
+                              },
+                              "required": [
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "required"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "method",
+                    "fields"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "prices": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "number"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "description": "Three letters. A dollar sign alone is USD, although other countries have dollars too"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "description": "exact, from for the lowest price, or range for one end of a range"
+                    },
+                    "sentence": {
+                      "type": "string",
+                      "description": "The sentence or line that says it"
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency",
+                    "kind",
+                    "sentence"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "What something costs, by English words near the amount"
+              },
+              "files": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "script, style, font or image"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "url"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The scripts, stylesheets, fonts and pictures that the HTML loads"
+              },
+              "shape": {
+                "type": "object",
+                "properties": {
+                  "hash": {
+                    "type": "string",
+                    "description": "The same for two pages whose bodies are built from the same elements in the same way. Missing if the page is too large for it, or has no body"
+                  },
+                  "elements": {
+                    "type": "integer",
+                    "description": "How many elements were counted"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Why there is no hash: input_byte_limit, element_limit, depth_limit, shape_byte_limit, body_unavailable or body_elements_unavailable"
+                  }
+                },
+                "required": [
+                  "elements"
+                ],
+                "additionalProperties": false
+              },
+              "scripts": {
+                "type": "object",
+                "properties": {
+                  "elements": {
+                    "type": "integer",
+                    "description": "All elements of the page"
+                  },
+                  "scripts": {
+                    "type": "integer",
+                    "description": "All script elements, also those that hold data"
+                  },
+                  "running": {
+                    "type": "integer",
+                    "description": "Those that a browser runs"
+                  },
+                  "links": {
+                    "type": "integer",
+                    "description": "All a elements"
+                  },
+                  "links_that_need_scripts": {
+                    "type": "integer",
+                    "description": "Links with a text that lead nowhere without a script"
+                  },
+                  "characters": {
+                    "type": "integer",
+                    "description": "How much text the body holds without scripts"
+                  }
+                },
+                "required": [
+                  "elements",
+                  "scripts",
+                  "running",
+                  "links",
+                  "links_that_need_scripts",
+                  "characters"
+                ],
+                "additionalProperties": false
+              },
+              "incomplete": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The lists that hold only a part, because the page has more than we look at"
+              }
+            },
+            "description": "Facts about the HTML as it is written. What is in frames is not in it",
+            "required": [
+              "base",
+              "languages",
+              "fonts",
+              "links",
+              "images",
+              "forms",
+              "prices",
+              "files",
+              "shape",
+              "scripts"
+            ],
+            "additionalProperties": false
+          },
           "screenshot": {
             "type": [
               "null",
@@ -2719,6 +4323,7 @@
                         "structured_data",
                         "forms",
                         "tables",
+                        "details",
                         "screenshot"
                       ]
                     },
@@ -2965,6 +4570,7 @@
                         "structured_data",
                         "forms",
                         "tables",
+                        "details",
                         "screenshot"
                       ]
                     },
@@ -3268,6 +4874,7 @@
                         "structured_data",
                         "forms",
                         "tables",
+                        "details",
                         "screenshot"
                       ]
                     },
@@ -3670,6 +5277,7 @@
                         "structured_data",
                         "forms",
                         "tables",
+                        "details",
                         "screenshot"
                       ]
                     },
