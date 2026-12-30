@@ -27,8 +27,9 @@ import (
 )
 
 const (
-	// maxHeaders is the most that the headers of an answer may weigh.
-	maxHeaders = 256 << 10
+	// maxHeaders is the most that the headers of an answer may weigh. Node takes 16 KB, and the most that any of 395 public
+	// sites sent was 14 KB.
+	maxHeaders = 64 << 10
 	// maxInterim is how many answers may come before the real one, such as 103 Early Hints.
 	maxInterim = 10
 )
@@ -301,20 +302,29 @@ func readHead(in *bufio.Reader) (head []byte, headers []Header, err error) {
 		}
 	}
 	lines := strings.Split(string(head), "\n")
+	var folded strings.Builder // the lines that go on with the value of the last header
+	unfold := func() {
+		if folded.Len() > 0 {
+			headers[len(headers)-1].Value += folded.String()
+			folded.Reset()
+		}
+	}
 	for _, line := range lines[1:] {
 		line = strings.TrimSuffix(line, "\r")
 		if line == "" {
 			break
 		}
 		if line[0] == ' ' || line[0] == '\t' {
-			if n := len(headers); n > 0 {
-				headers[n-1].Value += " " + latin1(strings.Trim(line, " \t"))
+			if len(headers) > 0 {
+				folded.WriteString(" " + latin1(strings.Trim(line, " \t")))
 			}
 			continue
 		}
+		unfold()
 		name, value, _ := strings.Cut(line, ":")
 		headers = append(headers, Header{name, latin1(strings.Trim(value, " \t"))})
 	}
+	unfold()
 	return head, headers, nil
 }
 

@@ -214,3 +214,22 @@ func TestLengthOfItsOwn(t *testing.T) {
 		t.Error("the length was sent twice")
 	}
 }
+
+func TestFoldedHeaders(t *testing.T) {
+	n := testnet.New(t)
+	raw(t, n, "a.example", "HTTP/1.1 200 OK\r\nX: a\r\n  b\r\n\tc \r\nY: d\r\nZ:\r\n e\r\nContent-Length: 0\r\n\r\n")
+	r, err := client(n).Do(t.Context(), download.Request{URL: "http://a.example/"})
+	if err != nil || r.Get("X") != "a b c" || r.Get("Y") != "d" || r.Get("Z") != " e" || len(r.Headers) != 4 {
+		t.Errorf("%+v, %v", r, err)
+	}
+	raw(t, n, "large.example", "HTTP/1.1 200 OK\r\nX: a\r\n"+strings.Repeat(" \n", 30<<10)+"Content-Length: 0\r\n\r\n")
+	start := time.Now()
+	if _, err := client(n).Do(t.Context(), download.Request{URL: "http://large.example/"}); err != nil || time.Since(start) > time.Second {
+		t.Errorf("%v after %v", err, time.Since(start))
+	}
+	raw(t, n, "larger.example", "HTTP/1.1 200 OK\r\nX: a\r\n"+strings.Repeat(" \n", 130_000)+"Content-Length: 0\r\n\r\n")
+	start = time.Now()
+	if _, err := client(n).Do(t.Context(), download.Request{URL: "http://larger.example/"}); download.Code(err) != "http_error" || time.Since(start) > time.Second {
+		t.Errorf("%v after %v", err, time.Since(start))
+	}
+}
