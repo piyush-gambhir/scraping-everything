@@ -1,0 +1,159 @@
+package download_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/piyush-gambhir/scraping-everything/download"
+	"github.com/piyush-gambhir/scraping-everything/internal/testnet"
+)
+
+func client(n *testnet.Net) *download.Client {
+	return &download.Client{Resolver: n.Guard.Resolver, Dial: n.Guard.Dial}
+}
+
+// raw answers every connection with the same bytes and keeps what was sent.
+func raw(t *testing.T, n *testnet.Net, host, answer string) *string {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	n.Listen(host, 80, l.Addr().String())
+	sent := new(string)
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			b := make([]byte, 64<<10)
+			k, _ := c.Read(b)
+			*sent = string(b[:k])
+			io.WriteString(c, answer)
+			c.Close()
+		}
+	}()
+	return sent
+}
+
+func TestDo(t *testing.T) {
+	n := testnet.New(t)
+	sent := raw(t, n, "a.example", "HTTP/1.1 103 Early Hints\r\nLink: x\r\n\r\nHTTP/1.1 302 Found\r\nX-b: 2\r\nSet-Cookie: a\r\nset-cookie: \xe9\r\nLocation: http://127.0.0.1/\r\nContent-Length: 5\r\n\r\nhello")
+	r, err := client(n).Do(t.Context(), download.Request{
+		URL: "http://a.example/x y?q#f", Method: "POST", Headers: []download.Header{{"x-Own", "é"}, {"Accept", "*/*"}}, Body: []byte("b=1"), MaxBytes: 4,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "POST /x%20y?q HTTP/1.1\r\nx-Own: \xe9\r\nAccept: */*\r\nHost: a.example\r\nConnection: close\r\nContent-Length: 3\r\n\r\nb=1"; *sent != want {
+		t.Errorf("sent %q\nwant %q", *sent, want)
+	}
+	if r.Status != 302 || string(r.Body) != "hell" || !r.Truncated || r.URL != "http://a.example/x%20y?q" || r.Get("LOCATION") != "http://127.0.0.1/" ||
+		len(r.Headers) != 5 || r.Headers[0] != (download.Header{Name: "X-b", Value: "2"}) || r.Headers[2] != (download.Header{Name: "set-cookie", Value: "é"}) {
+		t.Errorf("%+v", r)
+	}
+	if len(n.Dialled()) != 1 {
+		t.Errorf("a redirect was followed: %v", n.Dialled())
+	}
+}
+
+func TestBodies(t *testing.T) {
+	n := testnet.New(t)
+	for host, c := range map[string]struct {
+		answer, body string
+		cut          bool
+		err          error
+	}{
+		"whole.example":  {"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n0123456789", "0123456789", false, nil},
+		"longer.example": {"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n01234567890", "0123456789", true, nil},
+		"short.example":  {"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n0", "", false, download.ErrAborted},
+		"chunks.example": {"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\n0\r\n\r\n", "ab", false, nil},
+		"cut.example":    {"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\n", "", false, download.ErrAborted},
+		"gzip.example":   {"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n\x1f\x8b", "\x1f\x8b", false, nil},
+		"empty.example":  {"HTTP/1.1 204 No Content\r\n\r\n", "", false, nil},
+	} {
+		raw(t, n, host, c.answer)
+		r, err := client(n).Do(t.Context(), download.Request{URL: "http://" + host, MaxBytes: 10})
+		if !errors.Is(err, c.err) {
+			t.Errorf("%s: %v", host, err)
+		} else if err == nil && (string(r.Body) != c.body || r.Truncated != c.cut) {
+			t.Errorf("%s: %q, %v", host, r.Body, r.Truncated)
+		}
+	}
+	for host, answer := range map[string]string{
+		"nothing.example": "", "nonsense.example": "hello\r\n\r\n", "upgrade.example": "HTTP/1.1 101 Switching Protocols\r\n\r\n",
+		"long.example": "HTTP/1.1 200 OK\r\nX: " + strings.Repeat("x", 300<<10), "interim.example": strings.Repeat("HTTP/1.1 103 x\r\n\r\n", 11),
+	} {
+		raw(t, n, host, answer)
+		if r, err := client(n).Do(t.Context(), download.Request{URL: "http://" + host, MaxBytes: 10}); err == nil {
+			t.Errorf("%s: %+v", host, r)
+		}
+	}
+}
+
+// TestGuard has addresses that must not be reached. testnet fails if one is.
+func TestGuard(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", testnet.Page("x"))
+	n.Name("mixed.example", "93.184.215.14", "10.0.0.1")
+	n.Name("private.example", "::ffff:127.0.0.1")
+	n.Name("nat.example", "64:ff9b::7f00:1")
+	c := client(n)
+	for _, u := range []string{
+		"http://127.0.0.1/", "http://2130706433/", "http://0x7f.1/", "http://[::1]/", "http://[::ffff:7f00:1]/", "http://169.254.169.254/",
+		"http://mixed.example/", "http://private.example/", "http://nat.example/", "http://a.example:81/", "http://a.example:0/",
+		"http://u:p@a.example/", "ftp://a.example/", "a.example", "",
+	} {
+		if r, err := c.Do(t.Context(), download.Request{URL: u}); err == nil {
+			t.Errorf("%s: %+v", u, r)
+		} else if code := download.Code(err); code != "address_not_allowed" && code != "invalid_url" {
+			t.Errorf("%s: %v", u, err)
+		}
+	}
+	if len(n.Dialled()) > 0 {
+		t.Error(n.Dialled())
+	}
+	c.AnyPort = true
+	if _, err := c.Do(t.Context(), download.Request{URL: "http://127.0.0.1:8080/"}); download.Code(err) != "address_not_allowed" {
+		t.Error(err)
+	}
+	c.Refuse = func(a netip.Addr) bool { return a.Is4() }
+	if _, err := c.Do(t.Context(), download.Request{URL: "http://a.example/"}); download.Code(err) != "address_not_allowed" {
+		t.Error(err)
+	}
+	c.Refuse = func(netip.Addr) bool { return false }
+	if c.Allowed(netip.MustParseAddr("10.0.0.1")) {
+		t.Error("Refuse opened a private address")
+	}
+	// The site's certificate is one that nobody trusts.
+	if _, err := client(n).Do(t.Context(), download.Request{URL: "https://a.example/"}); err == nil {
+		t.Error("a bad certificate was taken")
+	}
+}
+
+func TestHeadersAndTime(t *testing.T) {
+	n := testnet.New(t)
+	n.Serve(t, "a.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { time.Sleep(time.Second) }))
+	for _, h := range []download.Header{{"a b", "x"}, {"", "x"}, {"a", "x\r\nHost: b"}, {"a", "€"}, {"a\n", "x"}} {
+		_, err := client(n).Do(t.Context(), download.Request{URL: "http://a.example/", Headers: []download.Header{h}})
+		if _, ok := errors.AsType[*download.InvalidHeaderError](err); !ok {
+			t.Errorf("%q: %v", h, err)
+		}
+	}
+	if _, err := client(n).Do(t.Context(), download.Request{URL: "http://a.example/", Method: "GET / HTTP/1.1\r\nX:"}); err == nil {
+		t.Error("a bad method was sent")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := client(n).Do(ctx, download.Request{URL: "http://a.example/"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Error(err)
+	}
+}

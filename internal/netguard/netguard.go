@@ -16,7 +16,7 @@ import (
 	"github.com/piyush-gambhir/scraping-everything/internal/fault"
 )
 
-// dialTimeout bounds one address, so that a dead one leaves time for the next.
+// dialTimeout bounds one address of several, so that a dead one leaves time for the next.
 const dialTimeout = 5 * time.Second
 
 // maxURL is the longest address. Most servers take no more, and every rule of a robots.txt has to be
@@ -32,6 +32,10 @@ type Resolver interface {
 type Guard struct {
 	// Ports are the allowed ports. Empty means 80 and 443.
 	Ports []uint16
+	// AnyPort allows them all.
+	AnyPort bool
+	// Refuse may refuse an address that is allowed otherwise. It cannot allow any.
+	Refuse func(netip.Addr) bool
 	// AllowPrivate also allows loopback and private networks. It is for local development.
 	AllowPrivate bool
 	// Resolver is net.DefaultResolver when nil.
@@ -96,6 +100,9 @@ func contains(list []netip.Prefix, addr netip.Addr) bool {
 // Allowed reports whether the guard lets a connection go to addr.
 func (g *Guard) Allowed(addr netip.Addr) bool {
 	addr = addr.Unmap().WithZone("")
+	if g.Refuse != nil && g.Refuse(addr) {
+		return false
+	}
 	if nat64.Contains(addr) {
 		b := addr.As16()
 		return g.Allowed(netip.AddrFrom4([4]byte(b[12:])))
@@ -113,6 +120,9 @@ func (g *Guard) Allowed(addr netip.Addr) bool {
 }
 
 func (g *Guard) portAllowed(port uint16) bool {
+	if g.AnyPort {
+		return port > 0
+	}
 	if len(g.Ports) == 0 {
 		return port == 80 || port == 443
 	}
@@ -278,7 +288,7 @@ func (g *Guard) race(ctx context.Context, addrs []netip.AddrPort) (net.Conn, err
 			started++
 			next.Reset(headStart)
 			go func() {
-				conn, err := g.dial(ctx, addr)
+				conn, err := g.dial(ctx, addr, len(addrs) == 1)
 				select {
 				case results <- result{conn, err}:
 				case <-ctx.Done():
@@ -301,9 +311,12 @@ func (g *Guard) race(ctx context.Context, addrs []netip.AddrPort) (net.Conn, err
 	return nil, last
 }
 
-func (g *Guard) dial(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
-	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
-	defer cancel()
+func (g *Guard) dial(ctx context.Context, addr netip.AddrPort, only bool) (net.Conn, error) {
+	if !only {
+		limited, cancel := context.WithTimeout(ctx, dialTimeout)
+		defer cancel()
+		ctx = limited
+	}
 	if g.Dial != nil {
 		return g.Dial(ctx, addr)
 	}
